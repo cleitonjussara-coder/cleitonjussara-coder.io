@@ -71,6 +71,7 @@ cancelamento, lembrete e avisos do próprio módulo. Nenhuma outra regra do cont
   (`enviado` | `visualizado` | `assinado` | `ciente` | `recusado`),
   visualizado_em, concluido_em, metodo (`govbr` | `app` | `ciencia` | null),
   recusa_motivo, arquivo_assinado_path, hash_assinado,
+  assinatura_desenho_path (PNG do traço, método app), selfie_path,
   comprovante_path, govbr_cpf, govbr_nome, govbr_assinado_em, lembretes (contador),
   ultimo_lembrete_em.
 - `documento_eventos` (registro imutável, só cresce): id, destinatario_id, evento
@@ -123,10 +124,16 @@ situação `ciente`, o método `ciencia` e o evento correspondente.
 Fica disponível sempre, com o texto "Não tenho gov.br prata/ouro".
 1. O colaborador toca em "Assinar pelo app" e recebe um código de 6 dígitos por
    e-mail, que vale 10 minutos e aceita no máximo 5 tentativas.
-2. Ele confirma o nome completo e o CPF (conferidos com o cadastro), tira uma selfie
-   pela câmera frontal e digita o código.
-3. O servidor grava a situação `assinado`, o método `app`, a selfie e o evento com
-   IP, aparelho e local. Depois gera o comprovante.
+2. Ele confirma o nome completo e o CPF (conferidos com o cadastro) e **desenha a
+   assinatura com o dedo** num quadro na tela:
+   - o traço fica preto sobre fundo branco;
+   - há os botões "Limpar" e "Pronto";
+   - o desenho é recusado se estiver vazio ou com poucos traços;
+   - o quadro funciona deitado e em pé.
+3. Depois tira uma selfie pela câmera frontal e digita o código. Desenho, selfie e
+   código são **obrigatórios** juntos.
+4. O servidor grava a situação `assinado`, o método `app`, o desenho (PNG), a selfie
+   e o evento com IP, aparelho e local. Depois gera o PDF assinado e o comprovante.
 
 O painel mostra claramente "assinado pelo app", diferente de "assinado pelo gov.br".
 
@@ -140,7 +147,12 @@ O módulo gera um PDF de uma página com:
 - a linha do tempo dos eventos, em horário de Brasília, com IP e aparelho;
 - a selfie (assinatura pelo app).
 
-No método app, esse comprovante é anexado ao final de uma cópia do original. No gov.br,
+No método app, o módulo gera uma cópia do original com duas mudanças:
+- o **desenho da assinatura carimbado na última página**, no rodapé, com nome, CPF
+  mascarado, data e hora;
+- o comprovante anexado ao final, também com o desenho.
+
+O original fica guardado sem mudança, e o hash dessa cópia também é gravado. No gov.br,
 o arquivo assinado **não é alterado** (para não quebrar a assinatura): o comprovante
 fica como arquivo separado.
 
@@ -177,7 +189,7 @@ visualizou, quem deu ciência e quem não fez nada.
 | `POST /{id}/ciente` | dono | ciência |
 | `POST /{id}/govbr` | dono | enviar PDF assinado no gov.br |
 | `POST /{id}/codigo` | dono | pedir código para assinar pelo app |
-| `POST /{id}/assinar-app` | dono | código + selfie + confirmação |
+| `POST /{id}/assinar-app` | dono | código + desenho da assinatura + selfie + confirmação |
 | `POST /{id}/recusar` | dono | recusar com motivo |
 | `POST /{id}/lembrar` | contab/gestor/adm | lembrete |
 | `POST /{id}/cancelar` | contab/gestor/adm | cancelar |
@@ -191,7 +203,8 @@ visualizou, quem deu ciência e quem não fez nada.
 - Colaborador nunca vê documento de outra pessoa (404, não 403, para não revelar que existe).
 - Arquivos só saem por link temporário assinado. O caminho no disco não aparece.
 - Upload: só PDF (confere o cabeçalho `%PDF-`, não só a extensão) e no máximo 10 MB;
-  selfie só JPEG/PNG com até 5 MB.
+  selfie só JPEG/PNG com até 5 MB; desenho da assinatura só PNG com até 500 KB
+  (desenho vazio é recusado).
 - Limites de uso: pedir código 3 vezes por 10 min por pessoa; envio gov.br 10 vezes por hora por pessoa.
 - Documento cancelado ou já concluído não aceita ciência, assinatura nem recusa (409).
 - O código fica guardado só como hash, e as tentativas têm contador próprio.
@@ -213,6 +226,12 @@ visualizou, quem deu ciência e quem não fez nada.
   - conteúdo adicionado depois da assinatura é recusado;
   - certificado fora da cadeia é recusado.
 - Código do app: vencido, errado 5 vezes, reutilizado.
+- Assinatura pelo app:
+  - sem desenho, sem selfie ou com desenho vazio é recusada;
+  - assinatura válida gera o PDF com o desenho carimbado na última página;
+  - o original continua com o mesmo hash.
+- Tela (teste no celular, 320/360 px): o quadro de desenho não rola a página
+  enquanto se assina e funciona com o celular deitado.
 - Lembrete respeita o intervalo de 12 h.
 - Avisos: ciência e listas de quem leu.
 - A suíte inteira continua passando.
