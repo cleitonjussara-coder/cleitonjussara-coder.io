@@ -225,6 +225,30 @@ class VerificadorGovbrTest extends TestCase
         $this->assertSame('22233344455', $r->cpf);
     }
 
+    /** Original + uma revisão incremental do próprio colaborador (outro texto por cima) + assinatura dele: recusa. */
+    public function test_revisao_intermediaria_antes_da_assinatura_recusada(): void
+    {
+        $o = self::$original;
+        $revisao = "\n900 0 obj\n<< /Type /Annot /Subtype /FreeText /Rect [50 50 300 80] /Contents (Salario: R\$ 99.999,00) >>\nendobj\n"
+            ."xref\n900 1\n".sprintf('%010d', strlen($o) + 1)." 00000 n \n"
+            ."trailer\n<< /Size 901 /Prev 0 >>\nstartxref\n".(strlen($o) + 1)."\n%%EOF\n";
+        $editadoEAssinado = PdfAssinadoFalso::assinar($o.$revisao, self::$cert);
+
+        $r = $this->verificador->verificar($editadoEAssinado, $o, self::CPF);
+
+        $this->assertFalse($r->ok);
+        $this->assertSame('O PDF foi alterado antes da assinatura. Assine no gov.br o arquivo baixado do app, sem editar.', $r->motivo);
+        $this->assertSame(VerificadorGovbr::ALTERADO_ANTES, $r->motivo);
+    }
+
+    public function test_assinatura_unica_tem_um_startxref_e_um_eof_depois_do_original(): void
+    {
+        $resto = substr($this->assinado(), strlen(self::$original));
+
+        $this->assertSame(1, substr_count($resto, 'startxref'));
+        $this->assertSame(1, substr_count($resto, '%%EOF'));
+    }
+
     public function test_ca_do_sistema_nao_vale(): void
     {
         // Uma CA fora da pasta, instalada como se fosse CA do sistema: <hash>.0

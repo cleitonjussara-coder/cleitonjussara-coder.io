@@ -18,7 +18,8 @@ use Throwable;
  *  3. ByteRange cobre o arquivo todo, menos o próprio /Contents;
  *  4. CMS destacado confere com os bytes (sem cadeia) e depois com a cadeia gov.br;
  *  5. CPF do certificado do signatário (SAN otherName 2.16.76.1.3.1, senão o CN);
- *  6. data da assinatura pelo /M do dicionário.
+ *  6. depois do original há UMA revisão incremental só (a da assinatura): um startxref e um %%EOF;
+ *  7. data da assinatura pelo /M do dicionário.
  */
 class VerificadorGovbr
 {
@@ -33,6 +34,8 @@ class VerificadorGovbr
     public const NAO_GOVBR = 'A assinatura não é do gov.br.';
 
     public const OUTRO_CPF = 'A assinatura é de outro CPF.';
+
+    public const ALTERADO_ANTES = 'O PDF foi alterado antes da assinatura. Assine no gov.br o arquivo baixado do app, sem editar.';
 
     public const SEM_CPF = 'Cadastre seu CPF no Perfil antes de assinar.';
 
@@ -115,7 +118,16 @@ class VerificadorGovbr
             return ResultadoGovbr::recusado(self::OUTRO_CPF, $cpf, $nome);
         }
 
-        // 6. Data da assinatura.
+        // 6. Uma revisão só depois do original. Sem isto, o colaborador poderia acrescentar uma revisão
+        //    própria (outro texto, anotação por cima) e depois assinar: a assinatura cobriria a edição.
+        //    Vem depois do CPF para que a assinatura de outra pessoa continue dizendo "outro CPF".
+        //    PRECISA ser conferido com o PDF real do gov.br (docs/documentos/COMO-LIGAR.md).
+        $acrescentado = substr($assinado, $tamOriginal);
+        if (substr_count($acrescentado, 'startxref') !== 1 || substr_count($acrescentado, '%%EOF') !== 1) {
+            return ResultadoGovbr::recusado(self::ALTERADO_ANTES, $cpf, $nome);
+        }
+
+        // 7. Data da assinatura.
         return ResultadoGovbr::aprovado($cpf, $nome, $this->dataPdf($sig['dicionario']));
     }
 

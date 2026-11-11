@@ -91,7 +91,7 @@ class PdfAssinadoFalso
         $zeros = str_repeat('0', self::TAMANHO_CONTENTS);
         $atualizacao = "\n999 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached"
             ." /Name (Teste) /M ({$m}) /ByteRange {$marcador} /Contents <{$zeros}> >>\nendobj\n"
-            ."trailer\n<< /Size 1000 >>\n%%EOF\n";
+            ."trailer\n<< /Size 1000 >>\nstartxref\n".(strlen($pdf) + 1)."\n%%EOF\n"; // uma revisão incremental: um startxref e um %%EOF
         $doc = $pdf.$atualizacao;
 
         $b = strrpos($doc, '<'.$zeros.'>');
