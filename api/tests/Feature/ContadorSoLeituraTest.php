@@ -30,6 +30,11 @@ class ContadorSoLeituraTest extends TestCase
         'POST notas/chave-existe', 'POST notas/duplicada', 'POST notas/ler-foto', 'POST assistente/perguntar',
         /* baixar as planilhas da equipe, agora pela fila (06/11/2026) */
         'POST relatorio/cv-equipe/pedido',
+        /* Documentos e Avisos (10-11/11/2026): a contabilidade ENVIA e acompanha. Estas 6 são as únicas escritas do módulo
+           que ela faz; as demais (ciente, recusar, govbr, codigo, assinar-app) são do colaborador e dão 403. Quem confere
+           o módulo ligado é DocumentosContadorSoLeituraTest. */
+        'POST documentos', 'POST documentos/{id}/lembrar', 'POST documentos/{id}/cancelar',
+        'POST documentos/avisos', 'POST documentos/avisos/{id}/lembrar', 'POST documentos/avisos/{id}/cancelar',
     ];
 
     private function pessoa(string $role): Colaborador
