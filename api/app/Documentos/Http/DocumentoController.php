@@ -332,6 +332,11 @@ class DocumentoController extends Controller
             'cancelado_em' => $d->cancelado_em?->format('d/m/Y H:i'), 'cancelado_motivo' => $d->cancelado_motivo,
         ];
 
+        /* quem recebe vê a própria situação já na lista (a tela mostra "Para assinar", "Assinado"…) */
+        if ($minha = $dest->firstWhere('colaborador_id', $u->id)) {
+            $out['minha_situacao'] = $minha->situacao;
+        }
+
         if ($gestao) {
             $conta = fn (array $sits) => $dest->whereIn('situacao', $sits)->count();
             $out += [

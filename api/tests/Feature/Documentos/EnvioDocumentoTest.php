@@ -125,11 +125,13 @@ class EnvioDocumentoTest extends TestCase
         Sanctum::actingAs($a);
         $r = $this->getJson('/api/documentos')->assertOk();
         $this->assertSame(['Do A'], collect($r->json('documentos'))->pluck('titulo')->all());
+        $this->assertSame('enviado', $r->json('documentos.0.minha_situacao')); // a lista já traz a situação de quem recebeu
 
         Sanctum::actingAs($contab);
         $lista = $this->getJson('/api/documentos')->assertOk();
         $this->assertCount(2, $lista->json('documentos'));
         $this->assertSame(1, $lista->json('documentos.0.enviados'));
+        $this->assertArrayNotHasKey('minha_situacao', $lista->json('documentos.0')); // quem só envia não é destinatário
         foreach (['enviados', 'visualizados', 'concluidos', 'recusados'] as $k) {
             $this->assertArrayHasKey($k, $lista->json('documentos.0'));
         }
