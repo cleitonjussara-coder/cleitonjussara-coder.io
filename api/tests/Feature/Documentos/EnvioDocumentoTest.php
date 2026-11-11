@@ -229,6 +229,29 @@ class EnvioDocumentoTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function test_lembretes_nao_notificam_colaborador_inativo(): void
+    {
+        $a = $this->pessoa('colaborador', ['ativo' => false]);
+        $doc = Documento::create([
+            'id' => (string) Str::uuid(), 'tipo' => 'ciencia', 'titulo' => 'T', 'arquivo_original_path' => 'x.pdf',
+            'hash_original' => str_repeat('a', 64), 'enviado_por' => $a->id, 'enviado_em' => now(),
+        ]);
+        $linha = DocumentoDestinatario::create(['id' => (string) Str::uuid(), 'documento_id' => $doc->id, 'colaborador_id' => $a->id]);
+        $aviso = \App\Documentos\Models\AvisoGeral::create([
+            'id' => (string) Str::uuid(), 'titulo' => 'A', 'texto' => 'B', 'enviado_por' => $a->id, 'enviado_em' => now(),
+        ]);
+        config(['resend.api_key' => 'chave-falsa']);
+        \Resend\Laravel\Facades\Resend::shouldReceive('emails')->never();
+        $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->never());
+
+        $n = new Notificador($push);
+        $n->lembrete($linha);
+        $n->avisoLembrete($aviso, $a);
+        $n->documentoNovo($linha);
+        $n->avisoNovo($aviso, $a);
+        $this->assertTrue(true);
+    }
+
     public function test_filtro_colaborador_e_situacao_combinam_na_mesma_pessoa(): void
     {
         $this->mock(Notificador::class, fn (MockInterface $m) => $m->shouldReceive('documentoNovo'));

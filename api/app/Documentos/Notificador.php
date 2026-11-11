@@ -35,6 +35,9 @@ class Notificador
     /** Aviso geral novo: push e e-mail para um destinatário. Nunca lança. */
     public function avisoNovo(AvisoGeral $a, Colaborador $c): void
     {
+        if (! $c->ativo) {
+            return; // desativado não recebe nada
+        }
         try {
             try {
                 $this->push->enviar($c, 'Aviso novo', $this->curto('Aviso: '.$a->titulo, 140), './?abrir=documentos', 'aviso-'.$a->id);
@@ -51,6 +54,9 @@ class Notificador
     /** Lembrete de aviso geral para quem ainda não deu ciência: push e e-mail. Nunca lança. */
     public function avisoLembrete(AvisoGeral $a, Colaborador $c): void
     {
+        if (! $c->ativo) {
+            return; // desativado não recebe nada
+        }
         try {
             try {
                 $this->push->enviar($c, 'Lembrete de aviso', $this->curto('Ainda falta ler: '.$a->titulo, 140), './?abrir=documentos', 'aviso-'.$a->id);
@@ -76,8 +82,8 @@ Abra o app (".config('petermann.front_url')."), vá em Documentos e leia por lá
             $d->loadMissing(['documento', 'colaborador']);
             $alvo = $d->colaborador;
             $doc = $d->documento;
-            if (! $alvo || ! $doc) {
-                return;
+            if (! $alvo || ! $doc || ! $alvo->ativo) {
+                return; // sem dono, sem documento ou colaborador desativado
             }
             $acao = $doc->tipo === 'ciencia' ? 'dar ciência' : 'assinar';
             $tituloDoc = (string) $doc->titulo;

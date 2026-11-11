@@ -262,6 +262,12 @@ class AssinaturaApp
         if (! $para) {
             return;
         }
+        /* só em desenvolvimento local e sem chave do Resend: o código vai para o log para dar para testar. Nunca em produção. */
+        if (! config('resend.api_key') && app()->environment('local')) {
+            Log::info("[dev] código de assinatura do destinatário {$d->id}: {$codigo}");
+
+            return;
+        }
         try {
             if (! config('resend.api_key')) {
                 throw new \RuntimeException('RESEND_API_KEY não configurada');

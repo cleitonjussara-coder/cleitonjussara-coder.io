@@ -255,6 +255,32 @@ class AssinaturaAppTest extends TestCase
         $this->assertTrue(app(AssinaturaApp::class)->conferirCodigo($linha, $novo));
     }
 
+    public function test_em_local_sem_chave_do_resend_o_codigo_vai_para_o_log(): void
+    {
+        config(['resend.api_key' => null]);
+        $this->app['env'] = 'local';
+        Log::shouldReceive('info')->once()->with(\Mockery::pattern('/\d{6}/'));
+        Log::shouldReceive('warning', 'error')->zeroOrMoreTimes();
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+    }
+
+    public function test_em_producao_o_codigo_nunca_vai_para_o_log(): void
+    {
+        config(['resend.api_key' => null]);
+        $this->app['env'] = 'production';
+        Log::shouldReceive('info')->never();
+        Log::shouldReceive('warning')->once()->withArgs(fn ($m, $ctx = []) => ! preg_match('/\d{6}/', $m.json_encode($ctx)));
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+    }
+
     public function test_quarto_pedido_de_codigo_em_10min_429(): void
     {
         $col = $this->colaborador();
