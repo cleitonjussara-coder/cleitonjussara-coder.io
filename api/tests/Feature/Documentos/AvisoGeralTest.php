@@ -245,6 +245,21 @@ class AvisoGeralTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_lembrar_ignora_inativo_e_nao_grava_ultimo_lembrete_sem_ativo_pendente(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-10 09:00:00', 'America/Sao_Paulo'));
+        $avisados = [];
+        $this->contarLembretes(0, $avisados);
+        $inativo = $this->pessoa();
+        $id = $this->avisoPara([$inativo]);
+        $inativo->forceFill(['ativo' => false])->save(); // desligado depois do envio
+
+        Sanctum::actingAs($this->pessoa('gestor'));
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 0, 'ignorados' => 0]);
+        $this->assertNull(AvisoGeral::find($id)->ultimo_lembrete_em);
+        Carbon::setTestNow();
+    }
+
     public function test_lembrar_so_para_quem_envia(): void
     {
         $a = $this->pessoa();

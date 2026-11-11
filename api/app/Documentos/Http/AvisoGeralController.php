@@ -148,7 +148,9 @@ class AvisoGeralController extends Controller
             if ($aviso->cancelado_em) {
                 throw new ConflitoException('Este aviso foi cancelado.');
             }
-            $pendentes = AvisoGeralLeitura::where('aviso_id', $id)->whereNull('ciente_em')->pluck('colaborador_id');
+            $pendentes = AvisoGeralLeitura::where('aviso_id', $id)->whereNull('ciente_em')
+                ->whereIn('colaborador_id', Colaborador::where('ativo', true)->select('id'))
+                ->pluck('colaborador_id'); // inativo não recebe lembrete nem conta
             if ($aviso->ultimo_lembrete_em
                 && $aviso->ultimo_lembrete_em->format('Y-m-d H:i:s') > $agora->copy()->subHours(12)->format('Y-m-d H:i:s')) {
                 return [$aviso, collect(), $pendentes->count()];

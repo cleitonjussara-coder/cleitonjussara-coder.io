@@ -238,7 +238,8 @@ class DocumentoController extends Controller
             throw new ConflitoException('Este documento foi cancelado.');
         }
 
-        $q = DocumentoDestinatario::where('documento_id', $doc->id)->whereIn('situacao', ['enviado', 'visualizado']);
+        $q = DocumentoDestinatario::where('documento_id', $doc->id)->whereIn('situacao', ['enviado', 'visualizado'])
+            ->whereIn('colaborador_id', Colaborador::where('ativo', true)->select('id')); // inativo não recebe lembrete nem conta;
         if ($r->filled('colaborador_id')) {
             $q->where('colaborador_id', $r->input('colaborador_id'));
         }

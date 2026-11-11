@@ -263,6 +263,20 @@ class FluxoDocumentoTest extends TestCase
         $this->postJson("/api/documentos/{$doc->id}/cancelar", ['motivo' => 'y'])->assertStatus(409);
     }
 
+    public function test_lembrete_ignora_colaborador_inativo(): void
+    {
+        $this->mock(Notificador::class, function (MockInterface $m) {
+            $m->shouldReceive('lembrete')->never();
+        });
+        $inativo = $this->pessoa('colaborador', ['ativo' => false]);
+        [$doc, $linha] = $this->documento($inativo, 'ciencia', 'enviado');
+        Sanctum::actingAs($this->pessoa('contabilidade'));
+
+        $this->postJson("/api/documentos/{$doc->id}/lembrar")->assertOk()->assertJson(['enviados' => 0, 'ignorados' => 0]);
+        $this->assertSame(0, (int) $linha->fresh()->lembretes);
+        $this->assertCount(0, $this->eventos($linha, 'lembrete'));
+    }
+
     public function test_lembrete_so_para_pendentes_e_respeita_12h(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-10 09:00:00', 'America/Sao_Paulo'));
