@@ -19,6 +19,9 @@ O módulo está pronto e **desligado**: com `DOCUMENTOS_ATIVO` ausente ou `false
   - **Propósito do certificado.** `openssl_cms_verify` exige que o certificado sirva para assinatura S/MIME (propósito `smime_sign`). O certificado real do gov.br pode não trazer esse uso e ser recusado como "A assinatura não é do gov.br."; nesse caso, a conferência da cadeia precisa ser revista.
 - Revisar o texto de aceite da assinatura pelo app (passo 5): hoje é provisório.
 - E-mails para "todos" saem na própria requisição (a Locaweb não tem worker de fila): há pausa de 250 ms entre e-mails (`DOCUMENTOS_EMAIL_PAUSA_MS`) e uma nova tentativa quando o Resend responde 429 (`DOCUMENTOS_EMAIL_ESPERA_429_MS`, 1000 ms). Com 25 pessoas, o envio leva alguns segundos.
+  - **Corrigir antes de ligar:** com o Resend lento ou muita gente (80 pessoas), a requisição pode passar de 30–45 s e o proxy cortar com 504 depois do documento já gravado — a contabilidade reenvia e todos recebem em dobro. Mover a notificação para depois da resposta (`defer(...)` do Laravel ou `dispatch(...)->afterResponse()`, ambos sem worker) em `DocumentoController` (envio e lembrete) e `AvisoGeralController` (envio e lembrete), e conferir na homologação se a Locaweb roda PHP-FPM.
+  - Prevenção nos testes: acrescentar `<env name="RESEND_API_KEY" value=""/>` ao `api/phpunit.xml` (ou `Http::preventStrayRequests()` no TestCase), para nenhum teste mandar e-mail de verdade se o `.env` local tiver a chave.
+  - O texto das versões antigas do aceite fica só no git (o comprovante guarda o hash); ao trocar a versão, manter um mapa versão → texto em `config/documentos.php`.
 - Confirmar que as extensões GD e exif existem no PHP da Locaweb (selfie e orientação da foto); o teste de exif fica pulado onde faltar.
 - Configurar `RESEND_API_KEY` no servidor: é por ela que sai o código de 6 dígitos da assinatura pelo app.
 - Definir `APP_LOCALE=pt_BR`, para as mensagens de validação saírem em português.
