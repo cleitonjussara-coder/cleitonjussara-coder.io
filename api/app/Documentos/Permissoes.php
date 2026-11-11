@@ -21,9 +21,9 @@ class Permissoes
         return DocumentoDestinatario::where('documento_id', $d->id)->where('colaborador_id', $u->id)->first();
     }
 
-    /** Quem pode receber documento: ativo e que não seja da contabilidade. */
+    /** Quem pode receber documento: ativo, já confirmado na entrada e que não seja da contabilidade. */
     public static function podeReceber(Colaborador $c): bool
     {
-        return (bool) $c->ativo && $c->role !== 'contabilidade';
+        return (bool) $c->ativo && $c->confirmado() && $c->role !== 'contabilidade';
     }
 }

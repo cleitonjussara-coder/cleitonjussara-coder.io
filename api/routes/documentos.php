@@ -16,4 +16,4 @@ Route::get('/arquivo/{path}', [DocumentoController::class, 'baixar'])
 
 Route::get('/', [DocumentoController::class, 'index']);
 Route::post('/', [DocumentoController::class, 'store']);
-Route::get('/{id}', [DocumentoController::class, 'show']);
+Route::get('/{id}', [DocumentoController::class, 'show'])->whereUuid('id');

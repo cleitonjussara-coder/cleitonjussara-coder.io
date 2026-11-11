@@ -62,7 +62,7 @@ class DocumentoController extends Controller
             : Colaborador::whereIn('id', array_unique($d['destinatarios']))->get();
         $pessoas = $pessoas->filter(fn (Colaborador $c) => Permissoes::podeReceber($c))->values();
         if (! $r->boolean('todos') && $pessoas->count() !== count(array_unique($d['destinatarios']))) {
-            return response()->json(['message' => 'Há destinatário inválido, inativo ou da contabilidade.', 'errors' => ['destinatarios' => ['Há destinatário inválido, inativo ou da contabilidade.']]], 422);
+            return response()->json(['message' => 'Há destinatário inválido, inativo, pendente de confirmação ou da contabilidade.', 'errors' => ['destinatarios' => ['Há destinatário inválido, inativo, pendente de confirmação ou da contabilidade.']]], 422);
         }
         if ($pessoas->isEmpty()) {
             return response()->json(['message' => 'Nenhum destinatário elegível.', 'errors' => ['destinatarios' => ['Nenhum destinatário elegível.']]], 422);
@@ -106,12 +106,16 @@ class DocumentoController extends Controller
             if ($r->filled('competencia')) {
                 $q->where('competencia', $r->query('competencia'));
             }
-            if ($r->filled('colaborador_id')) {
-                $q->whereIn('id', DocumentoDestinatario::where('colaborador_id', $r->query('colaborador_id'))->select('documento_id'));
-            }
-            if ($r->filled('situacao')) {
-                $sit = $r->query('situacao') === 'concluido' ? ['assinado', 'ciente'] : [$r->query('situacao')];
-                $q->whereIn('id', DocumentoDestinatario::whereIn('situacao', $sit)->select('documento_id'));
+            /* colaborador_id e situacao valem para a MESMA pessoa: uma subquery só */
+            if ($r->filled('colaborador_id') || $r->filled('situacao')) {
+                $sub = DocumentoDestinatario::query()->select('documento_id');
+                if ($r->filled('colaborador_id')) {
+                    $sub->where('colaborador_id', $r->query('colaborador_id'));
+                }
+                if ($r->filled('situacao')) {
+                    $sub->whereIn('situacao', $r->query('situacao') === 'concluido' ? ['assinado', 'ciente'] : [$r->query('situacao')]);
+                }
+                $q->whereIn('id', $sub);
             }
         } else {
             $q->whereIn('id', DocumentoDestinatario::where('colaborador_id', $u->id)->select('documento_id'));

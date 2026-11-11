@@ -226,4 +226,39 @@ class EnvioDocumentoTest extends TestCase
         $n->lembrete($linha);
         $this->assertTrue(true);
     }
+
+    public function test_filtro_colaborador_e_situacao_combinam_na_mesma_pessoa(): void
+    {
+        $this->mock(Notificador::class, fn (MockInterface $m) => $m->shouldReceive('documentoNovo'));
+        $contab = $this->pessoa('contabilidade');
+        $a = $this->pessoa();
+        $b = $this->pessoa();
+        Sanctum::actingAs($contab);
+        $id = $this->enviar(['arquivo' => $this->pdf(), 'tipo' => 'contrato', 'titulo' => 'T', 'destinatarios' => [$a->id, $b->id]])->json('documento.id');
+        DocumentoDestinatario::where('documento_id', $id)->where('colaborador_id', $b->id)->update(['situacao' => 'assinado']);
+
+        $this->assertCount(0, $this->getJson("/api/documentos?colaborador_id={$a->id}&situacao=assinado")->json('documentos'));
+        $this->assertCount(1, $this->getJson("/api/documentos?colaborador_id={$b->id}&situacao=assinado")->json('documentos'));
+        $this->assertCount(1, $this->getJson("/api/documentos?colaborador_id={$a->id}&situacao=enviado")->json('documentos'));
+        $this->assertCount(1, $this->getJson('/api/documentos?situacao=concluido')->json('documentos'));
+    }
+
+    public function test_pendente_de_confirmacao_nao_recebe(): void
+    {
+        if (! \App\Models\Colaborador::temConfirmacao()) {
+            $this->markTestSkipped('sem coluna confirmado_em');
+        }
+        $this->mock(Notificador::class, fn (MockInterface $m) => $m->shouldReceive('documentoNovo')->times(2));
+        $ok = $this->pessoa();
+        $pendente = $this->pessoa('colaborador', ['confirmado_em' => null]);
+        $pendente->forceFill(['confirmado_em' => null])->save();
+        Sanctum::actingAs($this->pessoa('gestor'));
+
+        $this->enviar(['arquivo' => $this->pdf(), 'tipo' => 'contrato', 'titulo' => 'T', 'destinatarios' => [$ok->id, $pendente->id]])
+            ->assertStatus(422)->assertJsonValidationErrors('destinatarios');
+        $this->assertSame(0, Documento::count());
+
+        $this->enviar(['arquivo' => $this->pdf(), 'tipo' => 'ciencia', 'titulo' => 'T', 'todos' => 1])
+            ->assertStatus(201)->assertJsonCount(2, 'documento.destinatarios'); // o colaborador confirmado e o gestor; o pendente fica de fora
+    }
 }
