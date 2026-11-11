@@ -706,6 +706,31 @@ class AssinaturaAppTest extends TestCase
         $this->assertNotNull($linha->comprovante_path);
         $this->assertStringStartsWith('%PDF-', Storage::disk('documentos')->get($linha->comprovante_path));
         $this->assertFalse($this->eventos($linha, 'assinado_app')->first()->detalhes['carimbado']);
+
+        /* a tela sabe que não há PDF assinado: a assinatura está na folha anexa (comprovante) */
+        $this->getJson("/api/documentos/{$doc->id}")->assertOk()
+            ->assertJsonPath('documento.destinatarios.0.carimbado', false)
+            ->assertJsonPath('documento.destinatarios.0.tem_assinado', false);
+        Sanctum::actingAs($this->pessoa('gestor'));
+        $this->getJson("/api/documentos/{$doc->id}")->assertOk()
+            ->assertJsonPath('documento.destinatarios.0.carimbado', false)
+            ->assertJsonPath('documento.destinatarios.0.tem_assinado', false);
+    }
+
+    public function test_carimbado_e_tem_assinado_no_detalhe(): void
+    {
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $this->getJson("/api/documentos/{$doc->id}")->assertOk()
+            ->assertJsonPath('documento.destinatarios.0.carimbado', null)
+            ->assertJsonPath('documento.destinatarios.0.tem_assinado', false);
+
+        $this->assinar($doc, $this->envio($this->pedirCodigo($doc)))->assertOk();
+
+        $this->getJson("/api/documentos/{$doc->id}")->assertOk()
+            ->assertJsonPath('documento.destinatarios.0.carimbado', true)
+            ->assertJsonPath('documento.destinatarios.0.tem_assinado', true);
     }
 
     public function test_tentativa_que_perde_apaga_os_seus_arquivos(): void

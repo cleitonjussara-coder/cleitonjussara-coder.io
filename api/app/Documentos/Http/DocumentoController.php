@@ -373,6 +373,8 @@ class DocumentoController extends Controller
                     'id' => $x->id, 'colaborador_id' => $x->colaborador_id, 'nome' => $c?->nome,
                     'cpf' => self::mascararCpf($c?->cpf), 'ativo' => (bool) ($c?->ativo),
                     'situacao' => $x->situacao, 'metodo' => $x->metodo, 'recusa_motivo' => $x->recusa_motivo,
+                    /* assinatura pelo app: carimbado=false quando o PDF não pôde ser carimbado (fica só a folha anexa, no comprovante) */
+                    'carimbado' => $x->carimbado, 'tem_assinado' => (bool) $x->arquivo_assinado_path,
                     'visualizado_em' => $x->visualizado_em?->format('d/m/Y H:i'),
                     'concluido_em' => $x->concluido_em?->format('d/m/Y H:i'),
                     'lembretes' => (int) $x->lembretes,

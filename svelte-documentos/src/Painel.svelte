@@ -122,8 +122,9 @@
         </div>
         {#if x.recusa_motivo}<div class="meta" style="grid-column:1/-1;color:var(--danger)">Motivo: {x.recusa_motivo}</div>{/if}
         {#if x.situacao === 'assinado'}
+          {#if x.carimbado === false}<div class="meta" style="grid-column:1/-1">Assinatura em folha anexa (veja o comprovante)</div>{/if}
           <div class="acoes">
-            <button onclick={() => abrir(() => docs.arquivo(id, 'assinado', x.colaborador_id))}>PDF assinado</button>
+            {#if x.tem_assinado}<button onclick={() => abrir(() => docs.arquivo(id, 'assinado', x.colaborador_id))}>PDF assinado</button>{/if}
             <button onclick={() => abrir(() => docs.comprovante(id, x.colaborador_id))}>Comprovante</button>
           </div>
         {/if}

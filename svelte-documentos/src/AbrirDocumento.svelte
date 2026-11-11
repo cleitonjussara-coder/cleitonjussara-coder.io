@@ -134,7 +134,8 @@
         {/if}
       </div>
       {#if linha.situacao === 'assinado'}
-        <button class="btn sec peq" onclick={() => baixar(() => docs.arquivo(id, 'assinado'))}>Baixar o PDF assinado</button>
+        {#if linha.carimbado === false}<div class="caixa-info">Assinatura em folha anexa (veja o comprovante)</div>{/if}
+        {#if linha.tem_assinado}<button class="btn sec peq" onclick={() => baixar(() => docs.arquivo(id, 'assinado'))}>Baixar o PDF assinado</button>{/if}
         <button class="btn sec peq" onclick={() => baixar(() => docs.comprovante(id))}>Baixar o comprovante</button>
       {/if}
     {/if}
