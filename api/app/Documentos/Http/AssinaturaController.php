@@ -70,7 +70,11 @@ class AssinaturaController extends Controller
                 'govbr_cpf' => $res->cpf, 'govbr_nome' => $res->nome, 'govbr_assinado_em' => $res->assinadoEm,
             ], 'assinado_govbr', ['hash' => $hash]);
         } catch (\Throwable $e) {
-            Storage::disk('documentos')->delete($path); // só o arquivo desta tentativa
+            try {
+                Storage::disk('documentos')->delete($path); // só o arquivo desta tentativa
+            } catch (\Throwable $ex) {
+                Log::warning('Documentos: arquivo da tentativa não apagado', ['path' => $path, 'erro' => $ex->getMessage()]);
+            }
             throw $e;
         }
 

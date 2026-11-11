@@ -6,8 +6,10 @@ use App\Documentos\Models\Documento;
 use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Models\DocumentoEvento;
 use App\Documentos\PdfAssinado;
+use App\Documentos\ResultadoGovbr;
 use App\Documentos\VerificadorGovbr;
 use App\Models\Colaborador;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -213,17 +215,45 @@ class AssinaturaGovbrTest extends TestCase
         $col = $this->pessoa('colaborador', ['cpf' => self::CPF]);
         [$doc, $linha, $original] = $this->documento($col);
         Sanctum::actingAs($col);
-        $primeiro = PdfAssinadoFalso::assinar($original, self::$cert);
-        $segundo = PdfAssinadoFalso::assinar($original, self::$cert, "D:20261110150000-03'00'");
-        $this->assertNotSame($primeiro, $segundo);
 
-        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($primeiro), ['Accept' => 'application/json'])->assertOk();
-        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($segundo), ['Accept' => 'application/json'])->assertStatus(409);
+        /* a "vencedora" já gravou o seu arquivo e concluiu */
+        $vencedora = PdfAssinadoFalso::assinar($original, self::$cert);
+        $pasta = 'assinados/'.$doc->id.'/'.$linha->id;
+        $pathVencedora = $pasta.'/assinado-govbr-vencedora.pdf';
+        Storage::disk('documentos')->put($pathVencedora, $vencedora);
+        $hashVencedora = hash('sha256', $vencedora);
+
+        /* corrida: a vencedora conclui DEPOIS da pré-checagem e ANTES do concluir desta tentativa */
+        $verificador = new class($linha->id, $pathVencedora, $hashVencedora) extends VerificadorGovbr
+        {
+            public function __construct(private string $linhaId, private string $path, private string $hash)
+            {
+                parent::__construct(null);
+            }
+
+            public function verificar(string $assinado, string $original, string $cpfEsperado): ResultadoGovbr
+            {
+                DocumentoDestinatario::where('id', $this->linhaId)->update([
+                    'situacao' => 'assinado', 'metodo' => 'govbr',
+                    'arquivo_assinado_path' => $this->path, 'hash_assinado' => $this->hash,
+                ]);
+
+                return ResultadoGovbr::aprovado('12345678901', 'FULANO DE TAL', CarbonImmutable::now());
+            }
+        };
+        app()->instance(VerificadorGovbr::class, $verificador);
+
+        $perdedora = PdfAssinadoFalso::assinar($original, self::$cert, "D:20261110150000-03'00'");
+        $this->assertNotSame($vencedora, $perdedora);
+        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($perdedora), ['Accept' => 'application/json'])
+            ->assertStatus(409);
 
         $linha->refresh();
-        $this->assertSame($linha->hash_assinado, hash('sha256', Storage::disk('documentos')->get($linha->arquivo_assinado_path)));
-        $this->assertSame(hash('sha256', $primeiro), $linha->hash_assinado);
-        $this->assertCount(1, Storage::disk('documentos')->files('assinados/'.$doc->id.'/'.$linha->id));
+        $this->assertSame($pathVencedora, $linha->arquivo_assinado_path);
+        $this->assertSame($hashVencedora, $linha->hash_assinado);
+        $this->assertSame($vencedora, Storage::disk('documentos')->get($pathVencedora));
+        $this->assertSame([$pathVencedora], Storage::disk('documentos')->files($pasta)); // o da perdedora foi apagado
+        $this->assertCount(0, $this->eventos($linha, 'assinado_govbr'));
     }
 
     public function test_falha_no_comprovante_nao_derruba_a_assinatura(): void
