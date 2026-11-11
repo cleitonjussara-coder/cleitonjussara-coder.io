@@ -12,6 +12,7 @@ use App\Models\Colaborador;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -93,6 +94,22 @@ class AssinaturaGovbrTest extends TestCase
     private function eventos(DocumentoDestinatario $linha, string $evento)
     {
         return DocumentoEvento::where('destinatario_id', $linha->id)->where('evento', $evento)->get();
+    }
+
+    public function test_original_alterado_no_disco_409_e_log(): void
+    {
+        $col = $this->pessoa('colaborador', ['cpf' => '123.456.789-01']);
+        [$doc, $linha, $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $assinado = PdfAssinadoFalso::assinar($original, self::$cert);
+        Storage::disk('documentos')->put($doc->arquivo_original_path, $original.'% trocado');
+        Log::spy();
+
+        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($assinado), ['Accept' => 'application/json'])
+            ->assertStatus(409)->assertJsonPath('message', 'O arquivo original foi alterado; avise a contabilidade.');
+
+        $this->assertSame('visualizado', $linha->fresh()->situacao);
+        Log::shouldHaveReceived('error')->withArgs(fn ($m, $ctx = []) => str_contains($m, 'original') && ($ctx['documento'] ?? null) === $doc->id)->once();
     }
 
     public function test_govbr_valido_assina(): void

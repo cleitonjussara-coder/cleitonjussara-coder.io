@@ -5,6 +5,7 @@ namespace App\Documentos\Http;
 use App\Documentos\Aceite;
 use App\Documentos\Arquivos;
 use App\Documentos\AssinaturaApp;
+use App\Documentos\ConflitoException;
 use App\Documentos\Fluxo;
 use App\Documentos\PdfAssinado;
 use App\Documentos\Permissoes;
@@ -60,7 +61,7 @@ class AssinaturaController extends Controller
 
         /** @var Colaborador $u */
         $u = $r->user();
-        $res = $verificador->verificar($bytes, Arquivos::bytes($doc->arquivo_original_path), (string) $u->cpf);
+        $res = $verificador->verificar($bytes, $this->originalIntegro($doc), (string) $u->cpf);
         if (! $res->ok) {
             Fluxo::registrar($linha, 'govbr_rejeitado', $r, ['motivo' => $res->motivo]);
 
@@ -177,6 +178,7 @@ class AssinaturaController extends Controller
             }
         });
         $v->validate();
+        $original = $this->originalIntegro($doc); // 409 antes de gastar o código
 
         if (! $app->conferirCodigo($linha, trim((string) $r->input('codigo')))) {
             $msg = 'Código errado, vencido ou já usado. Peça um novo código.';
@@ -192,7 +194,7 @@ class AssinaturaController extends Controller
             $criados[] = $pathSelfie = Arquivos::guardar($pasta, 'selfie-'.Str::uuid().'.jpg', $selfie); // já reduzida, em JPEG e sem EXIF
 
             $agora = now('America/Sao_Paulo');
-            $carimbado = $pdf->carimbar(Arquivos::bytes($doc->arquivo_original_path), $desenho, [
+            $carimbado = $pdf->carimbar($original, $desenho, [
                 'nome' => (string) $u->nome, 'cpf' => (string) DocumentoController::mascararCpf($u->cpf), 'data' => $agora->format('d/m/Y H:i'),
             ]);
             $pathAssinado = null;
@@ -233,6 +235,24 @@ class AssinaturaController extends Controller
         }
 
         return response()->json(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => $pathAssinado !== null]);
+    }
+
+    /**
+     * Bytes do original, conferidos contra o hash gravado no envio. Se o arquivo do disco mudou,
+     * ninguém assina por cima: 409 e log de erro (a contabilidade precisa reenviar).
+     *
+     * @throws ConflitoException
+     */
+    private function originalIntegro(Documento $doc): string
+    {
+        $original = Arquivos::bytes($doc->arquivo_original_path);
+        if (! hash_equals((string) $doc->hash_original, hash('sha256', $original))) {
+            Log::error('Documentos: original diferente do hash gravado no envio', ['documento' => $doc->id, 'path' => $doc->arquivo_original_path]);
+
+            throw new ConflitoException('O arquivo original foi alterado; avise a contabilidade.');
+        }
+
+        return $original;
     }
 
     /** Cadastro sem CPF de 11 dígitos não assina pelo app (mesma mensagem do gov.br). */

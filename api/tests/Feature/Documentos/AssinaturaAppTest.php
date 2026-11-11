@@ -168,7 +168,6 @@ class AssinaturaAppTest extends TestCase
         return substr_replace($jpg, pack('n', $w), $sof + 7, 2);
     }
 
-    /** Insere um segmento APP1 Exif (com marca de GPS) logo depois do SOI. */
     /** APP1 Exif com uma IFD de 1 entrada: tag 0x0112 (Orientation), tipo SHORT, valor $o (big-endian). */
     private static function comOrientation(string $jpg, int $o): string
     {
@@ -180,6 +179,7 @@ class AssinaturaAppTest extends TestCase
         return "\xFF\xD8\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpg, 2);
     }
 
+    /** Insere um segmento APP1 Exif (com marca de GPS) logo depois do SOI. */
     private static function comExif(string $jpg): string
     {
         $tiff = "MM\x00\x2A\x00\x00\x00\x08\x00\x00".'GPS-SEGREDO-DE-TESTE';
@@ -423,6 +423,24 @@ class AssinaturaAppTest extends TestCase
             $this->assertSame(hash('sha256', $texto), $dados['aceite']['sha256']);
             $this->assertSame($texto, $dados['aceite']['texto']);
         }
+    }
+
+    public function test_original_alterado_no_disco_409_e_log(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha, $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+        Storage::disk('documentos')->put($doc->arquivo_original_path, $original.'% trocado');
+        Log::spy();
+
+        $this->assinar($doc, $this->envio($codigo))
+            ->assertStatus(409)->assertJsonPath('message', 'O arquivo original foi alterado; avise a contabilidade.');
+
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+        Log::shouldHaveReceived('error')->withArgs(fn ($m, $ctx = []) => str_contains($m, 'original') && ($ctx['documento'] ?? null) === $doc->id)->once();
+        /* o código não é gasto: a pessoa assina depois que a contabilidade corrigir */
+        $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
     }
 
     public function test_sem_desenho_422(): void
