@@ -98,6 +98,9 @@ class AssinaturaController extends Controller
         [, $linha] = $this->contratoAberto($r, $id);
         /** @var Colaborador $u */
         $u = $r->user();
+        if ($semCpf = $this->semCpf($u)) {
+            return $semCpf;
+        }
         if (! $u->email) {
             return response()->json(['message' => 'Seu cadastro não tem e-mail para receber o código.', 'errors' => ['email' => ['Seu cadastro não tem e-mail para receber o código.']]], 422);
         }
@@ -112,6 +115,9 @@ class AssinaturaController extends Controller
         [$doc, $linha] = $this->contratoAberto($r, $id);
         /** @var Colaborador $u */
         $u = $r->user();
+        if ($semCpf = $this->semCpf($u)) {
+            return $semCpf;
+        }
 
         $v = Validator::make($r->all(), [
             'codigo' => ['required', 'string'],
@@ -132,8 +138,7 @@ class AssinaturaController extends Controller
         ]);
         $desenho = '';
         $selfie = '';
-        $extSelfie = 'jpg';
-        $v->after(function ($v) use ($r, $u, $app, &$desenho, &$selfie, &$extSelfie) {
+        $v->after(function ($v) use ($r, $u, $app, &$desenho, &$selfie) {
             if ($r->filled('nome') && ! AssinaturaApp::mesmoNome($r->input('nome'), $u->nome)) {
                 $v->errors()->add('nome', 'O nome não confere com o seu cadastro.');
             }
@@ -149,14 +154,18 @@ class AssinaturaController extends Controller
             }
             $f = $r->file('selfie');
             if ($f && $f->isValid() && ! $v->errors()->has('selfie')) {
-                $selfie = (string) file_get_contents($f->getRealPath());
-                $tipo = @getimagesizefromstring($selfie)[2] ?? null;
-                if ($tipo === IMAGETYPE_JPEG && str_starts_with($selfie, "\xFF\xD8\xFF")) {
-                    $extSelfie = 'jpg';
-                } elseif ($tipo === IMAGETYPE_PNG && str_starts_with($selfie, "\x89PNG")) {
-                    $extSelfie = 'png';
-                } else {
+                $bruta = (string) file_get_contents($f->getRealPath());
+                $info = @getimagesizefromstring($bruta) ?: [0, 0, null];
+                $tipo = $info[2] ?? null;
+                $ok = ($tipo === IMAGETYPE_JPEG && str_starts_with($bruta, "\xFF\xD8\xFF"))
+                    || ($tipo === IMAGETYPE_PNG && str_starts_with($bruta, "\x89PNG"));
+                if (! $ok) {
                     $v->errors()->add('selfie', 'A selfie precisa ser uma foto JPEG ou PNG.');
+                } elseif (! AssinaturaApp::selfieCabe((int) $info[0], (int) $info[1])) {
+                    /* conferido ANTES de o GD decodificar: imagem enorme estouraria a memória */
+                    $v->errors()->add('selfie', 'A selfie passa de 4096 px por lado ou de 16 megapixels.');
+                } elseif (($selfie = (string) $app->reduzirSelfie($bruta)) === '') {
+                    $v->errors()->add('selfie', 'Não foi possível ler a selfie. Tire de novo.');
                 }
             }
         });
@@ -173,7 +182,7 @@ class AssinaturaController extends Controller
         $criados = [];
         try {
             $criados[] = $pathDesenho = Arquivos::guardar($pasta, 'desenho-'.Str::uuid().'.png', $desenho);
-            $criados[] = $pathSelfie = Arquivos::guardar($pasta, 'selfie-'.Str::uuid().'.'.$extSelfie, $selfie);
+            $criados[] = $pathSelfie = Arquivos::guardar($pasta, 'selfie-'.Str::uuid().'.jpg', $selfie); // já reduzida, em JPEG e sem EXIF
 
             $agora = now('America/Sao_Paulo');
             $carimbado = $pdf->carimbar(Arquivos::bytes($doc->arquivo_original_path), $desenho, [
@@ -217,6 +226,16 @@ class AssinaturaController extends Controller
         }
 
         return response()->json(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => $pathAssinado !== null]);
+    }
+
+    /** Cadastro sem CPF de 11 dígitos não assina pelo app (mesma mensagem do gov.br). */
+    private function semCpf(Colaborador $u): ?JsonResponse
+    {
+        if (strlen((string) preg_replace('/\D/', '', (string) $u->cpf)) === 11) {
+            return null;
+        }
+
+        return response()->json(['message' => VerificadorGovbr::SEM_CPF, 'errors' => ['cpf' => [VerificadorGovbr::SEM_CPF]]], 422);
     }
 
     /** Contrato do colaborador logado que ainda aceita assinatura (404 de outra pessoa, 422 ciência, 409 fechado). @return array{0: Documento, 1: DocumentoDestinatario} */

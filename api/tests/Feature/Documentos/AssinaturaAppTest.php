@@ -13,6 +13,7 @@ use Dompdf\Dompdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -147,14 +148,33 @@ class AssinaturaAppTest extends TestCase
         return (string) ob_get_clean();
     }
 
-    private static function selfie(): string
+    private static function selfie(int $w = 120, int $h = 160): string
     {
-        $img = imagecreatetruecolor(120, 160);
+        $img = imagecreatetruecolor($w, $h);
         imagefill($img, 0, 0, imagecolorallocate($img, 200, 160, 120));
         ob_start();
         imagejpeg($img, null, 85);
 
         return (string) ob_get_clean();
+    }
+
+    /** JPEG pequeno com o cabeçalho (SOF0) dizendo outra dimensão: o servidor recusa sem decodificar. */
+    private static function selfieComCabecalho(int $w, int $h): string
+    {
+        $jpg = self::selfie(16, 16);
+        $sof = strpos($jpg, "\xFF\xC0");
+        $jpg = substr_replace($jpg, pack('n', $h), $sof + 5, 2);
+
+        return substr_replace($jpg, pack('n', $w), $sof + 7, 2);
+    }
+
+    /** Insere um segmento APP1 Exif (com marca de GPS) logo depois do SOI. */
+    private static function comExif(string $jpg): string
+    {
+        $tiff = "MM\x00\x2A\x00\x00\x00\x08\x00\x00".'GPS-SEGREDO-DE-TESTE';
+        $app1 = "Exif\x00\x00".$tiff;
+
+        return "\xFF\xD8\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpg, 2);
     }
 
     private function envio(string $codigo, array $troca = []): array
@@ -339,6 +359,106 @@ class AssinaturaAppTest extends TestCase
         $this->assertSame('visualizado', $linha->refresh()->situacao);
     }
 
+    public function test_selfie_gigante_422_sem_gastar_o_codigo(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+        $gigante = self::selfieComCabecalho(5000, 5000);
+        $this->assertSame([5000, 5000], array_slice(getimagesizefromstring($gigante), 0, 2));
+
+        $this->assinar($doc, $this->envio($codigo, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $gigante)]))
+            ->assertStatus(422)->assertJsonValidationErrors('selfie');
+        /* 4096 de lado cabe, mas 4096 × 4000 passa de 16 Mpx */
+        $this->assinar($doc, $this->envio($codigo, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', self::selfieComCabecalho(4096, 4000))]))
+            ->assertStatus(422)->assertJsonValidationErrors('selfie');
+
+        $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+        $this->assertSame([], Storage::disk('documentos')->allFiles('assinados'));
+    }
+
+    public function test_selfie_grande_e_reduzida_e_sem_exif(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        /* a foto de 3000×2000 ocupa ~24 MB no GD e o processo do PHPUnit já carrega os testes anteriores */
+        ini_set('memory_limit', '512M');
+        $foto = self::comExif(self::selfie(3000, 2000));
+        $this->assertStringContainsString('Exif', $foto);
+        $this->assertSame([3000, 2000], array_slice(getimagesizefromstring($foto), 0, 2));
+
+        $this->assinar($doc, $this->envio($this->pedirCodigo($doc), ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $foto)]))
+            ->assertOk();
+
+        $gravada = Storage::disk('documentos')->get($linha->refresh()->selfie_path);
+        $info = getimagesizefromstring($gravada);
+        $this->assertSame(IMAGETYPE_JPEG, $info[2]);
+        $this->assertLessThanOrEqual(1280, max($info[0], $info[1]));
+        $this->assertSame([1280, 853], [$info[0], $info[1]]);
+        $this->assertStringNotContainsString('Exif', $gravada);
+        $this->assertStringNotContainsString('GPS-SEGREDO-DE-TESTE', $gravada);
+        $this->assertStringEndsWith('.jpg', $linha->selfie_path);
+    }
+
+    public function test_cadastro_sem_cpf_recebe_mensagem_propria(): void
+    {
+        $col = $this->pessoa('colaborador', ['nome' => 'Sem Cpf', 'cpf' => '', 'email' => 'semcpf@teste.local']);
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $this->postJson("/api/documentos/{$doc->id}/codigo")
+            ->assertStatus(422)->assertJsonPath('message', VerificadorGovbr::SEM_CPF)->assertJsonValidationErrors('cpf');
+        $this->assertCount(0, $this->resendFalso->enviados);
+        $this->assinar($doc, $this->envio('123456', ['nome' => 'Sem Cpf']))
+            ->assertStatus(422)->assertJsonPath('message', VerificadorGovbr::SEM_CPF);
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+    }
+
+    public function test_assinar_app_limite_de_10_por_minuto(): void
+    {
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->assinar($doc, [])->assertStatus(422);
+        }
+        $this->assinar($doc, [])->assertStatus(429);
+    }
+
+    public function test_falha_no_email_nao_loga_o_endereco_nem_o_codigo(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        Resend::swap(new class
+        {
+            public function emails(): object
+            {
+                return new class
+                {
+                    public function send(array $p): array
+                    {
+                        throw new \RuntimeException('Resend fora do ar para jose@teste.local: '.$p['text']);
+                    }
+                };
+            }
+        });
+        Log::spy();
+
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+
+        Log::shouldHaveReceived('warning')->withArgs(function ($msg, $ctx = []) use ($linha) {
+            $tudo = json_encode([$msg, $ctx]);
+
+            return ($ctx['destinatario'] ?? null) === $linha->id
+                && ! str_contains($tudo, 'jose@teste.local') && ! preg_match('/\b\d{6}\b/', $tudo);
+        })->once();
+    }
+
     /* ---------- assinatura, carimbo e comprovante ---------- */
 
     public function test_assina_e_carimba_ultima_pagina(): void
@@ -349,7 +469,8 @@ class AssinaturaAppTest extends TestCase
         $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertNotFound(); // ainda não há
         $codigo = $this->pedirCodigo($doc);
 
-        $this->assinar($doc, $this->envio($codigo))
+        $this->post("/api/documentos/{$doc->id}/assinar-app", $this->envio($codigo, ['lat' => '-23.55052', 'lng' => '-46.63331']),
+            ['Accept' => 'application/json', 'User-Agent' => 'Celular de teste (Android 14)'])
             ->assertOk()
             ->assertExactJson(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true]);
 
@@ -378,6 +499,11 @@ class AssinaturaAppTest extends TestCase
         $this->assertCount(1, $ev);
         $this->assertTrue($ev->first()->detalhes['carimbado']);
         $this->assertSame($linha->hash_assinado, $ev->first()->detalhes['hash']);
+        /* rastro de auditoria do evento: ip, aparelho e local enviados pelo app */
+        $this->assertSame('127.0.0.1', $ev->first()->ip);
+        $this->assertSame('Celular de teste (Android 14)', $ev->first()->user_agent);
+        $this->assertEqualsWithDelta(-23.55052, (float) $ev->first()->latitude, 0.000001);
+        $this->assertEqualsWithDelta(-46.63331, (float) $ev->first()->longitude, 0.000001);
 
         $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertOk()->assertJsonStructure(['url']);
         $this->getJson("/api/documentos/{$doc->id}/arquivo?qual=assinado")->assertOk()->assertJsonStructure(['url']);

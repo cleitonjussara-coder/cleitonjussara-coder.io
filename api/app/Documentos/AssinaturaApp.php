@@ -26,6 +26,13 @@ class AssinaturaApp
     /** Mínimo de pixels escuros para o desenho não contar como em branco. */
     public const MIN_PIXELS_ESCUROS = 300;
 
+    public const SELFIE_MAX_LADO = 4096;
+
+    public const SELFIE_MAX_PIXELS = 16_000_000;
+
+    /** Lado maior da selfie gravada. */
+    public const SELFIE_LADO_GRAVADO = 1280;
+
     /** Teto de pixels do desenho (evita imagem gigante comprimida estourar a memória). */
     private const MAX_PIXELS = 4_000_000;
 
@@ -119,6 +126,70 @@ class AssinaturaApp
         return false;
     }
 
+    /** Selfie aceita: até 4096 px por lado e 16 megapixels (conferido pelo cabeçalho, antes de decodificar). */
+    public static function selfieCabe(int $largura, int $altura): bool
+    {
+        return $largura > 0 && $altura > 0
+            && $largura <= self::SELFIE_MAX_LADO && $altura <= self::SELFIE_MAX_LADO
+            && $largura * $altura <= self::SELFIE_MAX_PIXELS;
+    }
+
+    /**
+     * Selfie reduzida para no máximo 1280 px no lado maior e reencodada em JPEG (qualidade 85) pelo GD.
+     * Reencodar descarta EXIF e GPS. Devolve null se o GD não ler a imagem.
+     */
+    public function reduzirSelfie(string $bytes): ?string
+    {
+        /* uma foto de 16 Mpx ocupa ~64 MB descompactada no GD: folga de memória só durante a redução */
+        $limiteAntes = ini_get('memory_limit');
+        $precisa = memory_get_usage() + 256 * 1024 * 1024;
+        if ($limiteAntes !== '-1' && $limiteAntes !== false && self::bytesDoIni($limiteAntes) < $precisa) {
+            @ini_set('memory_limit', (string) $precisa);
+        }
+        try {
+            return $this->reencodarSelfie($bytes);
+        } finally {
+            if ($limiteAntes !== false) {
+                @ini_set('memory_limit', $limiteAntes);
+            }
+        }
+    }
+
+    private static function bytesDoIni(string $v): int
+    {
+        $n = (int) $v;
+
+        return match (strtolower(substr(trim($v), -1))) {
+            'g' => $n * 1024 ** 3,
+            'm' => $n * 1024 ** 2,
+            'k' => $n * 1024,
+            default => $n,
+        };
+    }
+
+    private function reencodarSelfie(string $bytes): ?string
+    {
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return null;
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $f = min(1, self::SELFIE_LADO_GRAVADO / max($w, $h));
+        $nw = max(1, (int) round($w * $f));
+        $nh = max(1, (int) round($h * $f));
+        $out = imagecreatetruecolor($nw, $nh);
+        imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255)); // PNG transparente vira fundo branco
+        imagecopyresampled($out, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        imagedestroy($img);
+        ob_start();
+        imagejpeg($out, null, 85);
+        $jpg = (string) ob_get_clean();
+        imagedestroy($out);
+
+        return $jpg !== '' ? $jpg : null;
+    }
+
     /** Nome comparado sem maiúsculas, sem acentos e sem espaços sobrando. */
     public static function mesmoNome(?string $a, ?string $b): bool
     {
@@ -157,7 +228,9 @@ class AssinaturaApp
                     .'Se não foi você quem pediu, ignore este e-mail.',
             ]);
         } catch (Throwable $e) {
-            Log::warning("e-mail do código de assinatura para {$para} falhou: ".str_replace($codigo, '******', $e->getMessage()));
+            /* sem o e-mail (dado pessoal) e sem o código: só o id do destinatário */
+            $erro = (string) preg_replace('/\S+@\S+/', '[e-mail]', str_replace($codigo, '******', $e->getMessage()));
+            Log::warning('e-mail do código de assinatura falhou', ['destinatario' => $d->id, 'erro' => $erro]);
         }
     }
 }
