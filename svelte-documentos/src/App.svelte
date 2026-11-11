@@ -25,7 +25,7 @@
   const atual = $derived(pilha[pilha.length - 1]);
   const papelAtual = $derived(usuario?.role ?? papel);
   const gestao = $derived(['contabilidade', 'gestor', 'admin'].includes(papelAtual));
-  const temAvisoNovo = $derived(!gestao && listaAvisos.some((a) => !a.ciente_em));
+  const temAvisoNovo = $derived(listaAvisos.some((a) => 'ciente_em' in a && !a.ciente_em && !a.cancelado_em));
 
   const titulos = $derived({
     abrir: 'Documento', govbr: 'Assinar pelo gov.br', app: 'Assinar pelo app', painel: 'Painel de documentos',
@@ -122,7 +122,7 @@
       {/if}
 
     {:else if atual.nome === 'abrir'}
-      <AbrirDocumento id={atual.id} {usuario} ongovbr={() => ir('govbr', { id: atual.id })} onapp={() => ir('app', { id: atual.id })}
+      <AbrirDocumento id={atual.id} {usuario} {gestao} ongovbr={() => ir('govbr', { id: atual.id })} onapp={() => ir('app', { id: atual.id })}
         onfeito={(m) => voltar(m)} />
     {:else if atual.nome === 'govbr'}
       <AssinarGovbr id={atual.id} onapp={() => substituir('app', { id: atual.id })} onfeito={() => voltarPara('inicio', 'Documento assinado pelo gov.br.')} />

@@ -14,7 +14,7 @@
 .pd .aba.on { background:var(--primary);color:#fff }
 .pd .cartao { background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;min-width:0 }
 .pd .cartao.lista { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:start;min-height:44px }
-.pd .cartao h3 { font-size:16px;font-weight:700;overflow-wrap:anywhere }
+.pd .cartao h3, .pd .cartao .h3 { display:block; font-size:16px;font-weight:700;overflow-wrap:anywhere }
 .pd .meta { font-size:14px;color:var(--text2);margin-top:2px }
 .pd .selo { display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap }
 .pd .selo.lar { background:#FDE9D6;color:#A8541C }

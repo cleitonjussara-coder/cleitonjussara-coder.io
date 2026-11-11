@@ -27,7 +27,7 @@
   <div class="cartao cartao-doc">
     <button class="lista-corpo" onclick={() => (!gestao || recebi ? onabrir(d.id) : onpainel(d.id))}>
       <span style="min-width:0">
-        <h3>{d.titulo}</h3>
+        <span class="h3">{d.titulo}</span>
         <span class="meta" style="display:block">{TIPO[d.tipo] ?? d.tipo} · enviado em {soData(d.enviado_em)}{d.competencia ? ' · ' + d.competencia.split('-').reverse().join('/') : ''}</span>
         {#if gestao}<span class="meta" style="display:block">{d.concluidos} de {total(d)} concluídos{d.recusados ? ` · ${d.recusados} recusado${d.recusados > 1 ? 's' : ''}` : ''}</span>{/if}
       </span>
