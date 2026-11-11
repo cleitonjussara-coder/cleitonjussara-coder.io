@@ -2,7 +2,9 @@
 
 namespace App\Documentos;
 
+use App\Documentos\Models\AvisoGeral;
 use App\Documentos\Models\DocumentoDestinatario;
+use App\Models\Colaborador;
 use App\Services\PushService;
 use Illuminate\Support\Facades\Log;
 use Resend\Laravel\Facades\Resend;
@@ -28,6 +30,22 @@ class Notificador
         $this->avisar($d, 'Lembrete: documento pendente',
             'Ainda falta %s: %s.', 'documento-'.$d->id,
             "Este é um lembrete: ainda falta concluir um documento no app Petermann & Morais.\n\nDocumento: %s\nO que fazer: %s.\n\nAbra o app (%s), vá em Documentos e conclua por lá.");
+    }
+
+    /** Aviso geral novo: push e e-mail para um destinatário. Nunca lança. */
+    public function avisoNovo(AvisoGeral $a, Colaborador $c): void
+    {
+        try {
+            try {
+                $this->push->enviar($c, 'Aviso novo', $this->curto('Aviso: '.$a->titulo, 140), './?abrir=documentos', 'aviso-'.$a->id);
+            } catch (Throwable $e) {
+                Log::warning('push de aviso falhou: '.$e->getMessage());
+            }
+            $this->email($c->email, 'Aviso novo — Petermann & Morais',
+                "Olá, {$c->nome}.\n\nVocê recebeu um aviso no app Petermann & Morais.\n\nAviso: {$a->titulo}\n\nAbra o app (".config('petermann.front_url')."), vá em Documentos e leia por lá.");
+        } catch (Throwable $e) {
+            Log::warning('aviso geral falhou: '.$e->getMessage());
+        }
     }
 
     private function avisar(DocumentoDestinatario $d, string $titulo, string $modeloPush, string $tag, string $modeloEmail): void

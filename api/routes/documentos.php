@@ -1,6 +1,7 @@
 <?php
 
 use App\Documentos\Http\AssinaturaController;
+use App\Documentos\Http\AvisoGeralController;
 use App\Documentos\Http\DocumentoController;
 use App\Http\Middleware\ExigeConfirmacao;
 use App\Http\Middleware\SomenteLeitura;
@@ -14,6 +15,13 @@ Route::get('/arquivo/{path}', [DocumentoController::class, 'baixar'])
     ->where('path', '.+')
     ->withoutMiddleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::class])
     ->name('documentos.arquivo.baixar');
+
+/* Avisos gerais: declarados antes de /{id} (que de todo modo só aceita UUID). */
+Route::get('/avisos', [AvisoGeralController::class, 'index']);
+Route::post('/avisos', [AvisoGeralController::class, 'store']);
+Route::get('/avisos/{id}', [AvisoGeralController::class, 'show'])->whereUuid('id');
+Route::post('/avisos/{id}/ciente', [AvisoGeralController::class, 'ciente'])->whereUuid('id');
+Route::post('/avisos/{id}/cancelar', [AvisoGeralController::class, 'cancelar'])->whereUuid('id');
 
 Route::get('/', [DocumentoController::class, 'index']);
 Route::post('/', [DocumentoController::class, 'store']);

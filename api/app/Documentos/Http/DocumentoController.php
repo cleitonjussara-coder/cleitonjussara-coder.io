@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentoController extends Controller
 {
+    use ExigeMotivo;
+
     /** POST /documentos (multipart) */
     public function store(Request $r, Notificador $notificador): JsonResponse
     {
@@ -220,13 +222,7 @@ class DocumentoController extends Controller
     public function recusar(Request $r, string $id): JsonResponse
     {
         [$doc, $linha] = $this->meuDocumento($r, $id);
-        $d = Validator::make($r->all(), ['motivo' => ['required', 'string', 'max:500']], [
-            'motivo.required' => 'Conte o motivo da recusa.', 'motivo.max' => 'O motivo passa de 500 caracteres.',
-        ])->validate();
-        $motivo = trim($d['motivo']);
-        if ($motivo === '') {
-            return response()->json(['message' => 'Conte o motivo da recusa.', 'errors' => ['motivo' => ['Conte o motivo da recusa.']]], 422);
-        }
+        $motivo = $this->motivoObrigatorio($r, 'Conte o motivo da recusa.');
         Fluxo::concluir($linha, 'recusado', null, $r, ['recusa_motivo' => $motivo]);
 
         return response()->json(['documento' => $this->formatar($doc->fresh('destinatarios'), $r->user(), true)]);
@@ -277,13 +273,7 @@ class DocumentoController extends Controller
     {
         $u = $r->user();
         abort_unless(Permissoes::podeEnviar($u), 403, 'Só a contabilidade e a gestão cancelam documentos.');
-        $d = Validator::make($r->all(), ['motivo' => ['required', 'string', 'max:500']], [
-            'motivo.required' => 'Informe o motivo do cancelamento.', 'motivo.max' => 'O motivo passa de 500 caracteres.',
-        ])->validate();
-        $motivo = trim($d['motivo']);
-        if ($motivo === '') {
-            return response()->json(['message' => 'Informe o motivo do cancelamento.', 'errors' => ['motivo' => ['Informe o motivo do cancelamento.']]], 422);
-        }
+        $motivo = $this->motivoObrigatorio($r, 'Informe o motivo do cancelamento.');
 
         DB::transaction(function () use ($id, $u, $motivo, $r) {
             $doc = Documento::lockForUpdate()->find($id);
