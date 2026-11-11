@@ -2,6 +2,7 @@
 
 namespace App\Documentos;
 
+use App\Documentos\Models\Documento;
 use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Models\DocumentoEvento;
 use Illuminate\Http\Request;
@@ -60,18 +61,7 @@ class Fluxo
             $atual = DocumentoDestinatario::lockForUpdate()->findOrFail($d->id);
             $doc = $atual->documento()->first();
 
-            if ($doc?->cancelado_em) {
-                throw new ConflitoException('Este documento foi cancelado.');
-            }
-            if (in_array($atual->situacao, ['assinado', 'ciente'], true)) {
-                throw new ConflitoException('Este documento já foi concluído.');
-            }
-            if ($atual->situacao === 'recusado') {
-                throw new ConflitoException('Este documento já foi recusado.');
-            }
-            if ($atual->situacao !== 'visualizado') {
-                throw new ConflitoException('Abra o documento antes de concluir.');
-            }
+            self::exigirAberto($atual, $doc);
 
             $atual->forceFill(array_merge($campos, [
                 'situacao' => $situacao, 'metodo' => $metodo, 'concluido_em' => now('America/Sao_Paulo'),
@@ -80,5 +70,27 @@ class Fluxo
 
             self::registrar($d, $situacao, $r, $metodo ? ['metodo' => $metodo] : []);
         });
+    }
+
+    /**
+     * Confere se o documento ainda aceita conclusão para este destinatário.
+     *
+     * @throws ConflitoException
+     */
+    public static function exigirAberto(DocumentoDestinatario $d, ?Documento $doc = null): void
+    {
+        $doc ??= $d->documento()->first();
+        if ($doc?->cancelado_em) {
+            throw new ConflitoException('Este documento foi cancelado.');
+        }
+        if (in_array($d->situacao, ['assinado', 'ciente'], true)) {
+            throw new ConflitoException('Este documento já foi concluído.');
+        }
+        if ($d->situacao === 'recusado') {
+            throw new ConflitoException('Este documento já foi recusado.');
+        }
+        if ($d->situacao !== 'visualizado') {
+            throw new ConflitoException('Abra o documento antes de concluir.');
+        }
     }
 }

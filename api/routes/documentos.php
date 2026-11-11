@@ -1,5 +1,6 @@
 <?php
 
+use App\Documentos\Http\AssinaturaController;
 use App\Documentos\Http\DocumentoController;
 use App\Http\Middleware\ExigeConfirmacao;
 use App\Http\Middleware\SomenteLeitura;
@@ -22,3 +23,4 @@ Route::post('/{id}/ciente', [DocumentoController::class, 'ciente'])->whereUuid('
 Route::post('/{id}/recusar', [DocumentoController::class, 'recusar'])->whereUuid('id');
 Route::post('/{id}/lembrar', [DocumentoController::class, 'lembrar'])->whereUuid('id');
 Route::post('/{id}/cancelar', [DocumentoController::class, 'cancelar'])->whereUuid('id');
+Route::post('/{id}/govbr', [AssinaturaController::class, 'govbr'])->whereUuid('id')->middleware('throttle:10,60,documentos-govbr');
