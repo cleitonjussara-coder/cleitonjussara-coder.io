@@ -5,6 +5,7 @@ namespace Tests\Feature\Documentos;
 use App\Documentos\Models\Documento;
 use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Models\DocumentoEvento;
+use App\Documentos\PdfAssinado;
 use App\Documentos\VerificadorGovbr;
 use App\Models\Colaborador;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,7 +112,7 @@ class AssinaturaGovbrTest extends TestCase
         $this->assertSame(self::CPF, preg_replace('/\D/', '', (string) $linha->govbr_cpf));
         $this->assertSame('FULANO DE TAL', $linha->govbr_nome);
         $this->assertNotNull($linha->govbr_assinado_em);
-        $this->assertStringEndsWith('/assinado-govbr.pdf', $linha->arquivo_assinado_path);
+        $this->assertMatchesRegularExpression('#/assinado-govbr-[0-9a-f-]{36}\.pdf$#', $linha->arquivo_assinado_path);
         $this->assertStringContainsString($doc->id, $linha->arquivo_assinado_path);
         $this->assertStringContainsString($linha->id, $linha->arquivo_assinado_path);
         $this->assertSame($assinado, Storage::disk('documentos')->get($linha->arquivo_assinado_path));
@@ -205,5 +206,35 @@ class AssinaturaGovbrTest extends TestCase
             $this->post("/api/documentos/{$doc->id}/govbr", $this->envio('não é pdf'), ['Accept' => 'application/json'])->assertStatus(422);
         }
         $this->post("/api/documentos/{$doc->id}/govbr", $this->envio('não é pdf'), ['Accept' => 'application/json'])->assertStatus(429);
+    }
+
+    public function test_tentativa_que_perde_nao_sobrescreve_o_assinado(): void
+    {
+        $col = $this->pessoa('colaborador', ['cpf' => self::CPF]);
+        [$doc, $linha, $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $primeiro = PdfAssinadoFalso::assinar($original, self::$cert);
+        $segundo = PdfAssinadoFalso::assinar($original, self::$cert, "D:20261110150000-03'00'");
+        $this->assertNotSame($primeiro, $segundo);
+
+        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($primeiro), ['Accept' => 'application/json'])->assertOk();
+        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio($segundo), ['Accept' => 'application/json'])->assertStatus(409);
+
+        $linha->refresh();
+        $this->assertSame($linha->hash_assinado, hash('sha256', Storage::disk('documentos')->get($linha->arquivo_assinado_path)));
+        $this->assertSame(hash('sha256', $primeiro), $linha->hash_assinado);
+        $this->assertCount(1, Storage::disk('documentos')->files('assinados/'.$doc->id.'/'.$linha->id));
+    }
+
+    public function test_falha_no_comprovante_nao_derruba_a_assinatura(): void
+    {
+        $col = $this->pessoa('colaborador', ['cpf' => self::CPF]);
+        [$doc, $linha, $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $this->mock(PdfAssinado::class, fn ($m) => $m->shouldReceive('comprovante')->once()->andThrow(new \RuntimeException('falhou')));
+
+        $this->post("/api/documentos/{$doc->id}/govbr", $this->envio(PdfAssinadoFalso::assinar($original, self::$cert)), ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('situacao', 'assinado');
+        $this->assertSame('assinado', $linha->refresh()->situacao);
     }
 }

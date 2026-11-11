@@ -55,9 +55,9 @@ class Fluxo
      *
      * @throws ConflitoException
      */
-    public static function concluir(DocumentoDestinatario $d, string $situacao, ?string $metodo, Request $r, array $campos = []): void
+    public static function concluir(DocumentoDestinatario $d, string $situacao, ?string $metodo, Request $r, array $campos = [], ?string $eventoExtra = null, array $detalhesExtra = []): void
     {
-        DB::transaction(function () use ($d, $situacao, $metodo, $r, $campos) {
+        DB::transaction(function () use ($d, $situacao, $metodo, $r, $campos, $eventoExtra, $detalhesExtra) {
             $atual = DocumentoDestinatario::lockForUpdate()->findOrFail($d->id);
             $doc = $atual->documento()->first();
 
@@ -69,6 +69,9 @@ class Fluxo
             $d->setRawAttributes($atual->getAttributes(), true);
 
             self::registrar($d, $situacao, $r, $metodo ? ['metodo' => $metodo] : []);
+            if ($eventoExtra) {
+                self::registrar($d, $eventoExtra, $r, $detalhesExtra); // mesma transação
+            }
         });
     }
 

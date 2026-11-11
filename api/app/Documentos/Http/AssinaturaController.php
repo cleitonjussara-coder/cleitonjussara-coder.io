@@ -12,7 +12,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Colaborador;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
  * Assinatura pelo gov.br (10/11/2026): o colaborador assina o PDF no gov.br e devolve o arquivo;
@@ -58,14 +61,24 @@ class AssinaturaController extends Controller
             return response()->json(['message' => $res->motivo, 'errors' => ['arquivo' => [$res->motivo]]], 422);
         }
 
-        $path = Arquivos::guardar('assinados/'.$doc->id.'/'.$linha->id, 'assinado-govbr.pdf', $bytes);
+        /* caminho único por tentativa: quem perde a corrida não sobrescreve o arquivo de quem ganhou */
+        $path = Arquivos::guardar('assinados/'.$doc->id.'/'.$linha->id, 'assinado-govbr-'.Str::uuid().'.pdf', $bytes);
         $hash = hash('sha256', $bytes);
-        Fluxo::concluir($linha, 'assinado', 'govbr', $r, [
-            'arquivo_assinado_path' => $path, 'hash_assinado' => $hash,
-            'govbr_cpf' => $res->cpf, 'govbr_nome' => $res->nome, 'govbr_assinado_em' => $res->assinadoEm,
-        ]);
-        Fluxo::registrar($linha, 'assinado_govbr', $r, ['hash' => $hash]);
-        $comprovante->comprovante($linha->fresh()); // Tarefa 6
+        try {
+            Fluxo::concluir($linha, 'assinado', 'govbr', $r, [
+                'arquivo_assinado_path' => $path, 'hash_assinado' => $hash,
+                'govbr_cpf' => $res->cpf, 'govbr_nome' => $res->nome, 'govbr_assinado_em' => $res->assinadoEm,
+            ], 'assinado_govbr', ['hash' => $hash]);
+        } catch (\Throwable $e) {
+            Storage::disk('documentos')->delete($path); // só o arquivo desta tentativa
+            throw $e;
+        }
+
+        try {
+            $comprovante->comprovante($linha->fresh()); // Tarefa 6; a assinatura já está gravada
+        } catch (\Throwable $e) {
+            Log::warning('Documentos: comprovante não gerado', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
+        }
 
         return response()->json(['situacao' => 'assinado', 'metodo' => 'govbr']);
     }
