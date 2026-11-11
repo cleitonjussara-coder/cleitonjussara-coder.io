@@ -9,6 +9,7 @@ use App\Documentos\Notificador;
 use App\Models\Colaborador;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -105,6 +106,60 @@ class FluxoDocumentoTest extends TestCase
 
         $this->assertSame('enviado', $linha->fresh()->situacao);
         $this->assertCount(0, $this->eventos($linha));
+    }
+
+    /** Gestor que também é destinatário (todos=1): sem colaborador_id, a linha dele é tratada como dele. */
+    public function test_gestor_destinatario_abre_da_ciencia_e_baixa_o_comprovante(): void
+    {
+        $this->mock(Notificador::class, fn (MockInterface $m) => $m->shouldReceive('documentoNovo'));
+        $gestor = $this->pessoa('gestor');
+        Sanctum::actingAs($this->pessoa('contabilidade'));
+        $id = $this->post('/api/documentos', [
+            'arquivo' => UploadedFile::fake()->createWithContent('aviso.pdf', "%PDF-1.4\n%%EOF"),
+            'tipo' => 'ciencia', 'titulo' => 'Regulamento', 'todos' => 1,
+        ], ['Accept' => 'application/json'])->assertCreated()->json('documento.id');
+        $linha = DocumentoDestinatario::where('documento_id', $id)->where('colaborador_id', $gestor->id)->firstOrFail();
+
+        Sanctum::actingAs($gestor);
+        $this->getJson("/api/documentos/{$id}")->assertOk()->assertJsonPath('documento.minha_situacao', 'enviado');
+        $this->getJson("/api/documentos/{$id}/arquivo")->assertOk()->assertJsonStructure(['url']);
+        $this->assertSame('visualizado', $linha->fresh()->situacao);
+        $this->assertCount(1, $this->eventos($linha, 'visualizado'));
+
+        $this->postJson("/api/documentos/{$id}/ciente")->assertOk()->assertJsonPath('documento.minha_situacao', 'ciente');
+
+        /* ciência não gera comprovante: aqui ele é posto à mão para conferir que o gestor baixa o DELE sem colaborador_id */
+        Storage::disk('documentos')->put("assinados/{$id}/{$linha->id}/comprovante-g.pdf", '%PDF-1.4');
+        Storage::disk('documentos')->put("assinados/{$id}/{$linha->id}/assinado-g.pdf", '%PDF-1.4');
+        $linha->forceFill([
+            'comprovante_path' => "assinados/{$id}/{$linha->id}/comprovante-g.pdf",
+            'arquivo_assinado_path' => "assinados/{$id}/{$linha->id}/assinado-g.pdf",
+        ])->save();
+        $this->assertStringContainsString('comprovante-g.pdf', urldecode($this->getJson("/api/documentos/{$id}/comprovante")->assertOk()->json('url')));
+        $this->assertStringContainsString('assinado-g.pdf', urldecode($this->getJson("/api/documentos/{$id}/arquivo?qual=assinado")->assertOk()->json('url')));
+    }
+
+    /** O mesmo gestor destinatário continua acompanhando outra pessoa pelo colaborador_id, sem marcar ninguém. */
+    public function test_gestor_destinatario_acompanha_outro_pelo_colaborador_id(): void
+    {
+        $col = $this->pessoa();
+        $gestor = $this->pessoa('gestor');
+        [$doc, $lCol] = $this->documento($col);
+        $lGestor = DocumentoDestinatario::create([
+            'id' => (string) Str::uuid(), 'documento_id' => $doc->id, 'colaborador_id' => $gestor->id, 'situacao' => 'enviado',
+        ]);
+        Storage::disk('documentos')->put('assinados/c/comprovante-col.pdf', '%PDF-1.4');
+        $lCol->forceFill(['comprovante_path' => 'assinados/c/comprovante-col.pdf'])->save();
+        Sanctum::actingAs($gestor);
+
+        $this->getJson("/api/documentos/{$doc->id}/arquivo?colaborador_id={$col->id}")->assertOk();
+        $this->assertStringContainsString('comprovante-col.pdf', urldecode($this->getJson("/api/documentos/{$doc->id}/comprovante?colaborador_id={$col->id}")->assertOk()->json('url')));
+        $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertNotFound(); // o dele ainda não existe
+
+        $this->assertSame('enviado', $lCol->fresh()->situacao);
+        $this->assertSame('enviado', $lGestor->fresh()->situacao);
+        $this->assertCount(0, $this->eventos($lCol));
+        $this->assertCount(0, $this->eventos($lGestor));
     }
 
     public function test_colaborador_nao_ve_o_pdf_pelo_show(): void
@@ -237,6 +292,42 @@ class FluxoDocumentoTest extends TestCase
 
         $this->postJson("/api/documentos/{$doc->id}/ciente")->assertStatus(409);
         $this->postJson("/api/documentos/{$doc->id}/recusar", ['motivo' => 'x'])->assertStatus(409);
+        $this->assertSame('visualizado', $linha->fresh()->situacao);
+    }
+
+    /**
+     * Concluir trava o documento ANTES do destinatário (mesma ordem do cancelar): assim um cancelamento
+     * no meio não passa despercebido. O SQLite ignora o FOR UPDATE, então aqui se confere a ordem das leituras.
+     */
+    public function test_concluir_le_o_documento_antes_do_destinatario(): void
+    {
+        $col = $this->pessoa();
+        [$doc, $linha] = $this->documento($col, 'ciencia', 'visualizado');
+        $tabelas = [];
+        \DB::listen(function ($q) use (&$tabelas) {
+            if (preg_match('/^select .* from "(documentos|documento_destinatarios)"/i', $q->sql, $m)) {
+                $tabelas[] = $m[1];
+            }
+        });
+
+        \App\Documentos\Fluxo::concluir($linha, 'ciente', 'ciencia', request());
+
+        $this->assertSame(['documentos', 'documento_destinatarios'], array_slice($tabelas, 0, 2));
+        $this->assertSame('ciente', $linha->fresh()->situacao);
+    }
+
+    public function test_concluir_recusa_documento_cancelado_mesmo_com_a_linha_em_maos(): void
+    {
+        $col = $this->pessoa();
+        [$doc, $linha] = $this->documento($col, 'ciencia', 'visualizado');
+        Documento::whereKey($doc->id)->update(['cancelado_em' => now()]); // cancelado depois de a linha ser lida
+
+        try {
+            \App\Documentos\Fluxo::concluir($linha, 'ciente', 'ciencia', request());
+            $this->fail('deveria recusar');
+        } catch (\App\Documentos\ConflitoException $e) {
+            $this->assertSame('Este documento foi cancelado.', $e->getMessage());
+        }
         $this->assertSame('visualizado', $linha->fresh()->situacao);
     }
 

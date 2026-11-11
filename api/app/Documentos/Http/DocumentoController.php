@@ -160,17 +160,7 @@ class DocumentoController extends Controller
         $qual = $r->query('qual', 'original');
         abort_unless(in_array($qual, ['original', 'assinado'], true), 422, 'Escolha original ou assinado.');
 
-        if (Permissoes::podeEnviar($u)) {
-            $linha = $r->filled('colaborador_id')
-                ? DocumentoDestinatario::where('documento_id', $doc->id)->where('colaborador_id', $r->query('colaborador_id'))->first()
-                : null;
-            abort_if($r->filled('colaborador_id') && ! $linha, 404, 'Destinatário não encontrado.');
-            $dono = false;
-        } else {
-            $linha = Permissoes::destinatario($u, $doc);
-            abort_unless($linha && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
-            $dono = true;
-        }
+        [$linha, $dono] = $this->linhaPedida($r, $doc);
 
         if ($qual === 'assinado') {
             abort_unless($linha && $linha->arquivo_assinado_path, 404, 'Ainda não há arquivo assinado.');
@@ -192,15 +182,8 @@ class DocumentoController extends Controller
         $doc = Documento::find($id);
         abort_unless($doc, 404, 'Documento não encontrado.');
 
-        if (Permissoes::podeEnviar($u)) {
-            $linha = $r->filled('colaborador_id')
-                ? DocumentoDestinatario::where('documento_id', $doc->id)->where('colaborador_id', $r->query('colaborador_id'))->first()
-                : null;
-            abort_unless($linha, 404, 'Destinatário não encontrado.');
-        } else {
-            $linha = Permissoes::destinatario($u, $doc);
-            abort_unless($linha && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
-        }
+        [$linha] = $this->linhaPedida($r, $doc);
+        abort_unless($linha, 404, 'Destinatário não encontrado.');
         abort_unless($linha->comprovante_path, 404, 'Ainda não há comprovante.');
 
         return response()->json(['url' => Arquivos::link($linha->comprovante_path)]);
@@ -289,6 +272,32 @@ class DocumentoController extends Controller
         });
 
         return response()->json(['documento' => $this->formatar(Documento::with('destinatarios')->find($id), $u, true)]);
+    }
+
+    /**
+     * Linha pedida em arquivo/comprovante e se quem pede é o dono dela.
+     * Gestão com colaborador_id: acompanhamento da linha daquela pessoa (não é dono, nada muda).
+     * Gestão sem colaborador_id: a própria linha, quando ela também é destinatária (todos=1) — trata como dona.
+     * Colaborador: só a própria linha; documento de outra pessoa ou cancelado = 404.
+     *
+     * @return array{0: ?DocumentoDestinatario, 1: bool}
+     */
+    private function linhaPedida(Request $r, Documento $doc): array
+    {
+        $u = $r->user();
+        if (Permissoes::podeEnviar($u) && $r->filled('colaborador_id')) {
+            $linha = DocumentoDestinatario::where('documento_id', $doc->id)->where('colaborador_id', $r->query('colaborador_id'))->first();
+            abort_unless($linha, 404, 'Destinatário não encontrado.');
+
+            return [$linha, false];
+        }
+        $linha = Permissoes::destinatario($u, $doc);
+        if (Permissoes::podeEnviar($u)) {
+            return [$linha, $linha !== null && ! $doc->cancelado_em];
+        }
+        abort_unless($linha && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
+
+        return [$linha, true];
     }
 
     /** Documento + linha do colaborador logado; documento de outra pessoa = 404. @return array{0: Documento, 1: DocumentoDestinatario} */

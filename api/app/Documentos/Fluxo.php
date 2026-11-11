@@ -58,8 +58,17 @@ class Fluxo
     public static function concluir(DocumentoDestinatario $d, string $situacao, ?string $metodo, Request $r, array $campos = [], ?string $eventoExtra = null, array $detalhesExtra = []): void
     {
         DB::transaction(function () use ($d, $situacao, $metodo, $r, $campos, $eventoExtra, $detalhesExtra) {
+            /*
+             * Ordem das travas: DOCUMENTO primeiro, depois a linha do destinatário — a mesma do cancelar
+             * (que trava o documento e só então grava os eventos das linhas). Na ordem inversa, um cancelar
+             * e um concluir simultâneos podiam cruzar: o concluir lia o documento ainda aberto e gravava a
+             * conclusão de um documento que acabava de ser cancelado (ou os dois se esperariam em deadlock).
+             */
+            $doc = Documento::lockForUpdate()->find($d->documento_id);
+            if (! $doc || $doc->cancelado_em) {
+                throw new ConflitoException('Este documento foi cancelado.');
+            }
             $atual = DocumentoDestinatario::lockForUpdate()->findOrFail($d->id);
-            $doc = $atual->documento()->first();
 
             self::exigirAberto($atual, $doc);
 
