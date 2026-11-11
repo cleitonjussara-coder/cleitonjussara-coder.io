@@ -45,6 +45,7 @@ class SomenteLeitura
         'POST documentos/{id}/cancelar',
         'POST documentos/avisos',
         'POST documentos/avisos/{id}/cancelar',
+        'POST documentos/avisos/{id}/lembrar',
     ];
 
     /** Módulos que ele não usa: nem a leitura (ponto, quilometragem, frota). */

@@ -21,6 +21,7 @@ Route::get('/avisos', [AvisoGeralController::class, 'index']);
 Route::post('/avisos', [AvisoGeralController::class, 'store']);
 Route::get('/avisos/{id}', [AvisoGeralController::class, 'show'])->whereUuid('id');
 Route::post('/avisos/{id}/ciente', [AvisoGeralController::class, 'ciente'])->whereUuid('id');
+Route::post('/avisos/{id}/lembrar', [AvisoGeralController::class, 'lembrar'])->whereUuid('id');
 Route::post('/avisos/{id}/cancelar', [AvisoGeralController::class, 'cancelar'])->whereUuid('id');
 
 Route::get('/', [DocumentoController::class, 'index']);

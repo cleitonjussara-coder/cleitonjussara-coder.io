@@ -136,6 +136,40 @@ class AvisoGeralController extends Controller
         return response()->json(['aviso' => $this->formatar($aviso->fresh('leituras'), $u, true)]);
     }
 
+    /** POST /documentos/avisos/{id}/lembrar — só quem envia; só quem ainda não deu ciência; no máximo 1 vez a cada 12 h por aviso. */
+    public function lembrar(Request $r, string $id, Notificador $notificador): JsonResponse
+    {
+        abort_unless(Permissoes::podeEnviar($r->user()), 403, 'Só a contabilidade e a gestão mandam lembrete.');
+
+        $agora = now('America/Sao_Paulo');
+        $alvos = DB::transaction(function () use ($id, $agora) {
+            $aviso = AvisoGeral::lockForUpdate()->find($id);
+            abort_unless($aviso, 404, 'Aviso não encontrado.');
+            if ($aviso->cancelado_em) {
+                throw new ConflitoException('Este aviso foi cancelado.');
+            }
+            $pendentes = AvisoGeralLeitura::where('aviso_id', $id)->whereNull('ciente_em')->pluck('colaborador_id');
+            if ($aviso->ultimo_lembrete_em
+                && $aviso->ultimo_lembrete_em->format('Y-m-d H:i:s') > $agora->copy()->subHours(12)->format('Y-m-d H:i:s')) {
+                return [$aviso, collect(), $pendentes->count()];
+            }
+            if ($pendentes->isNotEmpty()) {
+                $aviso->forceFill(['ultimo_lembrete_em' => $agora])->save();
+            }
+
+            return [$aviso, $pendentes, 0];
+        });
+        [$aviso, $pendentes, $ignorados] = $alvos;
+
+        $enviados = 0;
+        foreach (Colaborador::whereIn('id', $pendentes)->get() as $c) {
+            $notificador->avisoLembrete($aviso, $c); // nunca lança
+            $enviados++;
+        }
+
+        return response()->json(['enviados' => $enviados, 'ignorados' => $ignorados]);
+    }
+
     /** POST /documentos/avisos/{id}/cancelar {motivo} — só marca como cancelado. */
     public function cancelar(Request $r, string $id): JsonResponse
     {
@@ -201,6 +235,9 @@ class AvisoGeralController extends Controller
             'enviado_por' => $a->enviado_por, 'enviado_em' => $a->enviado_em?->format('d/m/Y H:i'),
             'cancelado_em' => $a->cancelado_em?->format('d/m/Y H:i'), 'cancelado_motivo' => $a->cancelado_motivo,
         ];
+        if ($gestao) {
+            $out['ultimo_lembrete_em'] = $a->ultimo_lembrete_em?->format('d/m/Y H:i');
+        }
         if ($detalhe && $a->anexo_path) {
             $out['anexo_url'] = Arquivos::link($a->anexo_path);
         }

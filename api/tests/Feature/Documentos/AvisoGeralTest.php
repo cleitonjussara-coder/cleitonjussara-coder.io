@@ -5,6 +5,7 @@ namespace Tests\Feature\Documentos;
 use App\Documentos\Models\AvisoGeral;
 use App\Documentos\Models\AvisoGeralLeitura;
 use App\Documentos\Notificador;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -213,5 +214,74 @@ class AvisoGeralTest extends TestCase
         $a = $this->pessoa();
         $b = $this->pessoa();
         $this->avisoPara([$a, $b]);
+    }
+
+    /** Mock do Notificador que aceita o envio inicial e conta os lembretes (devolve os destinatários avisados). */
+    private function contarLembretes(int $vezes, array &$avisados): void
+    {
+        $this->mock(Notificador::class, function ($m) use ($vezes, &$avisados) {
+            $m->shouldReceive('avisoNovo')->andReturnNull();
+            $m->shouldReceive('avisoLembrete')->times($vezes)->andReturnUsing(function ($a, $c) use (&$avisados) {
+                $avisados[] = $c->id;
+            });
+        });
+    }
+
+    public function test_lembrar_avisa_so_quem_nao_deu_ciencia(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-10 09:00:00', 'America/Sao_Paulo'));
+        $avisados = [];
+        $this->contarLembretes(1, $avisados);
+        $leu = $this->pessoa();
+        $nao = $this->pessoa();
+        $id = $this->avisoPara([$leu, $nao]);
+        Sanctum::actingAs($leu);
+        $this->postJson('/api/documentos/avisos/'.$id.'/ciente')->assertOk();
+
+        Sanctum::actingAs($this->pessoa('gestor'));
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 1, 'ignorados' => 0]);
+        $this->assertSame([$nao->id], $avisados);
+        $this->assertNotNull(AvisoGeral::find($id)->ultimo_lembrete_em);
+        Carbon::setTestNow();
+    }
+
+    public function test_lembrar_so_para_quem_envia(): void
+    {
+        $a = $this->pessoa();
+        $id = $this->avisoPara([$a]);
+        Sanctum::actingAs($a);
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertStatus(403);
+        $this->assertNull(AvisoGeral::find($id)->ultimo_lembrete_em);
+    }
+
+    public function test_lembrar_aviso_cancelado_da_409(): void
+    {
+        $id = $this->avisoPara([$this->pessoa()]);
+        $this->postJson('/api/documentos/avisos/'.$id.'/cancelar', ['motivo' => 'Engano'])->assertOk();
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertStatus(409);
+    }
+
+    public function test_lembrar_respeita_12_horas_por_aviso(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-10 09:00:00', 'America/Sao_Paulo'));
+        $avisados = [];
+        $this->contarLembretes(2, $avisados);
+        $id = $this->avisoPara([$this->pessoa()]);
+
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 1, 'ignorados' => 0]);
+        Carbon::setTestNow(Carbon::now()->addHours(11));
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 0, 'ignorados' => 1]);
+        Carbon::setTestNow(Carbon::now()->addHours(2));
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 1, 'ignorados' => 0]);
+        Carbon::setTestNow();
+    }
+
+    public function test_contabilidade_consegue_lembrar_apesar_do_somente_leitura(): void
+    {
+        $avisados = [];
+        $this->contarLembretes(1, $avisados);
+        $id = $this->avisoPara([$this->pessoa()]);
+        Sanctum::actingAs($this->pessoa('contabilidade'));
+        $this->postJson('/api/documentos/avisos/'.$id.'/lembrar')->assertOk()->assertJson(['enviados' => 1]);
     }
 }

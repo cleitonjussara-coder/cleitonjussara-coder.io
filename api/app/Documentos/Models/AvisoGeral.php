@@ -19,7 +19,7 @@ class AvisoGeral extends Model
 
     protected function casts(): array
     {
-        return ['enviado_em' => 'datetime', 'cancelado_em' => 'datetime'];
+        return ['enviado_em' => 'datetime', 'cancelado_em' => 'datetime', 'ultimo_lembrete_em' => 'datetime'];
     }
 
     public function leituras(): HasMany

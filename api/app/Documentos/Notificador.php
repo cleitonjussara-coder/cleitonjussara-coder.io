@@ -48,6 +48,28 @@ class Notificador
         }
     }
 
+    /** Lembrete de aviso geral para quem ainda não deu ciência: push e e-mail. Nunca lança. */
+    public function avisoLembrete(AvisoGeral $a, Colaborador $c): void
+    {
+        try {
+            try {
+                $this->push->enviar($c, 'Lembrete de aviso', $this->curto('Ainda falta ler: '.$a->titulo, 140), './?abrir=documentos', 'aviso-'.$a->id);
+            } catch (Throwable $e) {
+                Log::warning('push de lembrete de aviso falhou: '.$e->getMessage());
+            }
+            $this->email($c->email, 'Lembrete de aviso — Petermann & Morais',
+                "Olá, {$c->nome}.
+
+Este é um lembrete: você ainda não deu ciência de um aviso no app Petermann & Morais.
+
+Aviso: {$a->titulo}
+
+Abra o app (".config('petermann.front_url')."), vá em Documentos e leia por lá.");
+        } catch (Throwable $e) {
+            Log::warning('lembrete de aviso geral falhou: '.$e->getMessage());
+        }
+    }
+
     private function avisar(DocumentoDestinatario $d, string $titulo, string $modeloPush, string $tag, string $modeloEmail): void
     {
         try {
