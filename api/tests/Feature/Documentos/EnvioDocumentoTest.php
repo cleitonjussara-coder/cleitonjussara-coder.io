@@ -7,6 +7,8 @@ use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Notificador;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -198,35 +200,93 @@ class EnvioDocumentoTest extends TestCase
         $this->get(preg_replace('/signature=[^&]+/', 'signature=falsa', $url))->assertStatus(403);
     }
 
-    public function test_notificador_nunca_lanca(): void
+    /** Documento + linha de uma pessoa, direto no banco (para os testes do Notificador). @return array{0: \App\Models\Colaborador, 1: DocumentoDestinatario} */
+    private function linhaPara(array $extra = []): array
     {
-        $a = $this->pessoa();
+        $a = $this->pessoa('colaborador', $extra);
         $doc = Documento::create([
             'id' => (string) Str::uuid(), 'tipo' => 'ciencia', 'titulo' => 'T', 'arquivo_original_path' => 'x.pdf',
             'hash_original' => str_repeat('a', 64), 'enviado_por' => $a->id, 'enviado_em' => now(),
         ]);
-        $linha = DocumentoDestinatario::create(['id' => (string) Str::uuid(), 'documento_id' => $doc->id, 'colaborador_id' => $a->id]);
 
+        return [$a, DocumentoDestinatario::create(['id' => (string) Str::uuid(), 'documento_id' => $doc->id, 'colaborador_id' => $a->id])];
+    }
+
+    public function test_notificador_nunca_lanca(): void
+    {
+        [$a, $linha] = $this->linhaPara();
         config(['resend.api_key' => 'chave-falsa']);
-        $quebrado = new class
-        {
-            public function emails(): object
-            {
-                return new class
-                {
-                    public function send(array $p): array
-                    {
-                        throw new \RuntimeException('Resend fora do ar');
-                    }
-                };
-            }
-        };
-        \Resend\Laravel\Facades\Resend::swap($quebrado);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::response(['message' => 'fora do ar para '.$a->email], 500)]);
+        Log::spy();
         $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->twice()->andThrow(new \RuntimeException('push fora do ar')));
         $n = new Notificador($push);
+
         $n->documentoNovo($linha);
         $n->lembrete($linha);
-        $this->assertTrue(true);
+
+        /* as duas falhas (push e e-mail) de cada aviso vão para o log, pelo id, nunca pelo e-mail */
+        Log::shouldHaveReceived('warning')->with(\Mockery::pattern('/^push de documento falhou/'))->twice();
+        Log::shouldHaveReceived('warning')->withArgs(fn ($m, $ctx = []) => $m === 'e-mail de documento falhou'
+            && ($ctx['colaborador'] ?? null) === $a->id && ! str_contains($m.json_encode($ctx), $a->email))->twice();
+        Http::assertSentCount(2);
+    }
+
+    public function test_email_429_tenta_de_novo_uma_vez_e_envia(): void
+    {
+        [$a, $linha] = $this->linhaPara();
+        config(['resend.api_key' => 'chave-falsa']);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::sequence()
+            ->push(['name' => 'rate_limit_exceeded', 'message' => 'Too many requests'], 429)
+            ->push(['id' => 'email-1'], 200)]);
+        Log::spy();
+        $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->once());
+
+        (new Notificador($push))->documentoNovo($linha);
+
+        Http::assertSentCount(2); // a primeira (429) e UMA nova tentativa
+        Http::assertSent(fn ($req) => $req->url() === 'https://api.resend.com/emails' && $req['to'] === [$a->email]
+            && $req->hasHeader('Authorization', 'Bearer chave-falsa'));
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_email_429_duas_vezes_desiste_e_loga(): void
+    {
+        [$a, $linha] = $this->linhaPara();
+        config(['resend.api_key' => 'chave-falsa']);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::sequence()
+            ->push(['message' => 'Too many requests'], 429)
+            ->push(['message' => 'Too many requests'], 429)
+            ->push(['id' => 'nunca'], 200)]);
+        Log::spy();
+        $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->once());
+
+        (new Notificador($push))->documentoNovo($linha);
+
+        Http::assertSentCount(2); // só uma nova tentativa
+        Log::shouldHaveReceived('warning')->withArgs(fn ($m, $ctx = []) => $m === 'e-mail de documento falhou'
+            && ($ctx['colaborador'] ?? null) === $a->id && str_contains((string) ($ctx['erro'] ?? ''), '429'))->once();
+    }
+
+    public function test_pausa_entre_um_email_e_o_proximo(): void
+    {
+        [, $linha] = $this->linhaPara();
+        config(['resend.api_key' => 'chave-falsa', 'documentos.email.pausa_ms' => 60]);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::response(['id' => 'ok'], 200)]);
+        $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->times(3));
+        $n = new Notificador($push);
+
+        $ini = microtime(true);
+        $n->documentoNovo($linha); // o primeiro sai sem esperar
+        $n->lembrete($linha);
+        $n->lembrete($linha);
+        $ms = (microtime(true) - $ini) * 1000;
+
+        Http::assertSentCount(3);
+        $this->assertGreaterThanOrEqual(115, $ms, 'duas pausas de 60 ms entre três e-mails');
     }
 
     public function test_lembretes_nao_notificam_colaborador_inativo(): void
@@ -241,7 +301,7 @@ class EnvioDocumentoTest extends TestCase
             'id' => (string) Str::uuid(), 'titulo' => 'A', 'texto' => 'B', 'enviado_por' => $a->id, 'enviado_em' => now(),
         ]);
         config(['resend.api_key' => 'chave-falsa']);
-        \Resend\Laravel\Facades\Resend::shouldReceive('emails')->never();
+        Http::fake();
         $push = $this->mock(\App\Services\PushService::class, fn (MockInterface $m) => $m->shouldReceive('enviar')->never());
 
         $n = new Notificador($push);
@@ -249,7 +309,7 @@ class EnvioDocumentoTest extends TestCase
         $n->avisoLembrete($aviso, $a);
         $n->documentoNovo($linha);
         $n->avisoNovo($aviso, $a);
-        $this->assertTrue(true);
+        Http::assertNothingSent();
     }
 
     public function test_filtro_colaborador_e_situacao_combinam_na_mesma_pessoa(): void
