@@ -20,8 +20,9 @@ trait LigaModulo
 
     protected function desligarModulo(): void
     {
-        putenv('DOCUMENTOS_ATIVO');
-        unset($_ENV['DOCUMENTOS_ATIVO'], $_SERVER['DOCUMENTOS_ATIVO']);
+        /* volta para o valor do phpunit.xml (desligado), em vez de apagar: apagar deixaria o .env local mandar */
+        putenv('DOCUMENTOS_ATIVO=false');
+        $_ENV['DOCUMENTOS_ATIVO'] = $_SERVER['DOCUMENTOS_ATIVO'] = 'false';
     }
 
     protected function pessoa(string $role = 'colaborador', array $extra = []): Colaborador
