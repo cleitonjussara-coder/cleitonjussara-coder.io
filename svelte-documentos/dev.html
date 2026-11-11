@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Documentos (desenvolvimento)</title>
+<style>
+  body { margin: 0; background: #F0F4F1; font-family: system-ui, sans-serif; }
+  #entrada[hidden] { display: none; }
+  #entrada { padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin: 0 auto; }
+  #entrada h1 { font-size: 18px; margin: 4px 0; }
+  #entrada input, #entrada button { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1.5px solid #D4E2D8; }
+  #entrada button { background: #2D6A4F; color: #fff; border: 0; font-weight: 700; }
+  #entrada button.rapido { background: #fff; color: #1B4332; border: 1.5px solid #2D6A4F; }
+  #erro { color: #D62828; font-size: 14px; }
+</style>
+</head>
+<body>
+<!-- Só para desenvolvimento: entra na API local e monta a tela. No app de verdade, quem monta é o app. -->
+<div id="entrada" hidden>
+  <h1>Entrar (API local)</h1>
+  <input id="email" type="email" placeholder="E-mail" autocomplete="username">
+  <input id="senha" type="password" placeholder="Senha" autocomplete="current-password">
+  <button id="entrar">Entrar</button>
+  <div id="erro"></div>
+  <button class="rapido" data-e="maria@teste.local">Maria (colaboradora)</button>
+  <button class="rapido" data-e="joao@teste.local">João (colaborador)</button>
+  <button class="rapido" data-e="gestor@teste.local">Gestor</button>
+  <button class="rapido" data-e="contab@teste.local">Contabilidade</button>
+</div>
+<div id="raiz"></div>
+<script type="module">
+  import { montar, desmontar } from './src/main.js';
+  const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+  const $ = (id) => document.getElementById(id);
+  const chave = 'documentos-dev-token';
+
+  function sair() {
+    sessionStorage.removeItem(chave);
+    desmontar();
+    $('entrada').hidden = false;
+  }
+  function iniciar(token, papel) {
+    $('entrada').hidden = true;
+    montar($('raiz'), { token, papel, aoSair: sair });
+  }
+  async function entrar(email, senha) {
+    $('erro').textContent = '';
+    try {
+      const r = await fetch(API + '/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email, password: senha }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.errors?.email?.[0] || d.message || 'Falhou');
+      sessionStorage.setItem(chave, JSON.stringify({ token: d.token, papel: d.user.role }));
+      iniciar(d.token, d.user.role);
+    } catch (e) {
+      $('erro').textContent = e.message;
+    }
+  }
+  $('entrar').onclick = () => entrar($('email').value, $('senha').value);
+  document.querySelectorAll('.rapido').forEach((b) => (b.onclick = () => entrar(b.dataset.e, 'segredo123')));
+
+  const guardado = sessionStorage.getItem(chave);
+  if (guardado) { const g = JSON.parse(guardado); iniciar(g.token, g.papel); }
+  else $('entrada').hidden = false;
+</script>
+</body>
+</html>
