@@ -60,7 +60,8 @@
     }
   }
   $('entrar').onclick = () => entrar($('email').value, $('senha').value);
-  document.querySelectorAll('.rapido').forEach((b) => (b.onclick = () => entrar(b.dataset.e, 'segredo123')));
+  /* os atalhos só preenchem o e-mail; a senha é digitada (a de teste fica no seu banco local) */
+  document.querySelectorAll('.rapido').forEach((b) => (b.onclick = () => { $('email').value = b.dataset.e; $('senha').focus(); }));
 
   const guardado = sessionStorage.getItem(chave);
   if (guardado) { const g = JSON.parse(guardado); iniciar(g.token, g.papel); }

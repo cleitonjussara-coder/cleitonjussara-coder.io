@@ -122,7 +122,7 @@
       {/if}
 
     {:else if atual.nome === 'abrir'}
-      <AbrirDocumento id={atual.id} ongovbr={() => ir('govbr', { id: atual.id })} onapp={() => ir('app', { id: atual.id })}
+      <AbrirDocumento id={atual.id} {usuario} ongovbr={() => ir('govbr', { id: atual.id })} onapp={() => ir('app', { id: atual.id })}
         onfeito={(m) => voltar(m)} />
     {:else if atual.nome === 'govbr'}
       <AssinarGovbr id={atual.id} onapp={() => substituir('app', { id: atual.id })} onfeito={() => voltarPara('inicio', 'Documento assinado pelo gov.br.')} />

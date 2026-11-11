@@ -13,6 +13,8 @@
 
   const leram = $derived((aviso?.destinatarios ?? []).filter((d) => d.ciente_em));
   const naoLeram = $derived((aviso?.destinatarios ?? []).filter((d) => !d.ciente_em));
+  /* a gestão também recebe aviso: o servidor só manda ciente_em quando ela está na lista */
+  const souDestinatario = $derived(!!aviso && 'ciente_em' in aviso);
   const pct = $derived(aviso?.destinatarios_total ? Math.round((aviso.cientes / aviso.destinatarios_total) * 100) : 0);
 
   async function carregar() {
@@ -106,6 +108,13 @@
       <div class="lst"><h4>Leram ({leram.length})</h4>{#each leram as d (d.colaborador_id)}<p title={d.ciente_em}>{d.nome}</p>{/each}</div>
       <div class="lst"><h4>Não leram ({naoLeram.length})</h4>{#each naoLeram as d (d.colaborador_id)}<p>{d.nome}</p>{/each}</div>
     </div>
+    {#if souDestinatario && !aviso.cancelado_em}
+      {#if aviso.ciente_em}
+        <div class="cartao"><span class="selo ver">Você deu ciência</span><div class="meta">em {aviso.ciente_em}</div></div>
+      {:else}
+        <button class="btn pri" disabled={ocupado} onclick={ciente}>Estou ciente</button>
+      {/if}
+    {/if}
     {#if info}<div class="ok" role="status">{info}</div>{/if}
     {#if !aviso.cancelado_em}
       <button class="btn laranja" disabled={ocupado || naoLeram.length === 0} onclick={lembrar}>Lembrar quem não leu</button>

@@ -17,18 +17,26 @@ export class ErroApi extends Error {
   }
 }
 
-function mensagemDe(dados, status) {
-  if (dados && dados.errors) {
-    const primeiro = Object.values(dados.errors).flat()[0];
-    if (primeiro) return String(primeiro);
-  }
-  if (dados && dados.message && typeof dados.message === 'string') return dados.message;
+/* Mensagens padrão do Laravel (em inglês) nunca aparecem na tela. */
+const PADRAO_LARAVEL = /^(not found|server error|too many attempts\.?|unauthenticated\.?|this action is unauthorized\.?|forbidden|method not allowed|page expired|service unavailable|bad gateway)$/i;
+
+export function mensagemDe(dados, status) {
+  /* 401, 429 e erros de servidor: sempre a frase em português */
   if (status === 401) return 'Sua sessão venceu. Entre de novo.';
+  if (status === 429) return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
+  if (status >= 500) return 'O servidor falhou. Tente de novo em instantes.';
+  if ([403, 404, 409, 422].includes(status)) {
+    if (dados && dados.errors) {
+      const primeiro = Object.values(dados.errors).flat()[0];
+      if (primeiro && !PADRAO_LARAVEL.test(String(primeiro).trim())) return String(primeiro);
+    }
+    const m = dados && typeof dados.message === 'string' ? dados.message.trim() : '';
+    if (m && !PADRAO_LARAVEL.test(m)) return m;
+  }
   if (status === 403) return 'Você não tem permissão para isso.';
   if (status === 404) return 'Não encontrado.';
+  if (status === 409) return 'Isso não pode ser feito agora. Atualize a tela e confira.';
   if (status === 413) return 'O arquivo é grande demais.';
-  if (status === 429) return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
-  if (status >= 500) return 'O servidor falhou. Tente de novo em instantes.';
   return 'Não foi possível concluir. Tente de novo.';
 }
 

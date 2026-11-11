@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { docs, abrirEmAba } from './api.js';
+  import { docs, abrirEmAba, soData } from './api.js';
 
   let { id, onfeito } = $props();
 
@@ -92,7 +92,7 @@
 {#if doc}
   <div class="cartao">
     <h3>{doc.titulo}</h3>
-    <div class="meta">{doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · enviado em {doc.enviado_em.split(' ')[0]}</div>
+    <div class="meta">{doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · enviado em {soData(doc.enviado_em)}</div>
     {#if doc.cancelado_em}<div class="meta"><span class="selo cinza peq">Cancelado</span> {doc.cancelado_motivo}</div>{/if}
     <div class="meta" style="margin-top:6px"><button class="link verde" style="width:auto;min-height:44px;font-size:14px" onclick={() => abrir(() => docs.arquivo(id, 'original'))}>Ver o PDF enviado</button></div>
   </div>
@@ -116,7 +116,7 @@
       <div class="pessoa">
         <b>{x.nome ?? '(sem nome)'}</b><span class="selo {s[0]}">{s[1]}</span>
         <div class="meta">
-          {x.concluido_em ?? x.visualizado_em ?? doc.enviado_em}
+          {x.concluido_em ?? x.visualizado_em ?? doc.enviado_em ?? ''}
           {#if x.metodo}<span class="selo cinza peq">{x.metodo === 'govbr' ? 'gov.br' : 'pelo app'}</span>{/if}
           {#if x.lembretes}<span class="selo cinza peq">{x.lembretes} lembrete{x.lembretes > 1 ? 's' : ''}</span>{/if}
         </div>

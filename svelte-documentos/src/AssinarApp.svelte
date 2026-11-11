@@ -19,6 +19,7 @@
 
   const cpfMascarado = $derived(mascararCpf(usuario?.cpf));
   const email = $derived(mascararEmail(usuario?.email));
+  const semCpf = $derived(!!usuario && String(usuario.cpf ?? '').replace(/\D/g, '').length !== 11);
 
   onMount(async () => {
     try {
@@ -61,7 +62,8 @@
 
   async function assinar() {
     erro = '';
-    if (!nome.trim()) erro = 'Confirme seu nome completo.';
+    if (semCpf) erro = 'Seu cadastro não tem CPF.';
+    else if (!nome.trim()) erro = 'Confirme seu nome completo.';
     else if (!desenho) erro = 'Desenhe a assinatura e toque em Pronto.';
     else if (!selfie) erro = 'Tire a selfie.';
     else if (!codigoEnviado) erro = 'Peça o código por e-mail.';
@@ -89,6 +91,10 @@
   <h3>{doc?.titulo ?? 'Carregando…'}</h3>
   <div class="meta">Confirme seus dados, assine e tire a selfie.</div>
 </div>
+
+{#if semCpf}
+  <div class="erro" role="alert">Seu cadastro não tem CPF. Peça ao gestor para completar o cadastro antes de assinar pelo app.</div>
+{/if}
 
 <div class="campo">
   <label for="nome">Nome completo</label>
@@ -141,4 +147,4 @@
 
 {#if erro}<div class="erro" role="alert">{erro}</div>{/if}
 
-<button class="btn pri" disabled={enviando} onclick={assinar}>{enviando ? 'Assinando…' : 'Assinar documento'}</button>
+<button class="btn pri" disabled={enviando || semCpf} onclick={assinar}>{enviando ? 'Assinando…' : 'Assinar documento'}</button>

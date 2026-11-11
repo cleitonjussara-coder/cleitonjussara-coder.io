@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { docs, abrirEmAba, soData } from './api.js';
 
-  let { id, ongovbr, onapp, onfeito } = $props();
+  let { id, usuario, ongovbr, onapp, onfeito } = $props();
 
   let doc = $state(null);
   let erro = $state('');
@@ -11,7 +11,8 @@
   let recusando = $state(false);
   let motivo = $state('');
 
-  const linha = $derived(doc?.destinatarios?.[0] ?? null);
+  /* a linha é a do usuário logado (gestor/admin recebem a lista inteira, então não vale destinatarios[0]) */
+  const linha = $derived(doc?.destinatarios?.find((x) => x.colaborador_id === usuario?.id) ?? null);
   const pendente = $derived(linha && ['enviado', 'visualizado'].includes(linha.situacao));
   const aberto = $derived(abriu || (linha && linha.situacao !== 'enviado'));
 

@@ -23,16 +23,22 @@
 
 {#each documentos as d (d.id)}
   {@const s = selo(d)}
-  <button class="cartao lista" onclick={() => (gestao ? onpainel(d.id) : onabrir(d.id))}>
-    <div style="min-width:0">
-      <h3>{d.titulo}</h3>
-      <div class="meta">{TIPO[d.tipo] ?? d.tipo} · enviado em {soData(d.enviado_em)}{d.competencia ? ' · ' + d.competencia.split('-').reverse().join('/') : ''}</div>
-      {#if gestao}<div class="meta">{d.concluidos} de {total(d)} concluídos{d.recusados ? ` · ${d.recusados} recusado${d.recusados > 1 ? 's' : ''}` : ''}</div>{/if}
-    </div>
-    {#if gestao}
-      {#if d.cancelado_em}<span class="selo cinza">Cancelado</span>{/if}
-    {:else}
-      <span class="selo {s.cor}">{s.txt}</span>
+  {@const recebi = !!d.minha_situacao}
+  <div class="cartao cartao-doc">
+    <button class="lista-corpo" onclick={() => (!gestao || recebi ? onabrir(d.id) : onpainel(d.id))}>
+      <span style="min-width:0">
+        <h3>{d.titulo}</h3>
+        <span class="meta" style="display:block">{TIPO[d.tipo] ?? d.tipo} · enviado em {soData(d.enviado_em)}{d.competencia ? ' · ' + d.competencia.split('-').reverse().join('/') : ''}</span>
+        {#if gestao}<span class="meta" style="display:block">{d.concluidos} de {total(d)} concluídos{d.recusados ? ` · ${d.recusados} recusado${d.recusados > 1 ? 's' : ''}` : ''}</span>{/if}
+      </span>
+      {#if d.cancelado_em}
+        <span class="selo cinza">Cancelado</span>
+      {:else if recebi || !gestao}
+        <span class="selo {s.cor}">{s.txt}</span>
+      {/if}
+    </button>
+    {#if gestao && recebi}
+      <button class="btn sec peq" onclick={() => onpainel(d.id)}>Painel (acompanhar)</button>
     {/if}
-  </button>
+  </div>
 {/each}
