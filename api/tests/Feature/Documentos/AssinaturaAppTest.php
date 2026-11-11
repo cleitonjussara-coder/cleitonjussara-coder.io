@@ -259,7 +259,7 @@ class AssinaturaAppTest extends TestCase
     {
         config(['resend.api_key' => null]);
         $this->app['env'] = 'local';
-        Log::shouldReceive('info')->once()->with(\Mockery::pattern('/\d{6}/'));
+        Log::shouldReceive('info')->once()->with(\Mockery::pattern('/: \d{6}$/')); // o código no fim, não um pedaço do UUID
         Log::shouldReceive('warning', 'error')->zeroOrMoreTimes();
         $col = $this->colaborador();
         [$doc] = $this->documento($col);
@@ -273,7 +273,8 @@ class AssinaturaAppTest extends TestCase
         config(['resend.api_key' => null]);
         $this->app['env'] = 'production';
         Log::shouldReceive('info')->never();
-        Log::shouldReceive('warning')->once()->withArgs(fn ($m, $ctx = []) => ! preg_match('/\d{6}/', $m.json_encode($ctx)));
+        /* \b: seis dígitos soltos (o código); sem ele, 6 dígitos seguidos dentro do UUID do destinatário reprovavam ~27% das vezes */
+        Log::shouldReceive('warning')->once()->withArgs(fn ($m, $ctx = []) => ! preg_match('/\b\d{6}\b/', $m.json_encode($ctx)));
         $col = $this->colaborador();
         [$doc] = $this->documento($col);
         Sanctum::actingAs($col);
