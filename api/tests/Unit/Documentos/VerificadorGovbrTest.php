@@ -260,9 +260,7 @@ class VerificadorGovbrTest extends TestCase
 
         $tmp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ca-sistema-'.bin2hex(random_bytes(4));
         $certs = $tmp.DIRECTORY_SEPARATOR.'certs';
-        $vazia = $tmp.DIRECTORY_SEPARATOR.'vazia';
         mkdir($certs, 0777, true);
-        mkdir($vazia);
         $arquivos = [
             $certs.DIRECTORY_SEPARATOR.openssl_x509_parse($caSistema['caPem'])['hash'].'.0' => $caSistema['caPem'],
             $tmp.DIRECTORY_SEPARATOR.'sistema.pdf' => PdfAssinadoFalso::assinar(self::$original, $cert),
@@ -271,13 +269,11 @@ class VerificadorGovbrTest extends TestCase
             $tmp.DIRECTORY_SEPARATOR.'filho.php' => <<<'PHP'
                 <?php
                 require $argv[1];
-                [$tmp, $pasta, $vazia, $cpf] = array_slice($argv, 2);
+                [$tmp, $pasta, $cpf] = array_slice($argv, 2);
                 $original = file_get_contents("$tmp/original.pdf");
                 $saida = [];
-                foreach (['sistema' => $pasta, 'sistemaSemCadeia' => $vazia] as $nome => $p) {
-                    $r = (new App\Documentos\VerificadorGovbr($p))->verificar(file_get_contents("$tmp/sistema.pdf"), $original, $cpf);
-                    $saida[$nome] = [$r->ok, $r->motivo];
-                }
+                $r = (new App\Documentos\VerificadorGovbr($pasta))->verificar(file_get_contents("$tmp/sistema.pdf"), $original, $cpf);
+                $saida['sistema'] = [$r->ok, $r->motivo];
                 $r = (new App\Documentos\VerificadorGovbr($pasta))->verificar(file_get_contents("$tmp/pasta.pdf"), $original, $cpf);
                 $saida['pasta'] = [$r->ok, $r->motivo];
                 echo json_encode($saida);
@@ -288,7 +284,7 @@ class VerificadorGovbrTest extends TestCase
                 file_put_contents($arq, $conteudo);
             }
             $proc = proc_open(
-                [PHP_BINARY, $tmp.DIRECTORY_SEPARATOR.'filho.php', base_path('vendor/autoload.php'), $tmp, self::$pasta, $vazia, self::CPF],
+                [PHP_BINARY, $tmp.DIRECTORY_SEPARATOR.'filho.php', base_path('vendor/autoload.php'), $tmp, self::$pasta, self::CPF],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 null,
@@ -304,14 +300,14 @@ class VerificadorGovbrTest extends TestCase
                 @unlink($arq);
             }
             @rmdir($certs);
-            @rmdir($vazia);
             @rmdir($tmp);
         }
 
         $r = json_decode((string) $saida, true);
         $this->assertIsArray($r, $saida.$erro);
         $this->assertSame([false, 'A assinatura não é do gov.br.'], $r['sistema']);
-        $this->assertSame([false, 'A assinatura não é do gov.br.'], $r['sistemaSemCadeia']);
+        /* Não há mais o caso "pasta vazia" aqui: com a pasta vazia o verificador recusa tudo antes de olhar
+           qualquer cadeia (test_pasta_de_cadeia_vazia_nao_aceita_nada), então ele não provava nada sobre a CA do sistema. */
         // A CA da pasta continua valendo no mesmo processo.
         $this->assertSame([true, null], $r['pasta']);
     }

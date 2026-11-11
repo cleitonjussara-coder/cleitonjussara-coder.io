@@ -18,7 +18,10 @@
   let erro = $state('');
   let enviando = $state(false);
 
-  const elegiveis = $derived(gente.filter((c) => c.ativo !== false && c.role !== 'contabilidade'));
+  /* mesma regra do servidor (Permissoes::podeReceber): ativo, já confirmado na entrada e fora da contabilidade.
+     Sem o campo confirmado_em (coluna ainda não migrada) ninguém conta como pendente, como no servidor. */
+  const confirmado = (c) => !('confirmado_em' in c) || !!c.confirmado_em;
+  const elegiveis = $derived(gente.filter((c) => c.ativo !== false && confirmado(c) && c.role !== 'contabilidade'));
   const visiveis = $derived(elegiveis.filter((c) => !busca.trim() || c.nome.toLowerCase().includes(busca.trim().toLowerCase())));
   const qtdMarcados = $derived(elegiveis.filter((c) => marcados[c.id]).length);
 

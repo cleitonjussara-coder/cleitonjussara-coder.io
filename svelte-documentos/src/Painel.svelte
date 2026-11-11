@@ -32,7 +32,8 @@
   };
 
   const pessoas = $derived((doc?.destinatarios ?? []).filter(CASA[filtro]));
-  const pendentes = $derived((doc?.destinatarios ?? []).filter((x) => ['enviado', 'visualizado'].includes(x.situacao)).length);
+  /* desativado não recebe lembrete (o servidor ignora), então não conta como pendente */
+  const pendentes = $derived((doc?.destinatarios ?? []).filter((x) => x.ativo !== false && ['enviado', 'visualizado'].includes(x.situacao)).length);
 
   async function carregar() {
     try {
@@ -114,7 +115,7 @@
     {#each pessoas as x (x.id)}
       {@const s = SELO[x.situacao] ?? ['cinza', x.situacao]}
       <div class="pessoa">
-        <b>{x.nome ?? '(sem nome)'}</b><span class="selo {s[0]}">{s[1]}</span>
+        <b>{x.nome ?? '(sem nome)'}{#if x.ativo === false} <span class="selo cinza peq">Desativado</span>{/if}</b><span class="selo {s[0]}">{s[1]}</span>
         <div class="meta">
           {x.concluido_em ?? x.visualizado_em ?? doc.enviado_em ?? ''}
           {#if x.metodo}<span class="selo cinza peq">{x.metodo === 'govbr' ? 'gov.br' : 'pelo app'}</span>{/if}

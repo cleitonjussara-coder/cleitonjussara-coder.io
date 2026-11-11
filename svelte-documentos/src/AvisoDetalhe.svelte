@@ -76,7 +76,13 @@
   async function abrirAnexo() {
     erro = '';
     try {
-      await abrirEmAba(async () => aviso.anexo_url);
+      /* o link do anexo vence em 5 minutos: pede o aviso de novo para ter um link novo a cada clique */
+      await abrirEmAba(async () => {
+        const novo = await avisos.ver(id);
+        if (!novo?.anexo_url) throw new Error('O anexo não está mais disponível.');
+        aviso = novo;
+        return novo.anexo_url;
+      });
     } catch (e) {
       erro = e.message;
     }
