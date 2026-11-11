@@ -3,6 +3,8 @@
 namespace App\Documentos\Http;
 
 use App\Documentos\Arquivos;
+use App\Documentos\ConflitoException;
+use App\Documentos\Fluxo;
 use App\Documentos\Models\Documento;
 use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Notificador;
@@ -118,7 +120,9 @@ class DocumentoController extends Controller
                 $q->whereIn('id', $sub);
             }
         } else {
-            $q->whereIn('id', DocumentoDestinatario::where('colaborador_id', $u->id)->select('documento_id'));
+            /* cancelado some da lista do colaborador (continua no painel de quem envia) */
+            $q->whereNull('cancelado_em')
+                ->whereIn('id', DocumentoDestinatario::where('colaborador_id', $u->id)->select('documento_id'));
             if ($r->filled('tipo')) {
                 $q->where('tipo', $r->query('tipo'));
             }
@@ -136,10 +140,153 @@ class DocumentoController extends Controller
         $doc = Documento::with('destinatarios')->find($id);
         abort_unless($doc, 404, 'Documento não encontrado.');
         if (! Permissoes::podeEnviar($u)) {
-            abort_unless(Permissoes::destinatario($u, $doc), 404, 'Documento não encontrado.');
+            abort_unless(Permissoes::destinatario($u, $doc) && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
         }
 
         return response()->json(['documento' => $this->formatar($doc, $u, true)]);
+    }
+
+    /**
+     * GET /documentos/{id}/arquivo?qual=original|assinado[&colaborador_id=] — link temporário do PDF.
+     * É a abertura real do documento: quando o dono abre o original, vira "visualizado".
+     */
+    public function arquivo(Request $r, string $id): JsonResponse
+    {
+        $u = $r->user();
+        $doc = Documento::find($id);
+        abort_unless($doc, 404, 'Documento não encontrado.');
+        $qual = $r->query('qual', 'original');
+        abort_unless(in_array($qual, ['original', 'assinado'], true), 422, 'Escolha original ou assinado.');
+
+        if (Permissoes::podeEnviar($u)) {
+            $linha = $r->filled('colaborador_id')
+                ? DocumentoDestinatario::where('documento_id', $doc->id)->where('colaborador_id', $r->query('colaborador_id'))->first()
+                : null;
+            abort_if($r->filled('colaborador_id') && ! $linha, 404, 'Destinatário não encontrado.');
+            $dono = false;
+        } else {
+            $linha = Permissoes::destinatario($u, $doc);
+            abort_unless($linha && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
+            $dono = true;
+        }
+
+        if ($qual === 'assinado') {
+            abort_unless($linha && $linha->arquivo_assinado_path, 404, 'Ainda não há arquivo assinado.');
+            $path = $linha->arquivo_assinado_path;
+        } else {
+            $path = $doc->arquivo_original_path;
+            if ($dono) {
+                Fluxo::visualizar($linha, $r);
+            }
+        }
+
+        return response()->json(['url' => Arquivos::link($path)]);
+    }
+
+    /** POST /documentos/{id}/ciente — só tipo ciência, depois de abrir o PDF. */
+    public function ciente(Request $r, string $id): JsonResponse
+    {
+        [$doc, $linha] = $this->meuDocumento($r, $id);
+        if ($doc->tipo !== 'ciencia') {
+            return response()->json(['message' => 'Contrato exige assinatura, não ciência.', 'errors' => ['tipo' => ['Contrato exige assinatura, não ciência.']]], 422);
+        }
+        Fluxo::concluir($linha, 'ciente', 'ciencia', $r);
+
+        return response()->json(['documento' => $this->formatar($doc->fresh('destinatarios'), $r->user(), true)]);
+    }
+
+    /** POST /documentos/{id}/recusar {motivo} — vale para contrato e ciência. */
+    public function recusar(Request $r, string $id): JsonResponse
+    {
+        [$doc, $linha] = $this->meuDocumento($r, $id);
+        $d = Validator::make($r->all(), ['motivo' => ['required', 'string', 'max:500']], [
+            'motivo.required' => 'Conte o motivo da recusa.', 'motivo.max' => 'O motivo passa de 500 caracteres.',
+        ])->validate();
+        $motivo = trim($d['motivo']);
+        if ($motivo === '') {
+            return response()->json(['message' => 'Conte o motivo da recusa.', 'errors' => ['motivo' => ['Conte o motivo da recusa.']]], 422);
+        }
+        Fluxo::concluir($linha, 'recusado', null, $r, ['recusa_motivo' => $motivo]);
+
+        return response()->json(['documento' => $this->formatar($doc->fresh('destinatarios'), $r->user(), true)]);
+    }
+
+    /** POST /documentos/{id}/lembrar [{colaborador_id}] — só a gestão; só pendentes; no máximo 1 vez a cada 12 h por pessoa. */
+    public function lembrar(Request $r, string $id, Notificador $notificador): JsonResponse
+    {
+        abort_unless(Permissoes::podeEnviar($r->user()), 403, 'Só a contabilidade e a gestão mandam lembrete.');
+        $doc = Documento::find($id);
+        abort_unless($doc, 404, 'Documento não encontrado.');
+        if ($doc->cancelado_em) {
+            throw new ConflitoException('Este documento foi cancelado.');
+        }
+
+        $q = DocumentoDestinatario::where('documento_id', $doc->id)->whereIn('situacao', ['enviado', 'visualizado']);
+        if ($r->filled('colaborador_id')) {
+            $q->where('colaborador_id', $r->input('colaborador_id'));
+        }
+        $enviados = 0;
+        $ignorados = 0;
+        foreach ($q->get() as $linha) {
+            $agora = now('America/Sao_Paulo');
+            $ok = DB::transaction(function () use ($linha, $agora, $r) {
+                $x = DocumentoDestinatario::lockForUpdate()->find($linha->id);
+                if (! $x || ! in_array($x->situacao, ['enviado', 'visualizado'], true)
+                    || ($x->ultimo_lembrete_em && $x->ultimo_lembrete_em->format('Y-m-d H:i:s') > $agora->copy()->subHours(12)->format('Y-m-d H:i:s'))) {
+                    return false;
+                }
+                $x->forceFill(['lembretes' => (int) $x->lembretes + 1, 'ultimo_lembrete_em' => $agora])->save();
+                Fluxo::registrar($x, 'lembrete', $r);
+
+                return $x;
+            });
+            if ($ok) {
+                $notificador->lembrete($ok); // nunca lança
+                $enviados++;
+            } else {
+                $ignorados++;
+            }
+        }
+
+        return response()->json(['enviados' => $enviados, 'ignorados' => $ignorados]);
+    }
+
+    /** POST /documentos/{id}/cancelar {motivo} — nada é apagado: só marca como cancelado. */
+    public function cancelar(Request $r, string $id): JsonResponse
+    {
+        $u = $r->user();
+        abort_unless(Permissoes::podeEnviar($u), 403, 'Só a contabilidade e a gestão cancelam documentos.');
+        $d = Validator::make($r->all(), ['motivo' => ['required', 'string', 'max:500']], [
+            'motivo.required' => 'Informe o motivo do cancelamento.', 'motivo.max' => 'O motivo passa de 500 caracteres.',
+        ])->validate();
+        $motivo = trim($d['motivo']);
+        if ($motivo === '') {
+            return response()->json(['message' => 'Informe o motivo do cancelamento.', 'errors' => ['motivo' => ['Informe o motivo do cancelamento.']]], 422);
+        }
+
+        DB::transaction(function () use ($id, $u, $motivo, $r) {
+            $doc = Documento::lockForUpdate()->find($id);
+            abort_unless($doc, 404, 'Documento não encontrado.');
+            if ($doc->cancelado_em) {
+                throw new ConflitoException('Este documento já foi cancelado.');
+            }
+            $doc->forceFill(['cancelado_em' => now('America/Sao_Paulo'), 'cancelado_por' => $u->id, 'cancelado_motivo' => $motivo])->save();
+            foreach ($doc->destinatarios as $linha) {
+                Fluxo::registrar($linha, 'cancelado', $r, ['motivo' => $motivo]);
+            }
+        });
+
+        return response()->json(['documento' => $this->formatar(Documento::with('destinatarios')->find($id), $u, true)]);
+    }
+
+    /** Documento + linha do colaborador logado; documento de outra pessoa = 404. @return array{0: Documento, 1: DocumentoDestinatario} */
+    private function meuDocumento(Request $r, string $id): array
+    {
+        $doc = Documento::find($id);
+        $linha = $doc ? Permissoes::destinatario($r->user(), $doc) : null;
+        abort_unless($doc && $linha, 404, 'Documento não encontrado.');
+
+        return [$doc, $linha];
     }
 
     /** GET /documentos/arquivo/{path} — link assinado (a assinatura é a autorização; fica fora do login). */
@@ -183,7 +330,10 @@ class DocumentoController extends Controller
         }
 
         if ($detalhe) {
-            $out['arquivo_url'] = Arquivos::link($d->arquivo_original_path);
+            /* o colaborador só chega ao PDF por GET /{id}/arquivo (que marca "visualizado") */
+            if ($gestao) {
+                $out['arquivo_url'] = Arquivos::link($d->arquivo_original_path);
+            }
             $linhas = $gestao ? $dest : $dest->where('colaborador_id', $u->id);
             $nomes = Colaborador::whereIn('id', $linhas->pluck('colaborador_id'))->get()->keyBy('id');
             $out['destinatarios'] = $linhas->map(function (DocumentoDestinatario $x) use ($nomes) {

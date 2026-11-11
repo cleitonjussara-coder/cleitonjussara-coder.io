@@ -17,3 +17,8 @@ Route::get('/arquivo/{path}', [DocumentoController::class, 'baixar'])
 Route::get('/', [DocumentoController::class, 'index']);
 Route::post('/', [DocumentoController::class, 'store']);
 Route::get('/{id}', [DocumentoController::class, 'show'])->whereUuid('id');
+Route::get('/{id}/arquivo', [DocumentoController::class, 'arquivo'])->whereUuid('id');
+Route::post('/{id}/ciente', [DocumentoController::class, 'ciente'])->whereUuid('id');
+Route::post('/{id}/recusar', [DocumentoController::class, 'recusar'])->whereUuid('id');
+Route::post('/{id}/lembrar', [DocumentoController::class, 'lembrar'])->whereUuid('id');
+Route::post('/{id}/cancelar', [DocumentoController::class, 'cancelar'])->whereUuid('id');
