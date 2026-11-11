@@ -204,13 +204,21 @@ class VerificadorGovbr
         $arqConteudo = tempnam($tmp, 'gcon');
         $arqCert = tempnam($tmp, 'gcer');
         $arqCadeia = $cadeia === '' ? false : tempnam($tmp, 'gcad');
+        // Diretório vazio no ca_info: o PHP só deixa de carregar o diretório
+        // padrão de CAs do sistema (/etc/ssl/certs, SSL_CERT_DIR) quando
+        // recebe algum diretório. Sem isso, qualquer CA do servidor valeria.
+        $dirVazio = $tmp.DIRECTORY_SEPARATOR.'gdir'.bin2hex(random_bytes(8));
+        $dirCriado = @mkdir($dirVazio, 0700);
         try {
+            if (! $dirCriado) {
+                return null;
+            }
             file_put_contents($arqSig, $cms);
             file_put_contents($arqConteudo, $conteudo);
             if ($arqCadeia !== false) {
                 file_put_contents($arqCadeia, $cadeia);
             }
-            $cas = $arqCadeia === false ? [] : [$arqCadeia];
+            $cas = $arqCadeia === false ? [$dirVazio] : [$arqCadeia, $dirVazio];
             // BINARY é obrigatório: sem ele o Windows abre os arquivos em modo texto.
             $flags = OPENSSL_CMS_DETACHED | OPENSSL_CMS_BINARY;
 
@@ -222,7 +230,7 @@ class VerificadorGovbr
                 return null;
             }
 
-            // Sem cadeia instalada nada passa (lista vazia faria o openssl usar as CAs do sistema).
+            // Sem cadeia instalada nada passa.
             $falha = self::NAO_GOVBR;
             if ($arqCadeia === false) {
                 return null;
@@ -248,6 +256,9 @@ class VerificadorGovbr
                 if (is_string($arq)) {
                     @unlink($arq);
                 }
+            }
+            if ($dirCriado) {
+                @rmdir($dirVazio);
             }
         }
     }

@@ -162,17 +162,136 @@ class VerificadorGovbrTest extends TestCase
         $fim = strpos($assinado, ']', $ini);
         $tam = $fim - $ini + 1;
 
-        foreach (['/ByteRange [0 -5 10 20]', '/ByteRange [0 99999999999 1 2]', '/ByteRange [0 10 5 999999999999]', '/ByteRange [7 10 20 30]'] as $falso) {
+        foreach (['/ByteRange [0 -5 10 20]', '/ByteRange [0 99999999999 1 2]', '/ByteRange [0 10 5 999999999999]', '/ByteRange [7 10 20 30]', '/ByteRange [0 10 -20 30]'] as $falso) {
             $adulterado = substr_replace($assinado, str_pad($falso, $tam), $ini, $tam);
             $r = $this->verificador->verificar($adulterado, self::$original, self::CPF);
             $this->assertFalse($r->ok, $falso);
-            $this->assertContains($r->motivo, [
-                'O arquivo foi alterado depois da assinatura.',
-                'A assinatura não confere com o arquivo.',
-                'Não encontramos assinatura no PDF. Assine no gov.br e envie o arquivo baixado de lá.',
-            ], $falso);
+            $this->assertSame('O arquivo foi alterado depois da assinatura.', $r->motivo, $falso);
         }
     }
+
+    public function test_byterange_coerente_mas_com_lacuna_recusado(): void
+    {
+        $assinado = $this->assinado();
+        $ini = strrpos($assinado, '/ByteRange [');
+        $fim = strpos($assinado, ']', $ini);
+        $tam = $fim - $ini + 1;
+        preg_match('/\[0 (\d+)\s+(\d+)\s+(\d+)\s*\]/', substr($assinado, $ini, $tam), $m);
+        [$b, $c, $d] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        $this->assertSame(strlen($assinado), $c + $d);
+
+        // a=0 e c+d=tamanho continuam certos, mas a lacuna começa 5 bytes antes do '<'.
+        $falso = sprintf('/ByteRange [0 %-10d %-10d %-10d]', $b - 5, $c, $d);
+        $this->assertSame($tam, strlen($falso));
+        $adulterado = substr_replace($assinado, $falso, $ini, $tam);
+
+        $r = $this->verificador->verificar($adulterado, self::$original, self::CPF);
+
+        $this->assertFalse($r->ok);
+        $this->assertSame('O arquivo foi alterado depois da assinatura.', $r->motivo);
+    }
+
+    public function test_cpf_do_san_tem_prioridade_sobre_o_cn(): void
+    {
+        $cert = PdfAssinadoFalso::certificado(self::$ca, 'CICLANO', '55566677788', true, '99988877766');
+
+        $r = $this->verificador->verificar(PdfAssinadoFalso::assinar(self::$original, $cert), self::$original, '555.666.777-88');
+
+        $this->assertTrue($r->ok, (string) $r->motivo);
+        $this->assertSame('55566677788', $r->cpf);
+    }
+
+    public function test_cpf_do_cn_nao_vale_quando_san_tem_outro(): void
+    {
+        $cert = PdfAssinadoFalso::certificado(self::$ca, 'CICLANO', '55566677788', true, '99988877766');
+
+        $r = $this->verificador->verificar(PdfAssinadoFalso::assinar(self::$original, $cert), self::$original, '999.888.777-66');
+
+        $this->assertFalse($r->ok);
+        $this->assertSame('A assinatura é de outro CPF.', $r->motivo);
+        $this->assertSame('55566677788', $r->cpf);
+    }
+
+    public function test_segunda_assinatura_de_outro_cpf_recusada(): void
+    {
+        $outro = PdfAssinadoFalso::certificado(self::$ca, 'OUTRA PESSOA', '22233344455');
+        $duasVezes = PdfAssinadoFalso::assinar($this->assinado(), $outro);
+
+        $r = $this->verificador->verificar($duasVezes, self::$original, self::CPF);
+
+        // O último ByteRange (o que cobre o arquivo todo) é o da segunda pessoa.
+        $this->assertFalse($r->ok);
+        $this->assertSame('A assinatura é de outro CPF.', $r->motivo);
+        $this->assertSame('22233344455', $r->cpf);
+    }
+
+    public function test_ca_do_sistema_nao_vale(): void
+    {
+        // Uma CA fora da pasta, instalada como se fosse CA do sistema: <hash>.0
+        // num diretório apontado por SSL_CERT_DIR. O openssl lê essa variável
+        // no início do processo (putenv não tem efeito no Windows), então a
+        // verificação roda num PHP filho com o ambiente já preparado.
+        $caSistema = PdfAssinadoFalso::criarCadeia('AC do Sistema');
+        $cert = PdfAssinadoFalso::certificado($caSistema, 'FULANO DE TAL', '12345678901');
+
+        $tmp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ca-sistema-'.bin2hex(random_bytes(4));
+        $certs = $tmp.DIRECTORY_SEPARATOR.'certs';
+        $vazia = $tmp.DIRECTORY_SEPARATOR.'vazia';
+        mkdir($certs, 0777, true);
+        mkdir($vazia);
+        $arquivos = [
+            $certs.DIRECTORY_SEPARATOR.openssl_x509_parse($caSistema['caPem'])['hash'].'.0' => $caSistema['caPem'],
+            $tmp.DIRECTORY_SEPARATOR.'sistema.pdf' => PdfAssinadoFalso::assinar(self::$original, $cert),
+            $tmp.DIRECTORY_SEPARATOR.'pasta.pdf' => $this->assinado(),
+            $tmp.DIRECTORY_SEPARATOR.'original.pdf' => self::$original,
+            $tmp.DIRECTORY_SEPARATOR.'filho.php' => <<<'PHP'
+                <?php
+                require $argv[1];
+                [$tmp, $pasta, $vazia, $cpf] = array_slice($argv, 2);
+                $original = file_get_contents("$tmp/original.pdf");
+                $saida = [];
+                foreach (['sistema' => $pasta, 'sistemaSemCadeia' => $vazia] as $nome => $p) {
+                    $r = (new App\Documentos\VerificadorGovbr($p))->verificar(file_get_contents("$tmp/sistema.pdf"), $original, $cpf);
+                    $saida[$nome] = [$r->ok, $r->motivo];
+                }
+                $r = (new App\Documentos\VerificadorGovbr($pasta))->verificar(file_get_contents("$tmp/pasta.pdf"), $original, $cpf);
+                $saida['pasta'] = [$r->ok, $r->motivo];
+                echo json_encode($saida);
+                PHP,
+        ];
+        try {
+            foreach ($arquivos as $arq => $conteudo) {
+                file_put_contents($arq, $conteudo);
+            }
+            $proc = proc_open(
+                [PHP_BINARY, $tmp.DIRECTORY_SEPARATOR.'filho.php', base_path('vendor/autoload.php'), $tmp, self::$pasta, $vazia, self::CPF],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                null,
+                array_merge(getenv(), ['SSL_CERT_DIR' => $certs]),
+            );
+            $saida = stream_get_contents($pipes[1]);
+            $erro = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($proc);
+        } finally {
+            foreach (array_keys($arquivos) as $arq) {
+                @unlink($arq);
+            }
+            @rmdir($certs);
+            @rmdir($vazia);
+            @rmdir($tmp);
+        }
+
+        $r = json_decode((string) $saida, true);
+        $this->assertIsArray($r, $saida.$erro);
+        $this->assertSame([false, 'A assinatura não é do gov.br.'], $r['sistema']);
+        $this->assertSame([false, 'A assinatura não é do gov.br.'], $r['sistemaSemCadeia']);
+        // A CA da pasta continua valendo no mesmo processo.
+        $this->assertSame([true, null], $r['pasta']);
+    }
+
 
     public function test_pasta_de_cadeia_vazia_nao_aceita_nada(): void
     {

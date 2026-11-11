@@ -50,21 +50,23 @@ class PdfAssinadoFalso
      * Emite um certificado de pessoa física no formato do gov.br:
      * CN "NOME:CPF" e, se $comSan, SAN otherName 2.16.76.1.3.1
      * com nascimento (8) + CPF (11) + NIS (11) + RG (15) + órgão (6).
+     * $cpfCn permite pôr no CN um CPF diferente do SAN (padrão: o mesmo).
      *
      * @param  array{caPem:string, caKey:mixed}  $ca
      * @return array{cert:string, key:mixed}
      */
-    public static function certificado(array $ca, string $nome, string $cpf, bool $comSan = true): array
+    public static function certificado(array $ca, string $nome, string $cpf, bool $comSan = true, ?string $cpfCn = null): array
     {
         $cpf = preg_replace('/\D/', '', $cpf);
+        $cpfCn = $cpfCn === null ? $cpf : preg_replace('/\D/', '', $cpfCn);
         $san = $comSan
             ? 'subjectAltName = otherName:2.16.76.1.3.1;UTF8:'.self::NASCIMENTO.$cpf.str_repeat('0', 11).str_repeat('0', 15).'SSPSP '."\n"
             : '';
 
-        return self::comConfig($san, function (string $cnf) use ($ca, $nome, $cpf) {
+        return self::comConfig($san, function (string $cnf) use ($ca, $nome, $cpfCn) {
             $opcoes = ['config' => $cnf, 'x509_extensions' => 'v3_usr', 'digest_alg' => 'sha256'];
             $chave = self::novaChave($cnf);
-            $csr = openssl_csr_new(['commonName' => $nome.':'.$cpf], $chave, $opcoes);
+            $csr = openssl_csr_new(['commonName' => $nome.':'.$cpfCn], $chave, $opcoes);
             if ($csr === false) {
                 throw new RuntimeException('openssl_csr_new falhou: '.self::errosOpenssl());
             }
