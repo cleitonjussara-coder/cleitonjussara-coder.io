@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { docs, mascararCpf, mascararEmail } from './api.js';
+  import { docs, mascararEmail } from './api.js';
   import QuadroAssinatura from './QuadroAssinatura.svelte';
 
   let { id, usuario, onfeito } = $props();
@@ -16,8 +16,12 @@
   let enviando = $state(false);
   let erro = $state('');
   let foco = $state(false);
+  /* a pessoa DIGITA o CPF (o servidor compara com o cadastro) e marca que leu e concorda com o texto de aceite */
+  let cpf = $state('');
+  let aceito = $state(false);
 
-  const cpfMascarado = $derived(mascararCpf(usuario?.cpf));
+  const cpfDigitos = $derived(cpf.replace(/\D/g, ''));
+  const aceite = $derived(doc?.aceite_app ?? null);
   const email = $derived(mascararEmail(usuario?.email));
   const semCpf = $derived(!!usuario && String(usuario.cpf ?? '').replace(/\D/g, '').length !== 11);
 
@@ -55,6 +59,17 @@
     erro = '';
   }
 
+  /* 12345678909 → 123.456.789-09, enquanto digita */
+  function formatarCpf(d) {
+    const p = [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter(Boolean).join('.');
+    return d.length > 9 ? p + '-' + d.slice(9) : p;
+  }
+
+  function digitarCpf(ev) {
+    cpf = formatarCpf(ev.currentTarget.value.replace(/\D/g, '').slice(0, 11));
+    ev.currentTarget.value = cpf;
+  }
+
   function digitos(ev) {
     codigo = ev.currentTarget.value.replace(/\D/g, '').slice(0, 6);
     ev.currentTarget.value = codigo;
@@ -64,17 +79,21 @@
     erro = '';
     if (semCpf) erro = 'Seu cadastro não tem CPF.';
     else if (!nome.trim()) erro = 'Confirme seu nome completo.';
+    else if (cpfDigitos.length !== 11) erro = 'Digite seu CPF (11 números).';
     else if (!desenho) erro = 'Desenhe a assinatura e toque em Pronto.';
     else if (!selfie) erro = 'Tire a selfie.';
     else if (!codigoEnviado) erro = 'Peça o código por e-mail.';
     else if (codigo.length !== 6) erro = 'Digite o código de 6 dígitos que chegou por e-mail.';
+    else if (!aceite) erro = 'Não foi possível carregar o texto de aceite. Volte e abra de novo.';
+    else if (!aceito) erro = 'Marque "Li e concordo" para assinar.';
     if (erro) return;
     enviando = true;
     try {
       const f = new FormData();
       f.append('codigo', codigo);
       f.append('nome', nome.trim());
-      f.append('cpf', String(usuario?.cpf ?? ''));
+      f.append('cpf', cpfDigitos);
+      f.append('aceite_versao', aceite.versao);
       f.append('desenho', desenho, 'assinatura.png');
       f.append('selfie', selfie, selfie.name || 'selfie.jpg');
       await docs.assinarApp(id, f);
@@ -101,8 +120,9 @@
   <input id="nome" class="in" bind:value={nome} autocomplete="name" />
 </div>
 <div class="campo">
-  <label for="cpf">CPF</label>
-  <input id="cpf" class="in ro" value={cpfMascarado || 'Sem CPF no cadastro'} readonly />
+  <label for="cpf">Seu CPF</label>
+  <input id="cpf" class="in" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"
+    value={cpf} oninput={digitarCpf} />
 </div>
 
 <div class="campo">
@@ -145,6 +165,16 @@
   {/if}
 </div>
 
+{#if aceite}
+  <div class="cartao aceite">
+    <p>{aceite.texto}</p>
+    <label class="concordo">
+      <input type="checkbox" bind:checked={aceito} />
+      <span>Li e concordo</span>
+    </label>
+  </div>
+{/if}
+
 {#if erro}<div class="erro" role="alert">{erro}</div>{/if}
 
-<button class="btn pri" disabled={enviando || semCpf} onclick={assinar}>{enviando ? 'Assinando…' : 'Assinar documento'}</button>
+<button class="btn pri" disabled={enviando || semCpf || !aceite || !aceito} onclick={assinar}>{enviando ? 'Assinando…' : 'Assinar documento'}</button>

@@ -43,6 +43,9 @@
             Não há arquivo assinado separado.
         @endif
     </td></tr>
+    @if ($aceite)
+        <tr><td class="r">Texto aceito</td><td>@if ($aceite['texto'])“{{ $aceite['texto'] }}”<br>@endif<span class="ua">versão {{ $aceite['versao'] }} · SHA-256 do texto</span> <span class="hash">{{ $aceite['sha256'] }}</span></td></tr>
+    @endif
     @if ($carimbado === false)
         <tr><td class="r">Carimbo</td><td>O PDF original não pôde ser lido para o carimbo: este comprovante, com o desenho, é a prova da assinatura.</td></tr>
     @endif

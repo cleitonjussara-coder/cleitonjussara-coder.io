@@ -114,7 +114,7 @@ class PdfAssinado
      * Bytes do comprovante. Com $desenho/$selfie (bytes), usa estes no lugar dos guardados:
      * é a cópia que vai anexada ao fim do PDF carimbado, gerada antes da conclusão ser gravada.
      */
-    public function gerar(DocumentoDestinatario $d, ?string $desenho = null, ?string $selfie = null, bool $anexo = false): string
+    public function gerar(DocumentoDestinatario $d, ?string $desenho = null, ?string $selfie = null, bool $anexo = false, ?array $aceite = null): string
     {
         $doc = $d->documento()->first();
         $col = $d->colaborador()->first();
@@ -130,7 +130,20 @@ class PdfAssinado
                 'local' => $e->latitude !== null ? round((float) $e->latitude, 5).', '.round((float) $e->longitude, 5) : null,
             ])->all();
 
+        /* texto aceito na assinatura pelo app: vem do evento assinado_app (ou, na cópia anexada, ainda antes de gravá-lo) */
+        if ($aceite === null && $d->metodo === 'app') {
+            $det = DocumentoEvento::where('destinatario_id', $d->id)->where('evento', 'assinado_app')->latest('ocorrido_em')->first()?->detalhes;
+            $aceite = is_array($det) && isset($det['aceite_versao']) ? $det : null;
+        }
+        $aceiteTela = $aceite ? [
+            'versao' => (string) $aceite['aceite_versao'],
+            'sha256' => (string) ($aceite['aceite_sha256'] ?? ''),
+            /* o texto só é repetido quando é o da versão vigente (o hash prova qual foi) */
+            'texto' => $aceite['aceite_versao'] === Aceite::versao() ? Aceite::texto() : null,
+        ] : null;
+
         $html = view('documentos.comprovante', [
+            'aceite' => $aceiteTela,
             'titulo' => (string) $doc?->titulo,
             'hashOriginal' => (string) $doc?->hash_original,
             'hashAssinado' => $d->hash_assinado,

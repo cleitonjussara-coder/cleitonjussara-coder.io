@@ -2,6 +2,7 @@
 
 namespace App\Documentos\Http;
 
+use App\Documentos\Aceite;
 use App\Documentos\Arquivos;
 use App\Documentos\ConflitoException;
 use App\Documentos\Fluxo;
@@ -359,6 +360,9 @@ class DocumentoController extends Controller
             /* o colaborador só chega ao PDF por GET /{id}/arquivo (que marca "visualizado") */
             if ($gestao) {
                 $out['arquivo_url'] = Arquivos::link($d->arquivo_original_path);
+            }
+            if ($d->tipo === 'contrato') {
+                $out['aceite_app'] = Aceite::paraTela(); // texto que a pessoa aceita ao assinar pelo app
             }
             $linhas = $gestao ? $dest : $dest->where('colaborador_id', $u->id);
             $nomes = Colaborador::whereIn('id', $linhas->pluck('colaborador_id'))->get()->keyBy('id');

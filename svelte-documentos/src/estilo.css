@@ -157,3 +157,7 @@
 .pd .cartao-doc { display: flex; flex-direction: column; gap: 8px; padding: 0; overflow: hidden; }
 .pd .cartao-doc .lista-corpo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; min-height: 44px; width: 100%; padding: 12px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .pd .cartao-doc .btn { margin: 0 12px 12px; width: calc(100% - 24px); }
+/* texto de aceite da assinatura pelo app (caixa obrigatória) */
+.pd .aceite p{margin:0 0 10px;font-size:14px;line-height:1.45;color:var(--text)}
+.pd .aceite .concordo{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:700;cursor:pointer}
+.pd .aceite .concordo input{width:22px;height:22px;flex:0 0 auto;accent-color:#2D6A4F;margin:0}

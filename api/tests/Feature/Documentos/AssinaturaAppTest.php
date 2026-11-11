@@ -194,6 +194,7 @@ class AssinaturaAppTest extends TestCase
             'codigo' => $codigo,
             'nome' => '  jose   DA silva araujo ',
             'cpf' => '123.456.789-09',
+            'aceite_versao' => config('documentos.aceite_app.versao'),
             'desenho' => UploadedFile::fake()->createWithContent('desenho.png', self::desenho()),
             'selfie' => UploadedFile::fake()->createWithContent('selfie.jpg', self::selfie()),
         ], $troca);
@@ -350,6 +351,78 @@ class AssinaturaAppTest extends TestCase
         $this->assertSame('visualizado', $linha->refresh()->situacao);
         /* recusa antes de gastar o código */
         $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
+    }
+
+    public function test_cpf_em_branco_ou_so_digitos(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        /* a pessoa digita o CPF: em branco não vale */
+        $this->assinar($doc, $this->envio($codigo, ['cpf' => '']))->assertStatus(422)->assertJsonValidationErrors('cpf');
+        /* sem máscara, só os dígitos, confere do mesmo jeito */
+        $this->assinar($doc, $this->envio($codigo, ['cpf' => '12345678909']))->assertOk();
+        $this->assertSame('assinado', $linha->refresh()->situacao);
+    }
+
+    /* ---------- texto de aceite ---------- */
+
+    public function test_show_traz_texto_e_versao_do_aceite(): void
+    {
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $r = $this->getJson("/api/documentos/{$doc->id}")->assertOk();
+        $this->assertSame('2026-11-v1', $r->json('documento.aceite_app.versao'));
+        $this->assertStringContainsString('assinatura desenhada', $r->json('documento.aceite_app.texto'));
+        $this->assertSame(config('documentos.aceite_app.versao'), $r->json('documento.aceite_app.versao'));
+    }
+
+    public function test_sem_aceite_ou_versao_antiga_422_sem_gastar_o_codigo(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $sem = $this->envio($codigo);
+        unset($sem['aceite_versao']);
+        $this->assinar($doc, $sem)->assertStatus(422)->assertJsonValidationErrors('aceite_versao')
+            ->assertJsonPath('errors.aceite_versao.0', 'Marque "Li e concordo" para assinar.');
+        $this->assinar($doc, $this->envio($codigo, ['aceite_versao' => '2020-01-v0']))->assertStatus(422)->assertJsonValidationErrors('aceite_versao');
+
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+        $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
+    }
+
+    public function test_aceite_vai_no_evento_e_no_comprovante(): void
+    {
+        $vistos = [];
+        \Illuminate\Support\Facades\View::composer('documentos.comprovante', function ($v) use (&$vistos) {
+            $vistos[] = $v->getData();
+        });
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->assinar($doc, $this->envio($codigo))->assertOk();
+
+        $texto = config('documentos.aceite_app.texto');
+        $det = $this->eventos($linha, 'assinado_app')->sole()->detalhes;
+        $this->assertSame('2026-11-v1', $det['aceite_versao']);
+        $this->assertSame(hash('sha256', $texto), $det['aceite_sha256']);
+
+        /* as duas cópias do comprovante (a anexada ao carimbado e a separada) trazem versão, hash e texto */
+        $this->assertCount(2, $vistos);
+        foreach ($vistos as $dados) {
+            $this->assertSame('2026-11-v1', $dados['aceite']['versao']);
+            $this->assertSame(hash('sha256', $texto), $dados['aceite']['sha256']);
+            $this->assertSame($texto, $dados['aceite']['texto']);
+        }
     }
 
     public function test_sem_desenho_422(): void

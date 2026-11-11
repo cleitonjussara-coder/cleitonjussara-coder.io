@@ -2,6 +2,7 @@
 
 namespace App\Documentos\Http;
 
+use App\Documentos\Aceite;
 use App\Documentos\Arquivos;
 use App\Documentos\AssinaturaApp;
 use App\Documentos\Fluxo;
@@ -109,7 +110,7 @@ class AssinaturaController extends Controller
         return response()->noContent();
     }
 
-    /** POST /documentos/{id}/assinar-app (multipart: codigo, nome, cpf, desenho PNG, selfie JPEG/PNG) */
+    /** POST /documentos/{id}/assinar-app (multipart: codigo, nome, cpf digitado, aceite_versao, desenho PNG, selfie JPEG/PNG) */
     public function assinarApp(Request $r, string $id, AssinaturaApp $app, PdfAssinado $pdf): JsonResponse
     {
         [$doc, $linha] = $this->contratoAberto($r, $id);
@@ -123,12 +124,14 @@ class AssinaturaController extends Controller
             'codigo' => ['required', 'string'],
             'nome' => ['required', 'string', 'max:200'],
             'cpf' => ['required', 'string', 'max:20'],
+            'aceite_versao' => ['required', 'string', 'max:40'],
             'desenho' => ['required', 'file', 'max:500'],   // 500 KB
             'selfie' => ['required', 'file', 'max:5120'],   // 5 MB
         ], [
             'codigo.required' => 'Digite o código que chegou por e-mail.',
             'nome.required' => 'Confirme seu nome completo.',
-            'cpf.required' => 'Confirme seu CPF.',
+            'cpf.required' => 'Digite seu CPF.',
+            'aceite_versao.required' => 'Marque "Li e concordo" para assinar.',
             'desenho.required' => 'Desenhe sua assinatura.',
             'desenho.file' => 'Desenhe sua assinatura.',
             'desenho.max' => 'O desenho passa de 500 KB.',
@@ -144,6 +147,10 @@ class AssinaturaController extends Controller
             }
             if ($r->filled('cpf') && ! AssinaturaApp::mesmoCpf($u->cpf, $r->input('cpf'))) {
                 $v->errors()->add('cpf', 'O CPF não confere com o seu cadastro.');
+            }
+            /* só a versão vigente do texto de aceite: se o texto mudou, a pessoa precisa ler de novo */
+            if ($r->filled('aceite_versao') && ! hash_equals(Aceite::versao(), (string) $r->input('aceite_versao'))) {
+                $v->errors()->add('aceite_versao', 'O texto de aceite mudou. Atualize a tela, leia de novo e marque "Li e concordo".');
             }
             $f = $r->file('desenho');
             if ($f && $f->isValid() && ! $v->errors()->has('desenho')) {
@@ -194,7 +201,7 @@ class AssinaturaController extends Controller
                 try {
                     /* comprovante anexado ao fim do carimbado (o separado, com o hash deste arquivo, sai depois) */
                     $previa = (clone $linha)->forceFill(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true, 'concluido_em' => $agora]);
-                    $final = $pdf->juntar($carimbado, $pdf->gerar($previa, $desenho, $selfie, true));
+                    $final = $pdf->juntar($carimbado, $pdf->gerar($previa, $desenho, $selfie, true, Aceite::registro()));
                     $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $final);
                     $hash = hash('sha256', $final);
                 } catch (\Throwable $e) {
@@ -207,7 +214,7 @@ class AssinaturaController extends Controller
             Fluxo::concluir($linha, 'assinado', 'app', $r, [
                 'assinatura_desenho_path' => $pathDesenho, 'selfie_path' => $pathSelfie,
                 'carimbado' => $pathAssinado !== null, 'arquivo_assinado_path' => $pathAssinado, 'hash_assinado' => $hash,
-            ], 'assinado_app', ['carimbado' => $pathAssinado !== null, 'hash' => $hash]);
+            ], 'assinado_app', ['carimbado' => $pathAssinado !== null, 'hash' => $hash] + Aceite::registro());
         } catch (\Throwable $e) {
             foreach ($criados as $p) {
                 try {
