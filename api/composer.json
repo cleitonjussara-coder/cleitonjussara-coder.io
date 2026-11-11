@@ -13,7 +13,9 @@
         "laravel/tinker": "^3.0",
         "minishlink/web-push": "^11.0",
         "phpoffice/phpspreadsheet": "^5.10",
-        "resend/resend-laravel": "^1.4"
+        "resend/resend-laravel": "^1.4",
+        "setasign/fpdf": "^1.8",
+        "setasign/fpdi": "^2.6"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

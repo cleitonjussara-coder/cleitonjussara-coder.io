@@ -183,6 +183,27 @@ class DocumentoController extends Controller
         return response()->json(['url' => Arquivos::link($path)]);
     }
 
+    /** GET /documentos/{id}/comprovante[?colaborador_id=] — link temporário do comprovante; 404 enquanto não houver. */
+    public function comprovante(Request $r, string $id): JsonResponse
+    {
+        $u = $r->user();
+        $doc = Documento::find($id);
+        abort_unless($doc, 404, 'Documento não encontrado.');
+
+        if (Permissoes::podeEnviar($u)) {
+            $linha = $r->filled('colaborador_id')
+                ? DocumentoDestinatario::where('documento_id', $doc->id)->where('colaborador_id', $r->query('colaborador_id'))->first()
+                : null;
+            abort_unless($linha, 404, 'Destinatário não encontrado.');
+        } else {
+            $linha = Permissoes::destinatario($u, $doc);
+            abort_unless($linha && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
+        }
+        abort_unless($linha->comprovante_path, 404, 'Ainda não há comprovante.');
+
+        return response()->json(['url' => Arquivos::link($linha->comprovante_path)]);
+    }
+
     /** POST /documentos/{id}/ciente — só tipo ciência, depois de abrir o PDF. */
     public function ciente(Request $r, string $id): JsonResponse
     {

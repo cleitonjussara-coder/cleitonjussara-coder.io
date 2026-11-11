@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Documentos;
+
+use App\Documentos\Models\AssinaturaCodigo;
+use App\Documentos\Models\DocumentoDestinatario;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Resend\Laravel\Facades\Resend;
+use Throwable;
+
+/**
+ * Assinatura pelo app (reserva de quem não tem gov.br prata/ouro), 10/11/2026.
+ * Código de 6 dígitos por e-mail (vale 10 min, no máximo 5 tentativas, guardado só como hash),
+ * desenho da assinatura feito com o dedo e selfie.
+ */
+class AssinaturaApp
+{
+    public const VALIDADE_MIN = 10;
+
+    public const MAX_TENTATIVAS = 5;
+
+    /** Mínimo de pixels escuros para o desenho não contar como em branco. */
+    public const MIN_PIXELS_ESCUROS = 300;
+
+    /** Teto de pixels do desenho (evita imagem gigante comprimida estourar a memória). */
+    private const MAX_PIXELS = 4_000_000;
+
+    /** Invalida o código anterior, cria um novo, manda por e-mail e grava o evento codigo_enviado. */
+    public function enviarCodigo(DocumentoDestinatario $d, Request $r): void
+    {
+        $agora = now('America/Sao_Paulo');
+        $codigo = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+        DB::transaction(function () use ($d, $r, $agora, $codigo) {
+            /* o código anterior deixa de valer: só o último pedido conta */
+            AssinaturaCodigo::where('destinatario_id', $d->id)->whereNull('usado_em')
+                ->where('expira_em', '>', $agora->format('Y-m-d H:i:s'))
+                ->update(['expira_em' => $agora->copy()->subSecond()->format('Y-m-d H:i:s')]);
+
+            AssinaturaCodigo::create([
+                'id' => (string) Str::uuid(), 'destinatario_id' => $d->id,
+                'codigo_hash' => Hash::make($codigo), 'expira_em' => $agora->copy()->addMinutes(self::VALIDADE_MIN),
+                'tentativas' => 0,
+            ]);
+            Fluxo::registrar($d, 'codigo_enviado', $r);
+        });
+
+        $this->email($d, $codigo);
+    }
+
+    /**
+     * Confere o código do último pedido. Toda conferência soma uma tentativa; recusa código vencido,
+     * já usado ou depois de 5 tentativas. Quando confere, o código fica marcado como usado.
+     */
+    public function conferirCodigo(DocumentoDestinatario $d, string $codigo): bool
+    {
+        return DB::transaction(function () use ($d, $codigo) {
+            $c = AssinaturaCodigo::where('destinatario_id', $d->id)
+                ->orderByDesc('created_at')->orderByDesc('expira_em')->lockForUpdate()->first();
+            if (! $c) {
+                return false;
+            }
+            $tentativas = (int) $c->tentativas + 1;
+            $c->forceFill(['tentativas' => min($tentativas, 255)])->save();
+
+            $agora = now('America/Sao_Paulo')->format('Y-m-d H:i:s');
+            if ($c->usado_em || (string) $c->getRawOriginal('expira_em') <= $agora || $tentativas > self::MAX_TENTATIVAS) {
+                return false;
+            }
+            if (! preg_match('/^\d{6}$/', $codigo) || ! Hash::check($codigo, (string) $c->codigo_hash)) {
+                return false;
+            }
+            $c->forceFill(['usado_em' => now('America/Sao_Paulo')])->save();
+
+            return true;
+        });
+    }
+
+    /** PNG que o GD decodifica e com pelo menos 300 pixels escuros (luminância < 128, sobre fundo branco). */
+    public function desenhoValido(string $png): bool
+    {
+        if (! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
+            return false;
+        }
+        $info = @getimagesizefromstring($png);
+        if (! $info || ($info[2] ?? null) !== IMAGETYPE_PNG || $info[0] * $info[1] > self::MAX_PIXELS) {
+            return false;
+        }
+        $img = @imagecreatefromstring($png);
+        if (! $img) {
+            return false;
+        }
+        if (! imageistruecolor($img)) {
+            imagepalettetotruecolor($img);
+        }
+
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $escuros = 0;
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $c = imagecolorat($img, $x, $y);
+                $alfa = (($c >> 24) & 0x7F) / 127; // 0 opaco, 1 transparente
+                $lum = 0.299 * (($c >> 16) & 0xFF) + 0.587 * (($c >> 8) & 0xFF) + 0.114 * ($c & 0xFF);
+                $lum = $lum * (1 - $alfa) + 255 * $alfa; // transparente conta como o fundo branco
+                if ($lum < 128 && ++$escuros >= self::MIN_PIXELS_ESCUROS) {
+                    imagedestroy($img);
+
+                    return true;
+                }
+            }
+        }
+        imagedestroy($img);
+
+        return false;
+    }
+
+    /** Nome comparado sem maiúsculas, sem acentos e sem espaços sobrando. */
+    public static function mesmoNome(?string $a, ?string $b): bool
+    {
+        $n = fn (?string $s) => trim((string) preg_replace('/\s+/', ' ', mb_strtolower(Str::ascii((string) $s))));
+
+        return $n($a) !== '' && $n($a) === $n($b);
+    }
+
+    /** CPF comparado só pelos dígitos. */
+    public static function mesmoCpf(?string $a, ?string $b): bool
+    {
+        $a = preg_replace('/\D/', '', (string) $a);
+
+        return strlen($a) === 11 && $a === preg_replace('/\D/', '', (string) $b);
+    }
+
+    /** E-mail pelo Resend. O código nunca vai para o log. */
+    private function email(DocumentoDestinatario $d, string $codigo): void
+    {
+        $d->loadMissing(['documento', 'colaborador']);
+        $para = $d->colaborador?->email;
+        if (! $para) {
+            return;
+        }
+        try {
+            if (! config('resend.api_key')) {
+                throw new \RuntimeException('RESEND_API_KEY não configurada');
+            }
+            Resend::emails()->send([
+                'from' => config('petermann.repasse.from'),
+                'to' => [$para],
+                'subject' => 'Código para assinar o documento — Petermann & Morais',
+                'text' => "Olá, {$d->colaborador->nome}.\n\n"
+                    ."Seu código para assinar \"{$d->documento?->titulo}\" no app é: {$codigo}\n\n"
+                    .'Ele vale '.self::VALIDADE_MIN.' minutos e aceita no máximo '.self::MAX_TENTATIVAS." tentativas.\n"
+                    .'Se não foi você quem pediu, ignore este e-mail.',
+            ]);
+        } catch (Throwable $e) {
+            Log::warning("e-mail do código de assinatura para {$para} falhou: ".str_replace($codigo, '******', $e->getMessage()));
+        }
+    }
+}

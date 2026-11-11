@@ -24,3 +24,6 @@ Route::post('/{id}/recusar', [DocumentoController::class, 'recusar'])->whereUuid
 Route::post('/{id}/lembrar', [DocumentoController::class, 'lembrar'])->whereUuid('id');
 Route::post('/{id}/cancelar', [DocumentoController::class, 'cancelar'])->whereUuid('id');
 Route::post('/{id}/govbr', [AssinaturaController::class, 'govbr'])->whereUuid('id')->middleware('throttle:10,60,documentos-govbr');
+Route::post('/{id}/codigo', [AssinaturaController::class, 'codigo'])->whereUuid('id')->middleware('throttle:3,10,documentos-codigo');
+Route::post('/{id}/assinar-app', [AssinaturaController::class, 'assinarApp'])->whereUuid('id');
+Route::get('/{id}/comprovante', [DocumentoController::class, 'comprovante'])->whereUuid('id');

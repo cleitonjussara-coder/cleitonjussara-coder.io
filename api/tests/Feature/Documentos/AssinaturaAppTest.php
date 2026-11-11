@@ -1,0 +1,506 @@
+<?php
+
+namespace Tests\Feature\Documentos;
+
+use App\Documentos\AssinaturaApp;
+use App\Documentos\Models\AssinaturaCodigo;
+use App\Documentos\Models\Documento;
+use App\Documentos\Models\DocumentoDestinatario;
+use App\Documentos\Models\DocumentoEvento;
+use App\Documentos\VerificadorGovbr;
+use App\Models\Colaborador;
+use Dompdf\Dompdf;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+use Resend\Laravel\Facades\Resend;
+use setasign\Fpdi\Fpdi;
+use setasign\Fpdi\PdfParser\CrossReference\CrossReferenceException;
+use setasign\Fpdi\PdfParser\StreamReader;
+use Tests\Support\PdfAssinadoFalso;
+use Tests\TestCase;
+
+/** Módulo Documentos e Avisos, Tarefa 6: assinatura pelo app (código, desenho, selfie), carimbo e comprovante. */
+class AssinaturaAppTest extends TestCase
+{
+    use LigaModulo;
+    use RefreshDatabase;
+
+    private const CPF = '12345678909';
+
+    private object $resendFalso;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->ligarModulo();
+
+        config(['resend.api_key' => 're_teste']);
+        $falso = new class
+        {
+            public array $enviados = [];
+
+            public function emails(): object
+            {
+                return new class($this)
+                {
+                    public function __construct(private object $dono) {}
+
+                    public function send(array $p): array
+                    {
+                        $this->dono->enviados[] = $p;
+
+                        return ['id' => 'abc'];
+                    }
+                };
+            }
+        };
+        Resend::swap($falso);
+        $this->resendFalso = $falso;
+    }
+
+    protected function tearDown(): void
+    {
+        $this->desligarModulo();
+        parent::tearDown();
+    }
+
+    /* ---------- apoio ---------- */
+
+    private function colaborador(): Colaborador
+    {
+        return $this->pessoa('colaborador', ['nome' => 'José da Silva Araújo', 'cpf' => self::CPF, 'email' => 'jose@teste.local']);
+    }
+
+    /** @return array{0: Documento, 1: DocumentoDestinatario, 2: string} */
+    private function documento(Colaborador $para, ?string $original = null, string $tipo = 'contrato'): array
+    {
+        $original ??= self::pdfDuasPaginas();
+        $de = $this->pessoa('contabilidade');
+        $path = 'originais/'.Str::uuid().'/original.pdf';
+        Storage::disk('documentos')->put($path, $original);
+        $doc = Documento::create([
+            'id' => (string) Str::uuid(), 'tipo' => $tipo, 'titulo' => 'Contrato de experiência',
+            'arquivo_original_path' => $path, 'hash_original' => hash('sha256', $original),
+            'enviado_por' => $de->id, 'enviado_em' => now(),
+        ]);
+        $linha = DocumentoDestinatario::create([
+            'id' => (string) Str::uuid(), 'documento_id' => $doc->id, 'colaborador_id' => $para->id,
+            'situacao' => 'visualizado', 'visualizado_em' => now(),
+        ]);
+
+        return [$doc, $linha, $original];
+    }
+
+    private static function pdfDuasPaginas(): string
+    {
+        $d = new Dompdf;
+        $d->loadHtml('<html><body><p>Página 1 do contrato</p><div style="page-break-after: always"></div><p>Página 2 do contrato</p></body></html>');
+        $d->setPaper('A4');
+        $d->render();
+
+        return $d->output();
+    }
+
+    /** PDF 1.5 mínimo com a tabela de referências num stream /Type /XRef (o FPDI gratuito não lê). */
+    private static function pdfXrefStream(): string
+    {
+        $objs = [
+            1 => '<< /Type /Catalog /Pages 2 0 R >>',
+            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+        ];
+        $pdf = "%PDF-1.5\n%\xE2\xE3\xCF\xD3\n";
+        $offs = [];
+        foreach ($objs as $n => $o) {
+            $offs[$n] = strlen($pdf);
+            $pdf .= "{$n} 0 obj\n{$o}\nendobj\n";
+        }
+        $offs[4] = strlen($pdf);
+        /* /W [1 4 2]: tipo, deslocamento, geração */
+        $linhas = pack('CNn', 0, 0, 65535);
+        foreach ([1, 2, 3, 4] as $n) {
+            $linhas .= pack('CNn', 1, $offs[$n], 0);
+        }
+        $pdf .= "4 0 obj\n<< /Type /XRef /Size 5 /W [1 4 2] /Root 1 0 R /Length ".strlen($linhas)." >>\nstream\n"
+            .$linhas."\nendstream\nendobj\nstartxref\n{$offs[4]}\n%%EOF\n";
+
+        return $pdf;
+    }
+
+    private static function desenho(bool $comTraco = true): string
+    {
+        $img = imagecreatetruecolor(400, 150);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        if ($comTraco) {
+            imagesetthickness($img, 4);
+            $preto = imagecolorallocate($img, 0, 0, 0);
+            imageline($img, 20, 120, 380, 30, $preto);
+            imageline($img, 20, 30, 200, 120, $preto);
+        }
+        ob_start();
+        imagepng($img);
+
+        return (string) ob_get_clean();
+    }
+
+    private static function selfie(): string
+    {
+        $img = imagecreatetruecolor(120, 160);
+        imagefill($img, 0, 0, imagecolorallocate($img, 200, 160, 120));
+        ob_start();
+        imagejpeg($img, null, 85);
+
+        return (string) ob_get_clean();
+    }
+
+    private function envio(string $codigo, array $troca = []): array
+    {
+        return array_merge([
+            'codigo' => $codigo,
+            'nome' => '  jose   DA silva araujo ',
+            'cpf' => '123.456.789-09',
+            'desenho' => UploadedFile::fake()->createWithContent('desenho.png', self::desenho()),
+            'selfie' => UploadedFile::fake()->createWithContent('selfie.jpg', self::selfie()),
+        ], $troca);
+    }
+
+    private function pedirCodigo(Documento $doc): string
+    {
+        $antes = count($this->resendFalso->enviados);
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+        $this->assertCount($antes + 1, $this->resendFalso->enviados);
+        $this->assertMatchesRegularExpression('/\b(\d{6})\b/', end($this->resendFalso->enviados)['text']);
+        preg_match('/\b(\d{6})\b/', end($this->resendFalso->enviados)['text'], $m);
+
+        return $m[1];
+    }
+
+    private function assinar(Documento $doc, array $dados)
+    {
+        return $this->post("/api/documentos/{$doc->id}/assinar-app", $dados, ['Accept' => 'application/json']);
+    }
+
+    private function eventos(DocumentoDestinatario $linha, string $evento)
+    {
+        return DocumentoEvento::where('destinatario_id', $linha->id)->where('evento', $evento)->get();
+    }
+
+    private static function paginas(string $pdf): int
+    {
+        return (new Fpdi)->setSourceFile(StreamReader::createByString($pdf));
+    }
+
+    /* ---------- código ---------- */
+
+    public function test_codigo_vai_por_email_e_fica_so_o_hash(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $codigo = $this->pedirCodigo($doc);
+        $email = end($this->resendFalso->enviados);
+        $this->assertSame(['jose@teste.local'], $email['to']);
+
+        $c = AssinaturaCodigo::where('destinatario_id', $linha->id)->sole();
+        $this->assertNotSame($codigo, $c->codigo_hash);
+        $this->assertTrue(Hash::check($codigo, $c->codigo_hash));
+        $this->assertSame(0, $c->tentativas);
+        $this->assertNull($c->usado_em);
+        $this->assertStringNotContainsString($codigo, json_encode(AssinaturaCodigo::all()->toArray()));
+        $this->assertCount(1, $this->eventos($linha, 'codigo_enviado'));
+        $this->assertStringNotContainsString($codigo, json_encode(DocumentoEvento::all()->toArray()));
+
+        /* pedir de novo invalida o anterior */
+        $novo = $this->pedirCodigo($doc);
+        $this->assertCount(2, AssinaturaCodigo::where('destinatario_id', $linha->id)->get());
+        if ($novo !== $codigo) {
+            $this->assertFalse(app(AssinaturaApp::class)->conferirCodigo($linha, $codigo));
+        }
+        $this->assertTrue(app(AssinaturaApp::class)->conferirCodigo($linha, $novo));
+    }
+
+    public function test_quarto_pedido_de_codigo_em_10min_429(): void
+    {
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+        }
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertStatus(429);
+        $this->assertCount(3, $this->resendFalso->enviados);
+    }
+
+    public function test_codigo_vencido_422(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->travel(11)->minutes();
+        $this->assinar($doc, $this->envio($codigo))->assertStatus(422)->assertJsonValidationErrors('codigo');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+    }
+
+    public function test_codigo_errado_5_vezes_bloqueia(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+        $errado = str_pad((string) (((int) $codigo + 1) % 1000000), 6, '0', STR_PAD_LEFT);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assinar($doc, $this->envio($errado))->assertStatus(422)->assertJsonValidationErrors('codigo');
+        }
+        $this->assinar($doc, $this->envio($codigo))->assertStatus(422)->assertJsonValidationErrors('codigo');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+        $this->assertGreaterThanOrEqual(6, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
+    }
+
+    public function test_codigo_usado_nao_vale_de_novo(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->assertTrue(app(AssinaturaApp::class)->conferirCodigo($linha, $codigo));
+        $this->assertNotNull(AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->usado_em);
+        $this->assinar($doc, $this->envio($codigo))->assertStatus(422)->assertJsonValidationErrors('codigo');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+    }
+
+    /* ---------- conferências do envio ---------- */
+
+    public function test_nome_ou_cpf_diferente_do_cadastro_422(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->assinar($doc, $this->envio($codigo, ['nome' => 'José da Silva']))->assertStatus(422)->assertJsonValidationErrors('nome');
+        $this->assinar($doc, $this->envio($codigo, ['cpf' => '123.456.789-00']))->assertStatus(422)->assertJsonValidationErrors('cpf');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+        /* recusa antes de gastar o código */
+        $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
+    }
+
+    public function test_sem_desenho_422(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $dados = $this->envio($this->pedirCodigo($doc));
+        unset($dados['desenho']);
+
+        $this->assinar($doc, $dados)->assertStatus(422)->assertJsonValidationErrors('desenho');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+    }
+
+    public function test_desenho_em_branco_422(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->assinar($doc, $this->envio($codigo, ['desenho' => UploadedFile::fake()->createWithContent('d.png', self::desenho(false))]))
+            ->assertStatus(422)->assertJsonValidationErrors('desenho');
+        $this->assinar($doc, $this->envio($codigo, ['desenho' => UploadedFile::fake()->createWithContent('d.png', "\x89PNG\r\n\x1a\nlixo")]))
+            ->assertStatus(422)->assertJsonValidationErrors('desenho');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+
+        $app = app(AssinaturaApp::class);
+        $this->assertFalse($app->desenhoValido(self::desenho(false)));
+        $this->assertFalse($app->desenhoValido('não é png'));
+        $this->assertTrue($app->desenhoValido(self::desenho()));
+    }
+
+    public function test_sem_selfie_422(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $dados = $this->envio($this->pedirCodigo($doc));
+        unset($dados['selfie']);
+
+        $this->assinar($doc, $dados)->assertStatus(422)->assertJsonValidationErrors('selfie');
+        $this->assinar($doc, array_merge($dados, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', 'não é foto')]))
+            ->assertStatus(422)->assertJsonValidationErrors('selfie');
+        $this->assertSame('visualizado', $linha->refresh()->situacao);
+    }
+
+    /* ---------- assinatura, carimbo e comprovante ---------- */
+
+    public function test_assina_e_carimba_ultima_pagina(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha, $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertNotFound(); // ainda não há
+        $codigo = $this->pedirCodigo($doc);
+
+        $this->assinar($doc, $this->envio($codigo))
+            ->assertOk()
+            ->assertExactJson(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true]);
+
+        $linha->refresh();
+        $this->assertSame('assinado', $linha->situacao);
+        $this->assertSame('app', $linha->metodo);
+        $this->assertTrue($linha->carimbado);
+        $pasta = 'assinados/'.$doc->id.'/'.$linha->id.'/';
+        $this->assertMatchesRegularExpression('#^'.preg_quote($pasta, '#').'assinado-app-[0-9a-f-]{36}\.pdf$#', $linha->arquivo_assinado_path);
+        $this->assertMatchesRegularExpression('#^'.preg_quote($pasta, '#').'desenho-[0-9a-f-]{36}\.png$#', $linha->assinatura_desenho_path);
+        $this->assertMatchesRegularExpression('#^'.preg_quote($pasta, '#').'selfie-[0-9a-f-]{36}\.jpg$#', $linha->selfie_path);
+        $this->assertSame(self::desenho(), Storage::disk('documentos')->get($linha->assinatura_desenho_path));
+
+        $final = Storage::disk('documentos')->get($linha->arquivo_assinado_path);
+        $this->assertSame(hash('sha256', $final), $linha->hash_assinado);
+        $this->assertSame(self::paginas($original) + 1, self::paginas($final)); // páginas do original + comprovante
+        $this->assertSame(2, self::paginas($original));
+
+        $this->assertNotNull($linha->comprovante_path);
+        $comprovante = Storage::disk('documentos')->get($linha->comprovante_path);
+        $this->assertStringStartsWith('%PDF-', $comprovante);
+        $this->assertSame(1, self::paginas($comprovante));
+
+        $this->assertCount(1, $this->eventos($linha, 'assinado'));
+        $ev = $this->eventos($linha, 'assinado_app');
+        $this->assertCount(1, $ev);
+        $this->assertTrue($ev->first()->detalhes['carimbado']);
+        $this->assertSame($linha->hash_assinado, $ev->first()->detalhes['hash']);
+
+        $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertOk()->assertJsonStructure(['url']);
+        $this->getJson("/api/documentos/{$doc->id}/arquivo?qual=assinado")->assertOk()->assertJsonStructure(['url']);
+
+        /* depois de concluído, outra assinatura dá conflito */
+        $this->assinar($doc, $this->envio($codigo))->assertStatus(409);
+    }
+
+    public function test_original_fica_com_mesmo_hash(): void
+    {
+        $col = $this->colaborador();
+        [$doc, , $original] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $this->assinar($doc, $this->envio($this->pedirCodigo($doc)))->assertOk();
+
+        $doc->refresh();
+        $this->assertSame(hash('sha256', $original), $doc->hash_original);
+        $this->assertSame($original, Storage::disk('documentos')->get($doc->arquivo_original_path));
+    }
+
+    public function test_pdf_que_fpdi_nao_le_vira_folha_anexa(): void
+    {
+        $xref = self::pdfXrefStream();
+        try {
+            self::paginas($xref);
+            $this->fail('O FPDI gratuito deveria recusar a tabela de referências comprimida.');
+        } catch (CrossReferenceException $e) {
+            $this->assertTrue(true);
+        }
+
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col, $xref);
+        Sanctum::actingAs($col);
+
+        $this->assinar($doc, $this->envio($this->pedirCodigo($doc)))
+            ->assertOk()
+            ->assertExactJson(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => false]);
+
+        $linha->refresh();
+        $this->assertSame('assinado', $linha->situacao);
+        $this->assertFalse($linha->carimbado);
+        $this->assertNull($linha->arquivo_assinado_path);
+        $this->assertNull($linha->hash_assinado);
+        $this->assertNotNull($linha->assinatura_desenho_path);
+        $this->assertNotNull($linha->comprovante_path);
+        $this->assertStringStartsWith('%PDF-', Storage::disk('documentos')->get($linha->comprovante_path));
+        $this->assertFalse($this->eventos($linha, 'assinado_app')->first()->detalhes['carimbado']);
+    }
+
+    public function test_tentativa_que_perde_apaga_os_seus_arquivos(): void
+    {
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+        $codigo = $this->pedirCodigo($doc);
+
+        /* corrida: outra conclusão entra depois da conferência do código e antes do concluir */
+        app()->instance(AssinaturaApp::class, new class($linha->id) extends AssinaturaApp
+        {
+            public function __construct(private string $linhaId) {}
+
+            public function conferirCodigo(DocumentoDestinatario $d, string $codigo): bool
+            {
+                DocumentoDestinatario::where('id', $this->linhaId)->update(['situacao' => 'assinado', 'metodo' => 'govbr']);
+
+                return true;
+            }
+        });
+
+        $this->assinar($doc, $this->envio($codigo))->assertStatus(409);
+        $this->assertSame([], Storage::disk('documentos')->allFiles('assinados'));
+        $this->assertCount(0, $this->eventos($linha, 'assinado_app'));
+        $this->assertSame('govbr', $linha->refresh()->metodo);
+    }
+
+    public function test_comprovante_govbr_e_separado_e_nao_mexe_no_assinado(): void
+    {
+        $ca = PdfAssinadoFalso::criarCadeia();
+        $cert = PdfAssinadoFalso::certificado($ca, 'JOSE DA SILVA ARAUJO', self::CPF);
+        $pastaCa = sys_get_temp_dir().DIRECTORY_SEPARATOR.'cadeia-app-'.bin2hex(random_bytes(4));
+        mkdir($pastaCa);
+        file_put_contents($pastaCa.DIRECTORY_SEPARATOR.'ac-teste.pem', $ca['caPem']);
+        try {
+            app()->instance(VerificadorGovbr::class, new VerificadorGovbr($pastaCa));
+            $col = $this->colaborador();
+            [$doc, $linha, $original] = $this->documento($col, PdfAssinadoFalso::pdfMinimo('Contrato'));
+            Sanctum::actingAs($col);
+            $assinado = PdfAssinadoFalso::assinar($original, $cert);
+
+            $this->post("/api/documentos/{$doc->id}/govbr", ['arquivo' => UploadedFile::fake()->createWithContent('a.pdf', $assinado)], ['Accept' => 'application/json'])
+                ->assertOk();
+
+            $linha->refresh();
+            $this->assertNotNull($linha->comprovante_path);
+            $this->assertNotSame($linha->arquivo_assinado_path, $linha->comprovante_path);
+            $comprovante = Storage::disk('documentos')->get($linha->comprovante_path);
+            $this->assertStringStartsWith('%PDF-', $comprovante);
+            $this->assertSame(1, self::paginas($comprovante));
+
+            /* o assinado do gov.br continua byte a byte igual */
+            $guardado = Storage::disk('documentos')->get($linha->arquivo_assinado_path);
+            $this->assertSame(hash('sha256', $assinado), hash('sha256', $guardado));
+            $this->assertSame(hash('sha256', $assinado), $linha->hash_assinado);
+            $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertOk()->assertJsonStructure(['url']);
+        } finally {
+            foreach (glob($pastaCa.DIRECTORY_SEPARATOR.'*') ?: [] as $f) {
+                @unlink($f);
+            }
+            @rmdir($pastaCa);
+        }
+    }
+
+    public function test_comprovante_de_outra_pessoa_404(): void
+    {
+        $dono = $this->colaborador();
+        $outra = $this->pessoa('colaborador');
+        [$doc] = $this->documento($dono);
+        Sanctum::actingAs($dono);
+        $this->assinar($doc, $this->envio($this->pedirCodigo($doc)))->assertOk();
+
+        Sanctum::actingAs($outra);
+        $this->getJson("/api/documentos/{$doc->id}/comprovante")->assertNotFound();
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNotFound();
+    }
+}

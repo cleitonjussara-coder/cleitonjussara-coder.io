@@ -3,11 +3,13 @@
 namespace App\Documentos\Http;
 
 use App\Documentos\Arquivos;
+use App\Documentos\AssinaturaApp;
 use App\Documentos\Fluxo;
 use App\Documentos\PdfAssinado;
 use App\Documentos\Permissoes;
 use App\Documentos\VerificadorGovbr;
 use App\Documentos\Models\Documento;
+use App\Documentos\Models\DocumentoDestinatario;
 use App\Http\Controllers\Controller;
 use App\Models\Colaborador;
 use Illuminate\Http\JsonResponse;
@@ -16,10 +18,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Assinatura pelo gov.br (10/11/2026): o colaborador assina o PDF no gov.br e devolve o arquivo;
  * o servidor confere integridade, cadeia ICP-Brasil e CPF antes de aceitar.
+ * Assinatura pelo app (reserva): código por e-mail, nome e CPF conferidos, desenho e selfie.
  */
 class AssinaturaController extends Controller
 {
@@ -79,11 +84,152 @@ class AssinaturaController extends Controller
         }
 
         try {
-            $comprovante->comprovante($linha->fresh()); // Tarefa 6; a assinatura já está gravada
+            $comprovante->comprovante($linha->fresh()); // arquivo separado: o assinado do gov.br não muda; a assinatura já está gravada
         } catch (\Throwable $e) {
             Log::warning('Documentos: comprovante não gerado', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
         }
 
         return response()->json(['situacao' => 'assinado', 'metodo' => 'govbr']);
+    }
+
+    /** POST /documentos/{id}/codigo — código de 6 dígitos por e-mail para assinar pelo app (204). */
+    public function codigo(Request $r, string $id, AssinaturaApp $app): Response
+    {
+        [, $linha] = $this->contratoAberto($r, $id);
+        /** @var Colaborador $u */
+        $u = $r->user();
+        if (! $u->email) {
+            return response()->json(['message' => 'Seu cadastro não tem e-mail para receber o código.', 'errors' => ['email' => ['Seu cadastro não tem e-mail para receber o código.']]], 422);
+        }
+        $app->enviarCodigo($linha, $r);
+
+        return response()->noContent();
+    }
+
+    /** POST /documentos/{id}/assinar-app (multipart: codigo, nome, cpf, desenho PNG, selfie JPEG/PNG) */
+    public function assinarApp(Request $r, string $id, AssinaturaApp $app, PdfAssinado $pdf): JsonResponse
+    {
+        [$doc, $linha] = $this->contratoAberto($r, $id);
+        /** @var Colaborador $u */
+        $u = $r->user();
+
+        $v = Validator::make($r->all(), [
+            'codigo' => ['required', 'string'],
+            'nome' => ['required', 'string', 'max:200'],
+            'cpf' => ['required', 'string', 'max:20'],
+            'desenho' => ['required', 'file', 'max:500'],   // 500 KB
+            'selfie' => ['required', 'file', 'max:5120'],   // 5 MB
+        ], [
+            'codigo.required' => 'Digite o código que chegou por e-mail.',
+            'nome.required' => 'Confirme seu nome completo.',
+            'cpf.required' => 'Confirme seu CPF.',
+            'desenho.required' => 'Desenhe sua assinatura.',
+            'desenho.file' => 'Desenhe sua assinatura.',
+            'desenho.max' => 'O desenho passa de 500 KB.',
+            'selfie.required' => 'Tire a selfie.',
+            'selfie.file' => 'Tire a selfie.',
+            'selfie.max' => 'A selfie passa de 5 MB.',
+        ]);
+        $desenho = '';
+        $selfie = '';
+        $extSelfie = 'jpg';
+        $v->after(function ($v) use ($r, $u, $app, &$desenho, &$selfie, &$extSelfie) {
+            if ($r->filled('nome') && ! AssinaturaApp::mesmoNome($r->input('nome'), $u->nome)) {
+                $v->errors()->add('nome', 'O nome não confere com o seu cadastro.');
+            }
+            if ($r->filled('cpf') && ! AssinaturaApp::mesmoCpf($u->cpf, $r->input('cpf'))) {
+                $v->errors()->add('cpf', 'O CPF não confere com o seu cadastro.');
+            }
+            $f = $r->file('desenho');
+            if ($f && $f->isValid() && ! $v->errors()->has('desenho')) {
+                $desenho = (string) file_get_contents($f->getRealPath());
+                if (! $app->desenhoValido($desenho)) {
+                    $v->errors()->add('desenho', 'A assinatura está em branco ou com poucos traços. Desenhe de novo.');
+                }
+            }
+            $f = $r->file('selfie');
+            if ($f && $f->isValid() && ! $v->errors()->has('selfie')) {
+                $selfie = (string) file_get_contents($f->getRealPath());
+                $tipo = @getimagesizefromstring($selfie)[2] ?? null;
+                if ($tipo === IMAGETYPE_JPEG && str_starts_with($selfie, "\xFF\xD8\xFF")) {
+                    $extSelfie = 'jpg';
+                } elseif ($tipo === IMAGETYPE_PNG && str_starts_with($selfie, "\x89PNG")) {
+                    $extSelfie = 'png';
+                } else {
+                    $v->errors()->add('selfie', 'A selfie precisa ser uma foto JPEG ou PNG.');
+                }
+            }
+        });
+        $v->validate();
+
+        if (! $app->conferirCodigo($linha, trim((string) $r->input('codigo')))) {
+            $msg = 'Código errado, vencido ou já usado. Peça um novo código.';
+
+            return response()->json(['message' => $msg, 'errors' => ['codigo' => [$msg]]], 422);
+        }
+
+        /* arquivos com nome único por tentativa: quem perde a corrida não sobrescreve os de quem ganhou */
+        $pasta = 'assinados/'.$doc->id.'/'.$linha->id;
+        $criados = [];
+        try {
+            $criados[] = $pathDesenho = Arquivos::guardar($pasta, 'desenho-'.Str::uuid().'.png', $desenho);
+            $criados[] = $pathSelfie = Arquivos::guardar($pasta, 'selfie-'.Str::uuid().'.'.$extSelfie, $selfie);
+
+            $agora = now('America/Sao_Paulo');
+            $carimbado = $pdf->carimbar(Arquivos::bytes($doc->arquivo_original_path), $desenho, [
+                'nome' => (string) $u->nome, 'cpf' => (string) DocumentoController::mascararCpf($u->cpf), 'data' => $agora->format('d/m/Y H:i'),
+            ]);
+            $pathAssinado = null;
+            $hash = null;
+            if ($carimbado !== null) {
+                try {
+                    /* comprovante anexado ao fim do carimbado (o separado, com o hash deste arquivo, sai depois) */
+                    $previa = (clone $linha)->forceFill(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true, 'concluido_em' => $agora]);
+                    $final = $pdf->juntar($carimbado, $pdf->gerar($previa, $desenho, $selfie, true));
+                    $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $final);
+                    $hash = hash('sha256', $final);
+                } catch (\Throwable $e) {
+                    Log::warning('Documentos: cópia carimbada não montada', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
+                    $pathAssinado = null;
+                    $hash = null;
+                }
+            }
+
+            Fluxo::concluir($linha, 'assinado', 'app', $r, [
+                'assinatura_desenho_path' => $pathDesenho, 'selfie_path' => $pathSelfie,
+                'carimbado' => $pathAssinado !== null, 'arquivo_assinado_path' => $pathAssinado, 'hash_assinado' => $hash,
+            ], 'assinado_app', ['carimbado' => $pathAssinado !== null, 'hash' => $hash]);
+        } catch (\Throwable $e) {
+            foreach ($criados as $p) {
+                try {
+                    Storage::disk('documentos')->delete($p); // só os arquivos desta tentativa
+                } catch (\Throwable $ex) {
+                    Log::warning('Documentos: arquivo da tentativa não apagado', ['path' => $p, 'erro' => $ex->getMessage()]);
+                }
+            }
+            throw $e;
+        }
+
+        try {
+            $pdf->comprovante($linha->fresh()); // a assinatura já está gravada
+        } catch (\Throwable $e) {
+            Log::warning('Documentos: comprovante não gerado', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
+        }
+
+        return response()->json(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => $pathAssinado !== null]);
+    }
+
+    /** Contrato do colaborador logado que ainda aceita assinatura (404 de outra pessoa, 422 ciência, 409 fechado). @return array{0: Documento, 1: DocumentoDestinatario} */
+    private function contratoAberto(Request $r, string $id): array
+    {
+        $doc = Documento::find($id);
+        $linha = $doc ? Permissoes::destinatario($r->user(), $doc) : null;
+        abort_unless($doc && $linha, 404, 'Documento não encontrado.');
+        if ($doc->tipo !== 'contrato') {
+            throw ValidationException::withMessages(['tipo' => 'Este documento é de ciência: não precisa de assinatura.']);
+        }
+        Fluxo::exigirAberto($linha, $doc);
+
+        return [$doc, $linha];
     }
 }
