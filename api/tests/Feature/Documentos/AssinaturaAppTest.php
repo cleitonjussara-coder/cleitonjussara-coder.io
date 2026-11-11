@@ -169,6 +169,17 @@ class AssinaturaAppTest extends TestCase
     }
 
     /** Insere um segmento APP1 Exif (com marca de GPS) logo depois do SOI. */
+    /** APP1 Exif com uma IFD de 1 entrada: tag 0x0112 (Orientation), tipo SHORT, valor $o (big-endian). */
+    private static function comOrientation(string $jpg, int $o): string
+    {
+        $tiff = "MM\x00\x2A".pack('N', 8)
+            .pack('n', 1).pack('nnN', 0x0112, 3, 1).pack('nn', $o, 0)
+            .pack('N', 0);
+        $app1 = "Exif\x00\x00".$tiff;
+
+        return "\xFF\xD8\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpg, 2);
+    }
+
     private static function comExif(string $jpg): string
     {
         $tiff = "MM\x00\x2A\x00\x00\x00\x08\x00\x00".'GPS-SEGREDO-DE-TESTE';
@@ -370,9 +381,16 @@ class AssinaturaAppTest extends TestCase
 
         $this->assinar($doc, $this->envio($codigo, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $gigante)]))
             ->assertStatus(422)->assertJsonValidationErrors('selfie');
-        /* 4096 de lado cabe, mas 4096 × 4000 passa de 16 Mpx */
-        $this->assinar($doc, $this->envio($codigo, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', self::selfieComCabecalho(4096, 4000))]))
-            ->assertStatus(422)->assertJsonValidationErrors('selfie');
+        /* 4096 de lado cabe, mas 4096 × 4000 passa de 12 Mpx; 4000 × 3200 (12,8 Mpx) também passa */
+        foreach ([[4096, 4000], [4000, 3200]] as [$w, $h]) {
+            $falsa = self::selfieComCabecalho($w, $h);
+            $this->assertSame([$w, $h], array_slice(getimagesizefromstring($falsa), 0, 2));
+            $this->assinar($doc, $this->envio($codigo, ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $falsa)]))
+                ->assertStatus(422)->assertJsonValidationErrors('selfie');
+        }
+        $this->assertTrue(AssinaturaApp::selfieCabe(4000, 3000));   // 12 Mpx exatos cabem
+        $this->assertFalse(AssinaturaApp::selfieCabe(4000, 3001));
+        $this->assertFalse(AssinaturaApp::selfieCabe(4097, 100));
 
         $this->assertSame(0, AssinaturaCodigo::where('destinatario_id', $linha->id)->sole()->tentativas);
         $this->assertSame('visualizado', $linha->refresh()->situacao);
@@ -385,22 +403,58 @@ class AssinaturaAppTest extends TestCase
         [$doc, $linha] = $this->documento($col);
         Sanctum::actingAs($col);
         /* a foto de 3000×2000 ocupa ~24 MB no GD e o processo do PHPUnit já carrega os testes anteriores */
+        $limiteAntes = ini_get('memory_limit');
         ini_set('memory_limit', '512M');
-        $foto = self::comExif(self::selfie(3000, 2000));
-        $this->assertStringContainsString('Exif', $foto);
-        $this->assertSame([3000, 2000], array_slice(getimagesizefromstring($foto), 0, 2));
+        try {
+            $foto = self::comExif(self::selfie(3000, 2000));
+            $this->assertStringContainsString('Exif', $foto);
+            $this->assertSame([3000, 2000], array_slice(getimagesizefromstring($foto), 0, 2));
+
+            $this->assinar($doc, $this->envio($this->pedirCodigo($doc), ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $foto)]))
+                ->assertOk();
+
+            $gravada = Storage::disk('documentos')->get($linha->refresh()->selfie_path);
+            $info = getimagesizefromstring($gravada);
+            $this->assertSame(IMAGETYPE_JPEG, $info[2]);
+            $this->assertLessThanOrEqual(1280, max($info[0], $info[1]));
+            $this->assertSame([1280, 853], [$info[0], $info[1]]);
+            $this->assertStringNotContainsString('Exif', $gravada);
+            $this->assertStringNotContainsString('GPS-SEGREDO-DE-TESTE', $gravada);
+            $this->assertStringEndsWith('.jpg', $linha->selfie_path);
+        } finally {
+            ini_set('memory_limit', $limiteAntes);
+        }
+    }
+
+    public function test_selfie_em_pe_com_orientation_6_fica_em_pe(): void
+    {
+        if (! function_exists('exif_read_data')) {
+            $this->markTestSkipped('Extensão exif ausente neste PHP: sem exif_read_data o app não lê a Orientation, então não há o que conferir aqui (rode com -d extension=exif).');
+        }
+        $col = $this->colaborador();
+        [$doc, $linha] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        /* gravada deitada (40 × 20): metade esquerda vermelha, direita azul; Orientation 6 = girar 90° no sentido horário */
+        $img = imagecreatetruecolor(40, 20);
+        imagefilledrectangle($img, 0, 0, 19, 19, imagecolorallocate($img, 255, 0, 0));
+        imagefilledrectangle($img, 20, 0, 39, 19, imagecolorallocate($img, 0, 0, 255));
+        ob_start();
+        imagejpeg($img, null, 95);
+        $foto = self::comOrientation((string) ob_get_clean(), 6);
+        $this->assertSame(6, exif_read_data('data://image/jpeg;base64,'.base64_encode($foto))['Orientation'] ?? null);
 
         $this->assinar($doc, $this->envio($this->pedirCodigo($doc), ['selfie' => UploadedFile::fake()->createWithContent('s.jpg', $foto)]))
             ->assertOk();
 
         $gravada = Storage::disk('documentos')->get($linha->refresh()->selfie_path);
-        $info = getimagesizefromstring($gravada);
-        $this->assertSame(IMAGETYPE_JPEG, $info[2]);
-        $this->assertLessThanOrEqual(1280, max($info[0], $info[1]));
-        $this->assertSame([1280, 853], [$info[0], $info[1]]);
+        $this->assertSame([20, 40], array_slice(getimagesizefromstring($gravada), 0, 2)); // largura e altura trocadas
+        $g = imagecreatefromstring($gravada);
+        $cima = imagecolorsforindex($g, imagecolorat($g, 10, 5));
+        $baixo = imagecolorsforindex($g, imagecolorat($g, 10, 34));
+        $this->assertGreaterThan($cima['blue'], $cima['red']);     // a esquerda (vermelha) subiu para o topo
+        $this->assertGreaterThan($baixo['red'], $baixo['blue']);
         $this->assertStringNotContainsString('Exif', $gravada);
-        $this->assertStringNotContainsString('GPS-SEGREDO-DE-TESTE', $gravada);
-        $this->assertStringEndsWith('.jpg', $linha->selfie_path);
     }
 
     public function test_cadastro_sem_cpf_recebe_mensagem_propria(): void

@@ -163,7 +163,7 @@ class AssinaturaController extends Controller
                     $v->errors()->add('selfie', 'A selfie precisa ser uma foto JPEG ou PNG.');
                 } elseif (! AssinaturaApp::selfieCabe((int) $info[0], (int) $info[1])) {
                     /* conferido ANTES de o GD decodificar: imagem enorme estouraria a memória */
-                    $v->errors()->add('selfie', 'A selfie passa de 4096 px por lado ou de 16 megapixels.');
+                    $v->errors()->add('selfie', 'A selfie passa de 4096 px por lado ou de 12 megapixels.');
                 } elseif (($selfie = (string) $app->reduzirSelfie($bruta)) === '') {
                     $v->errors()->add('selfie', 'Não foi possível ler a selfie. Tire de novo.');
                 }

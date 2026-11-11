@@ -28,7 +28,7 @@ class AssinaturaApp
 
     public const SELFIE_MAX_LADO = 4096;
 
-    public const SELFIE_MAX_PIXELS = 16_000_000;
+    public const SELFIE_MAX_PIXELS = 12_000_000;
 
     /** Lado maior da selfie gravada. */
     public const SELFIE_LADO_GRAVADO = 1280;
@@ -126,7 +126,7 @@ class AssinaturaApp
         return false;
     }
 
-    /** Selfie aceita: até 4096 px por lado e 16 megapixels (conferido pelo cabeçalho, antes de decodificar). */
+    /** Selfie aceita: até 4096 px por lado e 12 megapixels (conferido pelo cabeçalho, antes de decodificar). */
     public static function selfieCabe(int $largura, int $altura): bool
     {
         return $largura > 0 && $altura > 0
@@ -140,7 +140,7 @@ class AssinaturaApp
      */
     public function reduzirSelfie(string $bytes): ?string
     {
-        /* uma foto de 16 Mpx ocupa ~64 MB descompactada no GD: folga de memória só durante a redução */
+        /* 12 Mpx ocupam ~48 MB descompactados no GD e cabem nos 128 MB padrão; isto é só folga durante a redução */
         $limiteAntes = ini_get('memory_limit');
         $precisa = memory_get_usage() + 256 * 1024 * 1024;
         if ($limiteAntes !== '-1' && $limiteAntes !== false && self::bytesDoIni($limiteAntes) < $precisa) {
@@ -182,12 +182,60 @@ class AssinaturaApp
         imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255)); // PNG transparente vira fundo branco
         imagecopyresampled($out, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
         imagedestroy($img);
+        /* gira depois de reduzir: a cópia girada fica pequena (a original pesaria o dobro na memória) */
+        $out = self::endireitar($out, self::orientacaoExif($bytes));
         ob_start();
         imagejpeg($out, null, 85);
         $jpg = (string) ob_get_clean();
         imagedestroy($out);
 
         return $jpg !== '' ? $jpg : null;
+    }
+
+    /**
+     * Orientation do EXIF de um JPEG (1 a 8), ou 1 quando não há EXIF, não é JPEG ou falta a extensão exif.
+     * Mesmo critério do FotoStorage::endireitar (o reencode do GD descarta o EXIF: sem isto a selfie em pé ficaria deitada).
+     */
+    public static function orientacaoExif(string $bytes): int
+    {
+        if (! function_exists('exif_read_data') || ! str_starts_with($bytes, "\xFF\xD8\xFF")) {
+            return 1;
+        }
+        try {
+            $exif = @exif_read_data('data://image/jpeg;base64,'.base64_encode($bytes));
+            $o = (int) (is_array($exif) ? ($exif['Orientation'] ?? 1) : 1);
+        } catch (Throwable) {
+            return 1;
+        }
+
+        return $o >= 1 && $o <= 8 ? $o : 1;
+    }
+
+    /** Aplica a Orientation do EXIF: giro em 3, 6 e 8; espelho em 2 e 4; giro e espelho em 5 e 7. */
+    public static function endireitar(\GdImage $img, int $orientacao): \GdImage
+    {
+        [$giro, $espelho] = match ($orientacao) {
+            2 => [0, IMG_FLIP_HORIZONTAL],
+            3 => [180, null],
+            4 => [0, IMG_FLIP_VERTICAL],
+            5 => [-90, IMG_FLIP_HORIZONTAL],  // transposta
+            6 => [-90, null],                  // 90° no sentido horário
+            7 => [-90, IMG_FLIP_VERTICAL],    // transversa
+            8 => [90, null],                   // 90° no sentido anti-horário
+            default => [0, null],
+        };
+        if ($giro !== 0) {
+            $r = imagerotate($img, $giro, 0);
+            if ($r) {
+                imagedestroy($img);
+                $img = $r;
+            }
+        }
+        if ($espelho !== null) {
+            imageflip($img, $espelho);
+        }
+
+        return $img;
     }
 
     /** Nome comparado sem maiúsculas, sem acentos e sem espaços sobrando. */
