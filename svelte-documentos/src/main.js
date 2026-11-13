@@ -3,15 +3,16 @@ import App from './App.svelte';
 import estilo from './estilo.css?inline';
 import { configurar } from './api.js';
 
-/* Tela à parte do módulo Documentos e Avisos (fora do app). Uso:
-   SvelteDocumentos.montar(elemento, { token, papel }) / SvelteDocumentos.desmontar()
+/* Tela do módulo Documentos e Avisos, montada dentro do app (rda-rdm-app/js/svelte-documentos.js). Uso:
+   SvelteDocumentos.montar(elemento, { token, papel, base, aoSair })
+   base: URL da API (ex.: 'https://host/api'); sem ela vale VITE_API_URL ou o padrão local. / SvelteDocumentos.desmontar()
    papel: 'colaborador' | 'contabilidade' | 'gestor' | 'admin' (a tela confere de novo em /me). */
 let instancia = null;
 let tagEstilo = null;
 
-export function montar(el, { token, papel = 'colaborador', aoSair } = {}) {
+export function montar(el, { token, papel = 'colaborador', base, aoSair } = {}) {
   desmontar();
-  configurar({ token, aoVencer: aoSair });
+  configurar({ token, aoVencer: aoSair, base });
   if (!tagEstilo) {
     tagEstilo = document.createElement('style');
     tagEstilo.dataset.documentos = '1';

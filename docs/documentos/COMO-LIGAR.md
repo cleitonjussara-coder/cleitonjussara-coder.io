@@ -7,8 +7,8 @@ O módulo está pronto e **desligado**: com `DOCUMENTOS_ATIVO` ausente ou `false
 1. **Chave.** No `.env` do servidor (homologação primeiro), defina `DOCUMENTOS_ATIVO=true` e limpe o cache de configuração (`php artisan config:clear`).
 2. **Migrações.** Rode as migrações do módulo pela skill `migrar-banco` (homologação, depois produção, com backup antes).
 3. **Backup.** Inclua o disco `documentos` (originais, assinados, selfies, desenhos e comprovantes) no backup diário, junto com o banco. Sem isso, o documento assinado existe só no servidor.
-4. **Tela.** Coloque a tela no menu e no "Como usar" do app (a ajuda só deve falar do módulo depois que ele estiver ligado). A tela é montada a partir de `svelte-documentos/dist` (gerado por `npm --prefix svelte-documentos run build`) com:
-   `SvelteDocumentos.montar(el, { token, papel })`
+4. **Tela.** Coloque a tela no menu e no "Como usar" do app (a ajuda só deve falar do módulo depois que ele estiver ligado). A tela é montada a partir de `rda-rdm-app/js/svelte-documentos.js` (gerado por `npm --prefix svelte-documentos run build`) com:
+   `SvelteDocumentos.montar(el, { token, papel, base })`
 5. **Piloto (`DOCUMENTOS_LIBERADO_PARA`).** Define quem enxerga o módulo. `gestao` (padrão, se a variável estiver ausente): só gestor e admin veem a tela e recebem documentos e avisos. `todos`: libera também para a contabilidade enviar e para os colaboradores receberem. Comece com `gestao` no `.env`, valide com a gestão e só então troque para `todos` (e rode `php artisan config:clear`).
 6. **Texto de aceite.** O texto que a pessoa aceita ao assinar pelo app está em `api/config/documentos.php` (`aceite_app`, versão `2026-11-v1`). É **provisório e precisa de revisão jurídica** (contabilidade ou advogado) antes de liberar para a equipe. Ao mudar o texto, troque também a versão: o servidor só aceita a versão vigente, e cada assinatura grava a versão e o SHA-256 do texto no evento `assinado_app` e no comprovante.
 

@@ -23,6 +23,8 @@
   let pilha = $state([{ nome: 'inicio' }]);
 
   const atual = $derived(pilha[pilha.length - 1]);
+  /* piloto: chave ausente (servidor antigo) vale 'gestao', o lado seguro */
+  const liberadoPara = $derived(usuario?.documentos?.liberado_para ?? 'gestao');
   const papelAtual = $derived(usuario?.role ?? papel);
   const gestao = $derived(['contabilidade', 'gestor', 'admin'].includes(papelAtual));
   const temAvisoNovo = $derived(listaAvisos.some((a) => 'ciente_em' in a && !a.ciente_em && !a.cancelado_em));
@@ -131,9 +133,9 @@
     {:else if atual.nome === 'painel'}
       <Painel id={atual.id} onfeito={(m) => voltarPara('inicio', m)} />
     {:else if atual.nome === 'enviar'}
-      <EnviarDocumento modo="documento" onfeito={(m) => { aba = 'docs'; voltarPara('inicio', m); }} />
+      <EnviarDocumento modo="documento" liberadoPara={liberadoPara} onfeito={(m) => { aba = 'docs'; voltarPara('inicio', m); }} />
     {:else if atual.nome === 'novoAviso'}
-      <EnviarDocumento modo="aviso" onfeito={(m) => { aba = 'avisos'; voltarPara('inicio', m); }} />
+      <EnviarDocumento modo="aviso" liberadoPara={liberadoPara} onfeito={(m) => { aba = 'avisos'; voltarPara('inicio', m); }} />
     {:else if atual.nome === 'aviso'}
       <AvisoDetalhe id={atual.id} {gestao} onfeito={(m) => voltarPara('inicio', m)} />
     {/if}

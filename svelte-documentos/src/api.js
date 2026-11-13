@@ -1,11 +1,13 @@
 /* Cliente da API do módulo Documentos e Avisos: fetch com Bearer. Erros viram ErroApi com mensagem em português. */
 const BASE = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
 
+let baseAtual = BASE;
 let token = '';
 let aoSessaoVencer = null;
 
-export function configurar({ token: t, aoVencer } = {}) {
+export function configurar({ token: t, aoVencer, base } = {}) {
   token = t || '';
+  if (base) baseAtual = String(base).replace(/\/+$/, '');
   aoSessaoVencer = aoVencer || null;
 }
 
@@ -50,7 +52,7 @@ async function req(metodo, caminho, { json, form } = {}) {
   }
   let res;
   try {
-    res = await fetch(BASE + caminho, { method: metodo, headers: cab, body: corpo });
+    res = await fetch(baseAtual + caminho, { method: metodo, headers: cab, body: corpo });
   } catch {
     throw new ErroApi('Sem conexão com o servidor. Confira a internet e tente de novo.');
   }

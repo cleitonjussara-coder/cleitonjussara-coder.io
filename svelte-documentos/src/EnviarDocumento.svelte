@@ -3,7 +3,7 @@
   import { docs, avisos, colaboradores } from './api.js';
 
   /* modo 'documento' (PDF, contrato ou ciência) ou 'aviso' (texto, anexo opcional) */
-  let { modo = 'documento', onfeito } = $props();
+  let { modo = 'documento', liberadoPara = 'gestao', onfeito } = $props();
 
   let gente = $state([]);
   let carregandoGente = $state(true);
@@ -21,7 +21,7 @@
   /* mesma regra do servidor (Permissoes::podeReceber): ativo, já confirmado na entrada e fora da contabilidade.
      Sem o campo confirmado_em (coluna ainda não migrada) ninguém conta como pendente, como no servidor. */
   const confirmado = (c) => !('confirmado_em' in c) || !!c.confirmado_em;
-  const elegiveis = $derived(gente.filter((c) => c.ativo !== false && confirmado(c) && c.role !== 'contabilidade'));
+  const elegiveis = $derived(gente.filter((c) => c.ativo !== false && confirmado(c) && c.role !== 'contabilidade' && (liberadoPara !== 'gestao' || c.role === 'gestor' || c.role === 'admin')));
   const visiveis = $derived(elegiveis.filter((c) => !busca.trim() || c.nome.toLowerCase().includes(busca.trim().toLowerCase())));
   const qtdMarcados = $derived(elegiveis.filter((c) => marcados[c.id]).length);
 
@@ -113,7 +113,7 @@
   <span style="font-size:14px;font-weight:700;color:var(--text2)">Destinatários</span>
   <button class="dest" onclick={() => (todos = !todos)}>
     <span class="cx" class:on={todos}>{todos ? '✓' : ''}</span>
-    <span class="n"><b>Todos</b> ({elegiveis.length} colaboradores ativos)</span>
+    <span class="n">{#if liberadoPara === 'gestao'}<b>Toda a gestão</b> ({elegiveis.length}){:else}<b>Todos</b> ({elegiveis.length} colaboradores ativos){/if}</span>
   </button>
   {#if !todos}
     <input class="in" type="search" placeholder="Buscar por nome" bind:value={busca} style="margin:4px 0" />

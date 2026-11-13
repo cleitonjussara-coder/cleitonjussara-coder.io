@@ -4,7 +4,7 @@ import path from 'path'
 
 const dirname = import.meta.dirname
 
-/* Tela à parte (fora do app): o build vai para svelte-documentos/dist, NUNCA para rda-rdm-app. */
+/* O build vai para rda-rdm-app/js/svelte-documentos.js (como o svelte-arquivos). emptyOutDir fica false: true apagaria os outros bundles do app. */
 export default defineConfig({
   plugins: [
     svelte({
@@ -12,8 +12,8 @@ export default defineConfig({
     }),
   ],
   build: {
-    outDir: path.resolve(dirname, 'dist'),
-    emptyOutDir: true,
+    outDir: path.resolve(dirname, '../rda-rdm-app/js'),
+    emptyOutDir: false,
     lib: {
       entry: path.resolve(dirname, 'src/main.js'),
       name: 'SvelteDocumentos',
