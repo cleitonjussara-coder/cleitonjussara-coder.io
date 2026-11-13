@@ -1187,6 +1187,7 @@ function _itensMenu() {
     itens.push({ g:'equipe', view:'rastreio', ico:'🛰️', lbl:'Rastreio da equipe', sub:'quem lançou e usou o app, e quando' });
     itens.push({ g:'controle', view:'historico', ico:'🕓', lbl:'Histórico', sub:'quem editou ou apagou o quê' });
   }
+  if (_veDocumentos()) itens.push({ g:'equipe', view:'documentos', ico:'📄', lbl:'Documentos', sub:'contratos, holerites e avisos' });
   if (!_ehContabilidade()) itens.push({ g: _ehGestorOuAdmin() ? 'controle' : 'dia', view:'lixeira', ico:'🗑', lbl:'Apagados', sub:'restaurar o que foi excluído' });
   if (_veFrota()) itens.push({ g:'dia', view:'frota', ico:'🚗', lbl:'Frota / KM', sub:'odômetro dos veículos' });
   if (_veCampo()) itens.push({ g: _registraCampo() ? 'dia' : 'equipe', view:'campo', ico:'📍', lbl:'Atividade em campo / Acompanhamento de trabalho solitário', sub: _registraCampo() ? 'início e fim no campo' : 'quem está em campo e onde' });
@@ -1486,6 +1487,11 @@ function _avisarFalhaAnexo(qtd, motivo) {
 
 function _ehGestorOuAdmin() {
   return user?.role === 'gestor' || user?.role === 'admin';
+}
+/* Petermann Documentos (13/11/2026): piloto só da gestão. user.documentos vem do /me (ativo + liberado_para);
+   sem a chave (login/cadastro ainda não passaram pelo /me) é false. */
+function _veDocumentos() {
+  return !!(user?.documentos?.ativo && (user.documentos.liberado_para === 'todos' || _ehGestorOuAdmin()));
 }
 /* Papel Contabilidade (reunião de 21/09/2026): só VÊ e BAIXA — Equipe,
    cartões, relatórios, Arquivos. Não lança, não edita, não exclui. */
@@ -3508,7 +3514,7 @@ const NOME_VIEW = {
   inicio: 'Início', despesas: 'Despesas', home: 'Painel', notas: 'Minhas notas',
   lixeira: 'Apagados', saldo: 'RDM/RDA', equipe: 'Equipe', arquivos: 'Arquivos',
   perfil: 'Perfil', frota: 'Frota / KM', ponto: 'Ponto', historico: 'Histórico', rastreio: 'Rastreio da equipe',
-  repasses: 'Repasses e recargas', campo: 'Atividade em campo / Acompanhamento de trabalho solitário',
+  repasses: 'Repasses e recargas', documentos: 'Documentos', campo: 'Atividade em campo / Acompanhamento de trabalho solitário',
 };
 let _histViews = [];
 
@@ -3662,6 +3668,7 @@ function switchView(v, voltando = false, avancando = false) {
     $('app-content')?.classList.toggle('com-rodape', v !== 'inicio'); }
   if (v !== 'equipe') window.Gestor?.reset?.();   // sair da Equipe fecha o detalhe aberto
   if (v !== 'arquivos') { window.Arquivos?.reset?.(); window.Arquivos?.desmontar?.(); }
+  if (v !== 'documentos') window.SvelteDocumentos?.desmontar?.();
   if (v !== 'historico') window.SvelteHistorico?.desmontar?.();   // desmonta o componente Svelte ao sair
   if (v !== 'perfil') window.SveltePerfil?.desmontar?.();
   document.querySelectorAll('.nav-btn[data-view]').forEach(b => {
@@ -3697,6 +3704,7 @@ function switchView(v, voltando = false, avancando = false) {
   else if (v==='equipe') renderEquipe();
   else if (v==='perfil') renderPerfil();
   else if (v==='historico') renderHistorico();
+  else if (v==='documentos') renderDocumentos();
   else if (v==='rastreio') { if (_ehGestorOuAdmin()) window.Rastreio?.render(); else switchView('inicio'); }
   else if (v==='repasses') { if (_ehGestorOuAdmin()) window.RepassesEquipe?.render(); else switchView('inicio'); }
 }
@@ -6110,6 +6118,14 @@ function renderHistorico() {
     sb, user, equipePorId, brl, esc,
     formatarCnpj: cnpj => window.BrasilAPI?.formatar?.(cnpj) || cnpj,
   });
+}
+
+/* 13/11/2026: Petermann Documentos (módulo Svelte próprio). Sem aoSair: o app já tem o seu logout. */
+function renderDocumentos() {
+  const el = $('app-content');
+  if (!_veDocumentos()) { switchView('inicio'); return; }
+  el.innerHTML = '';
+  window.SvelteDocumentos?.montar(el, { token: window.API?.auth?.token, papel: user.role, base: window.API?.BASE });
 }
 
 /* 27/09/2026: terceira tela migrada pra componente (Svelte) — Arquivos.

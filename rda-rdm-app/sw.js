@@ -48,6 +48,7 @@ const SHELL   = [
   './js/svelte-ajuda.js',
   './js/svelte-historico.js',
   './js/svelte-arquivos.js',
+  './js/svelte-documentos.js',
   './js/svelte-perfil.js',
   './js/instalar.js',
 ];
