@@ -2,9 +2,10 @@
   import { onMount } from 'svelte';
   import { docs, avisos, colaboradores } from './api.js';
   import { copiarArquivo } from './arquivo.js';
+  import LocalAssinatura from './LocalAssinatura.svelte';
 
   /* modo 'documento' (PDF, contrato ou ciência) ou 'aviso' (texto, anexo opcional) */
-  let { modo = 'documento', liberadoPara = 'gestao', onfeito } = $props();
+  let { modo = 'documento', liberadoPara = 'gestao', onfeito, carregarPdf = null } = $props();
 
   let gente = $state([]);
   let carregandoGente = $state(true);
@@ -18,6 +19,7 @@
   let busca = $state('');
   let erro = $state('');
   let enviando = $state(false);
+  let local = $state(null); // { pagina, x, y, largura, altura } ou null (só contrato)
 
   /* mesma regra do servidor (Permissoes::podeReceber): ativo, já confirmado na entrada, fora da contabilidade
      e, no piloto (liberadoPara 'gestao'), só gestor e admin.
@@ -43,6 +45,7 @@
     campo.value = '';
     erro = r.erro ?? '';
     arquivo = r.arquivo ?? null;
+    local = null;
     if (arquivo && modo === 'documento' && !titulo.trim()) titulo = arquivo.name.replace(/\.[^.]+$/, '');
   }
 
@@ -60,6 +63,13 @@
       f.append('arquivo', arquivo);
       f.append('tipo', tipo);
       if (competencia) f.append('competencia', competencia);
+      if (tipo === 'contrato' && local) {
+        f.append('assinatura_pagina', String(local.pagina));
+        f.append('assinatura_x', String(local.x));
+        f.append('assinatura_y', String(local.y));
+        f.append('assinatura_largura', String(local.largura));
+        f.append('assinatura_altura', String(local.altura));
+      }
     } else {
       f.append('texto', texto.trim());
       if (arquivo) f.append('anexo', arquivo);
@@ -92,9 +102,15 @@
 {#if modo === 'documento'}
   <div class="campo">
     <span style="font-size:14px;font-weight:700;color:var(--text2)">Tipo</span>
-    <button class="rad" onclick={() => (tipo = 'contrato')}><i class:on={tipo === 'contrato'}></i>Contrato (pede assinatura)</button>
-    <button class="rad" onclick={() => (tipo = 'ciencia')}><i class:on={tipo === 'ciencia'}></i>Holerite ou ciência</button>
+    <button class="rad" onclick={() => { tipo = 'contrato'; local = null; }}><i class:on={tipo === 'contrato'}></i>Contrato (pede assinatura)</button>
+    <button class="rad" onclick={() => { tipo = 'ciencia'; local = null; }}><i class:on={tipo === 'ciencia'}></i>Holerite ou ciência</button>
   </div>
+{/if}
+
+{#if modo === 'documento' && tipo === 'contrato' && arquivo}
+  {#key arquivo}
+    <LocalAssinatura {arquivo} {carregarPdf} onlocal={(l) => (local = l)} />
+  {/key}
 {/if}
 
 <div class="campo">

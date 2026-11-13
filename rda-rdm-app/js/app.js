@@ -6134,7 +6134,8 @@ function renderDocumentos() {
     </div>`;
     return;
   }
-  window.SvelteDocumentos.montar(el, { token: window.API?.auth?.token, papel: user.role, base: window.API?.BASE });
+  window.SvelteDocumentos.montar(el, { token: window.API?.auth?.token, papel: user.role, base: window.API?.BASE,
+    carregarPdf: async () => { await _ensurePdfJs(); return window.pdfjsLib; } });
 }
 
 /* 27/09/2026: terceira tela migrada pra componente (Svelte) — Arquivos.

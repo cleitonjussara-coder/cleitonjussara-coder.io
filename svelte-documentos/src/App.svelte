@@ -10,7 +10,7 @@
   import Painel from './Painel.svelte';
   import EnviarDocumento from './EnviarDocumento.svelte';
 
-  let { papel = 'colaborador', aoSair = null } = $props();
+  let { papel = 'colaborador', aoSair = null, carregarPdf = null } = $props();
 
   let usuario = $state(null);
   let lista = $state([]);
@@ -139,7 +139,7 @@
     {:else if atual.nome === 'painel'}
       <Painel id={atual.id} onfeito={(m) => voltarPara('inicio', m)} />
     {:else if atual.nome === 'enviar'}
-      <EnviarDocumento modo="documento" liberadoPara={liberadoPara} onfeito={(m) => { aba = 'docs'; voltarPara('inicio', m); }} />
+      <EnviarDocumento modo="documento" liberadoPara={liberadoPara} {carregarPdf} onfeito={(m) => { aba = 'docs'; voltarPara('inicio', m); }} />
     {:else if atual.nome === 'novoAviso'}
       <EnviarDocumento modo="aviso" liberadoPara={liberadoPara} onfeito={(m) => { aba = 'avisos'; voltarPara('inicio', m); }} />
     {:else if atual.nome === 'aviso'}
