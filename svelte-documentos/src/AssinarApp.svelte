@@ -117,7 +117,7 @@
 </div>
 
 {#if semCpf}
-  <div class="erro" role="alert">Seu cadastro não tem CPF. Peça ao gestor para completar o cadastro antes de assinar pelo app.</div>
+  <div class="erro" role="alert">Seu cadastro não tem CPF. Preencha o CPF em Perfil (menu ☰ → Perfil) e volte aqui para assinar.</div>
 {/if}
 
 <div class="campo">

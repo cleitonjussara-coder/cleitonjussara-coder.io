@@ -18,8 +18,54 @@
   let pronto = $state(false);
   let previa = $state('');
   let mensagem = $state('');
+  /* 13/11/2026 (pedido do Cleiton): "Assinar com o celular deitado". O app instalado é travado em pé
+     (manifest orientation: portrait); no Android, tela cheia + screen.orientation.lock('landscape') gira
+     sozinho. No iPhone não há lock: a tela cheia abre e pede para virar o celular. */
+  let wrap;
+  let cheia = $state(false);
+  let emPe = $state(true);
+
+  async function abrirCheia() {
+    cheia = true;
+    mensagem = '';
+    try {
+      await wrap?.requestFullscreen?.({ navigationUI: 'hide' });
+    } catch {
+      /* sem tela cheia (iPhone): o quadro ocupa a página do mesmo jeito */
+    }
+    try {
+      await screen.orientation?.lock?.('landscape');
+    } catch {
+      /* sem giro automático: a dica pede para virar o celular */
+    }
+    queueMicrotask(ajustar);
+  }
+
+  async function fecharCheia() {
+    if (!cheia) return;
+    cheia = false;
+    try {
+      screen.orientation?.unlock?.();
+    } catch {
+      /* nada a destravar */
+    }
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        /* já saiu */
+      }
+    }
+    queueMicrotask(ajustar);
+  }
+
+  /* voltar do Android ou gesto do sistema tira a tela cheia: o quadro volta ao formulário */
+  function saiuDaTelaCheia() {
+    if (!document.fullscreenElement && cheia) fecharCheia();
+  }
 
   function ajustar() {
+    emPe = window.innerHeight >= window.innerWidth;
     if (!canvas || !caixa) return;
     const r = caixa.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -130,6 +176,7 @@
     previa = URL.createObjectURL(blob);
     pronto = true;
     onpronto(blob);
+    fecharCheia();
   }
 
   function refazer() {
@@ -144,10 +191,13 @@
     ro.observe(caixa);
     window.addEventListener('orientationchange', ajustar);
     window.addEventListener('resize', ajustar);
+    document.addEventListener('fullscreenchange', saiuDaTelaCheia);
     return () => {
       ro.disconnect();
       window.removeEventListener('orientationchange', ajustar);
       window.removeEventListener('resize', ajustar);
+      document.removeEventListener('fullscreenchange', saiuDaTelaCheia);
+      fecharCheia();
       if (previa) URL.revokeObjectURL(previa);
     };
   });
@@ -160,7 +210,14 @@
   </div>
 {/if}
 
-<div class="quadro-wrap" class:editando={!pronto} hidden={pronto}>
+<div class="quadro-wrap" class:editando={!pronto} class:cheia={cheia && !pronto} hidden={pronto} bind:this={wrap}>
+  {#if cheia}
+    <div class="topo-cheia">
+      <b>Sua assinatura</b>
+      <span>{emPe ? 'Vire o celular de lado para ter mais espaço' : 'Assine com o dedo de ponta a ponta'}</span>
+      <button class="fechar-cheia" onclick={fecharCheia} aria-label="Sair da tela cheia">✕</button>
+    </div>
+  {/if}
   <div class="quadro" bind:this={caixa}>
     <canvas bind:this={canvas} aria-label="Quadro para desenhar a assinatura com o dedo"
       onpointerdown={comecar} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}></canvas>
@@ -172,4 +229,7 @@
     <button class="btn sec peq" onclick={limpar}>Limpar</button>
     <button class="btn pri peq" onclick={concluir}>Pronto</button>
   </div>
+  {#if !cheia}
+    <button class="btn deit" onclick={abrirCheia}>↔️ Assinar com o celular deitado</button>
+  {/if}
 </div>

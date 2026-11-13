@@ -139,6 +139,17 @@
 .pd .btn.sec.verde-txt{color:var(--primary-d)}
 .pd .hash{font-size:12px;color:var(--text2);overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace}
 .pd .quadro-wrap{display:flex;flex-direction:column;gap:8px}
+/* 13/11/2026: quadro maior em pé e botão "Assinar com o celular deitado" (tela cheia) */
+.pd .quadro-wrap .quadro{height:220px}
+.pd .btn.deit{background:#fff;color:var(--primary-d);border:2px dashed var(--primary-l);flex-direction:row;gap:8px;min-height:48px}
+.pd .quadro-wrap.cheia{position:fixed;inset:0;z-index:2000;background:var(--bg);gap:8px;
+  padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.pd .quadro-wrap.cheia .quadro{flex:1;height:auto;min-height:0}
+.pd .quadro-wrap.cheia .linha2 .btn{min-height:44px;flex-direction:row}
+.pd .topo-cheia{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text2)}
+.pd .topo-cheia b{color:var(--text);font-size:15px}
+.pd .topo-cheia span{flex:1;min-width:0;text-align:right}
+.pd .fechar-cheia{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--border);background:#fff;font-size:16px;color:var(--text2);flex:none}
 @media (orientation:landscape) and (max-height:520px){
   .pd .quadro-wrap.editando{position:fixed;inset:0;z-index:50;background:var(--bg);padding:10px 12px;gap:8px}
   .pd .quadro-wrap.editando .quadro{flex:1;height:auto;min-height:0}
