@@ -805,7 +805,7 @@ window.Excel = (() => {
   function buildCampoResumo(A, filtro) {
     const ws = {}; ws['!merges'] = []; let r = 0;
     ws['!cols'] = [{wch:30},{wch:14},{wch:12},{wch:12},{wch:14},{wch:14},{wch:16}];
-    merge(ws, r, 0, r, 6); _c(ws, r, 0, titCell(`PETERMANN — ATIVIDADE EM CAMPO — ${MESES[A.mes-1]}/${A.ano}`)); r++;
+    merge(ws, r, 0, r, 6); _c(ws, r, 0, titCell(`PETERMANN — ATIVIDADE EM CAMPO / ACOMPANHAMENTO DE TRABALHO SOLITÁRIO — ${MESES[A.mes-1]}/${A.ano}`)); r++;
     merge(ws, r, 0, r, 6); _c(ws, r, 0, subCell(`${filtro} · horas contam só atividades com início e fim; a que está em andamento aparece em Pendências.`)); r += 2;
 
     /* indicadores */
@@ -923,7 +923,7 @@ window.Excel = (() => {
     if (_carregando) return _carregando;
     _carregando = new Promise((res, rej) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js';
+      _scriptCdn(s, 'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js');
       s.onload  = () => res();
       s.onerror = () => { _carregando = null; rej(new Error('Sem internet para baixar o gerador de planilha')); };
       document.head.appendChild(s);

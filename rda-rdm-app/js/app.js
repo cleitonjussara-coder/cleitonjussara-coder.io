@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 607;
+const APP_BUILD = 621;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -155,14 +155,15 @@ async function _ensurePdfJs() {
   if (window.pdfjsLib) return;
   await new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = `${_PDFJS_BASE}/pdf.min.js`;
+    _scriptCdn(s, `${_PDFJS_BASE}/pdf.min.js`);
     s.onload  = res;
     s.onerror = () => rej(new Error('Falha ao carregar o leitor de PDF'));
     document.head.appendChild(s);
   });
   // worker via blob (CDN é cross-origin); se falhar, o pdf.js usa o fallback na thread principal
   try {
-    const t = await (await fetch(`${_PDFJS_BASE}/pdf.worker.min.js`)).text();
+    const wurl = `${_PDFJS_BASE}/pdf.worker.min.js`;
+    const t = await (await fetch(wurl, { integrity: SRI_CDN[wurl] })).text();
     pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' }));
   } catch (_) {}
 }
@@ -1014,10 +1015,27 @@ async function syncBadge(syncing) {
 }
 
 /* ── Loaders sob demanda (lazy) ──────────────────────────── */
+/* 11/11/2026 (auditoria, item 10): biblioteca de CDN entra com o hash (SRI). Se a CDN entregar outro arquivo, o
+   navegador recusa e cai no onerror, em vez de rodar código estranho com o token do usuário na página.
+   Trocou a versão de uma biblioteca? Troque o hash junto: curl -sL URL | openssl dgst -sha384 -binary | openssl base64 -A */
+const SRI_CDN = {
+  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js': 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx',
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js': 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js': 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2',
+  'https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.2/dist/quagga.min.js': 'sha384-psn2zgwBrLFynK3nbWMPGpOea/KaEQgRUaP8IleAHOlOBjY1TURA69h05H2pmHNH',
+  'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js': 'sha384-QCIdq2UMVEoSRhR3ZWZwdz2/pivLowr+eokFMdYyukq7qI26VYRxFa4Nl6FKetmL',
+  'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js': 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
+};
+function _scriptCdn(s, src) {
+  s.src = src;
+  if (SRI_CDN[src]) { s.integrity = SRI_CDN[src]; s.crossOrigin = 'anonymous'; }
+  return s;
+}
+
 function _loadScript(src, erro) {
   return new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = src;
+    _scriptCdn(s, src);
     s.onload  = () => res();
     s.onerror = () => rej(new Error(erro));
     document.head.appendChild(s);
@@ -1171,7 +1189,7 @@ function _itensMenu() {
   }
   if (!_ehContabilidade()) itens.push({ g: _ehGestorOuAdmin() ? 'controle' : 'dia', view:'lixeira', ico:'🗑', lbl:'Apagados', sub:'restaurar o que foi excluído' });
   if (_veFrota()) itens.push({ g:'dia', view:'frota', ico:'🚗', lbl:'Frota / KM', sub:'odômetro dos veículos' });
-  if (_veCampo()) itens.push({ g: _registraCampo() ? 'dia' : 'equipe', view:'campo', ico:'📍', lbl:'Atividade em campo', sub: _registraCampo() ? 'início e fim no campo' : 'quem está em campo e onde' });
+  if (_veCampo()) itens.push({ g: _registraCampo() ? 'dia' : 'equipe', view:'campo', ico:'📍', lbl:'Atividade em campo / Acompanhamento de trabalho solitário', sub: _registraCampo() ? 'início e fim no campo' : 'quem está em campo e onde' });
   if (MODULOS_EXTRAS && _ehGestorOuAdmin()) {
     itens.push({ g:'controle', view:'ponto', ico:'⏱️', lbl:'Ponto', sub:'entrada, saída, extras' });
   }
@@ -2698,7 +2716,8 @@ function abrirNotificacoes() {
         </div>` : it.tipo === 'devedor' ? `<div class="notif-acoes">
           ${_veEquipe() ? `<button class="btn btn-sm btn-primary" data-uid="${_at(it.userId)}" onclick="const u=this.dataset.uid; document.getElementById('notif-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Ver colaborador</button>` : ''}
         </div>` : it.tipo === 'pedido' ? `<div class="notif-acoes">
-          <button class="btn btn-sm btn-primary" data-pedido="${_at(it.id)}" onclick="abrirModalAtenderPedido(this.dataset.pedido)">✅ Marcar como pago</button>
+          <div class="notif-sub notif-pedido-dica">Ao marcar como pago, o valor já entra no saldo — não precisa lançar de novo.</div>
+          <button class="btn btn-sm btn-primary" data-pedido="${_at(it.id)}" onclick="abrirModalAtenderPedido(this.dataset.pedido, true)">✔ Paguei — já lança ${esc(brl(it.rep.valor))}</button>
           ${_veEquipe() ? `<button class="btn btn-sm btn-outline" data-uid="${_at(it.rep.user_id)}" onclick="const u=this.dataset.uid; document.getElementById('notif-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Ver colaborador</button>` : ''}
         </div>` : `<div class="notif-acoes"><button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif, this)">OK, vi</button></div>`}
       </div>
@@ -2706,11 +2725,145 @@ function abrirNotificacoes() {
   ov.innerHTML = `
     <div class="modal-card" onclick="event.stopPropagation()">
       <div class="modal-hd"><h3>🔔 Notificações${itens.length ? ` (${itens.length})` : ''}</h3><button class="btn-close-modal" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
-      <div class="modal-bd" style="max-height:65vh;overflow:auto">${html}</div>
+      <div class="modal-bd" style="max-height:72vh;overflow:auto"><div id="sino-push"></div>${_ehGestorOuAdmin() ? '<div id="sino-push-equipe"></div>' : ''}${html}</div>
       ${itens.some(i => i.tipo === 'atendido') ? `<div class="modal-ft"><button class="btn btn-outline" onclick="dispensarTodasNotificacoes()">Marcar todas como vistas</button></div>` : ''}
     </div>`;
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
+  _pintarSinoPush();
+  if (_ehGestorOuAdmin()) _pintarSinoEquipe();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   AVISOS NO CELULAR DENTRO DO SINO (12/11/2026, pedido do Cleiton)
+   O lugar natural para ligar os avisos é o próprio sino. Desligado → cartão verde grande com o botão; bloqueado →
+   cartão laranja ensinando a liberar; iPhone fora da Tela de Início → ensina a instalar; ligado → só uma faixa fina.
+   "Agora não" encolhe o cartão para uma faixa por 7 dias (no aparelho). Gestor/admin veem ainda "Avisos da equipe":
+   quem tem aviso ligado e o botão que manda e-mail pedindo para ligar (push não adianta: essas pessoas não recebem).
+═══════════════════════════════════════════════════════════ */
+const _SP_ADIA_MS = 7 * 24 * 60 * 60 * 1000;
+const _spChave = () => 'pm_sino_push_adiado_' + (user?.id || '');
+
+function _spAdiado() {
+  try { return Date.now() - Number(localStorage.getItem(_spChave()) || 0) < _SP_ADIA_MS; } catch (_) { return false; }
+}
+
+function _spListaPapel() {
+  const itens = _ehGestorOuAdmin()
+    ? [['💸', 'Pedido de repasse e recarga'], ['💬', 'Justificativa respondida'], ['🙋', 'Cadastro novo para liberar'], ['📷', 'Foto em branco e cartão acabando']]
+    : [['📝', 'Justificativa pedida pelo gestor'], ['✏️', 'Nota para corrigir'], ['💸', 'Repasse e recarga do cartão']];
+  if (_acompanhaCampo()) itens.push(['📍', 'Colega há muitas horas em campo']);
+  return `<ul class="sp-lista">${itens.map(([i, t]) => `<li><span>${i}</span>${t}</li>`).join('')}</ul>`;
+}
+
+async function _pintarSinoPush() {
+  const el = document.getElementById('sino-push');
+  if (!el || !user || DEMO_MODE) return;
+  if (!_pushDisponivel()) {
+    el.innerHTML = _ehIOS() && !_jaInstalado()
+      ? `<div class="sp-hero sp-bloq"><div class="sp-top"><div class="sp-sino">📲</div>
+          <div><h4>Instale o app para receber avisos</h4><p class="sp-sub">No iPhone, os avisos só chegam com o app na Tela de Início.</p></div></div>
+          <ol class="sp-passos"><li>Toque em <b>Compartilhar</b> ${typeof _SVG_COMPARTILHAR !== 'undefined' ? _SVG_COMPARTILHAR : ''}</li><li><b>Adicionar à Tela de Início</b></li><li>Abra o app pelo ícone novo e volte ao sino</li></ol>
+          <button class="sp-btn" onclick="_modalInstalarIOS()">📲 Ver como instalar</button></div>`
+      : '';
+    return;
+  }
+  const inscrito = !!(await _inscricaoAtual());
+  if (!document.getElementById('sino-push')) return;            // sino fechou enquanto conferia
+  if (inscrito) {
+    el.innerHTML = `<div class="sp-faixa sp-ok"><span class="sp-dot"></span><span class="sp-txt">Avisos ligados neste celular</span>
+      <button onclick="this.disabled=true; sb?.push.testar().then(()=>toast('Aviso de teste enviado')).catch(()=>toast('Não deu','err')).finally(()=>this.disabled=false)">Testar</button></div>`;
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    el.innerHTML = `<div class="sp-hero sp-bloq"><div class="sp-top"><div class="sp-sino">🔕</div>
+        <div><h4>Avisos bloqueados</h4><p class="sp-sub">Este celular está recusando os avisos do app.</p></div></div>
+        <ol class="sp-passos">${_jaInstalado()
+          ? '<li>Abra as <b>Configurações</b> do celular → <b>Apps</b> (ou Notificações)</li><li>Escolha o app <b>Petermann</b> e ligue as <b>Notificações</b></li>'
+          : '<li>Toque no <b>cadeado 🔒</b> ao lado do endereço</li><li>Em <b>Notificações</b>, escolha <b>Permitir</b></li>'}
+          <li>Volte aqui e toque em <b>Já liberei</b></li></ol>
+        <button class="sp-btn" onclick="_spJaLiberei(this)">✅ Já liberei</button></div>`;
+    return;
+  }
+  if (_spAdiado()) {
+    el.innerHTML = `<div class="sp-faixa sp-off"><span class="sp-dot"></span><span class="sp-txt">Avisos desligados neste celular</span>
+      <button onclick="ativarNotificacoes(this)">Ligar</button></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="sp-hero"><div class="sp-top"><div class="sp-sino">🔔</div>
+      <div><h4>Receba os avisos no celular</h4><p class="sp-sub">Toca e aparece na tela, mesmo com o app fechado.</p></div></div>
+      ${_spListaPapel()}
+      <button class="sp-btn" onclick="ativarNotificacoes(this)">🔔 Ligar avisos neste celular</button>
+      <button class="sp-depois" onclick="_spAgoraNao()">Agora não</button></div>`;
+}
+
+function _spAgoraNao() {
+  try { localStorage.setItem(_spChave(), String(Date.now())); } catch (_) {}
+  _pintarSinoPush();
+}
+
+async function _spJaLiberei(btn) {
+  if (Notification.permission === 'denied') {
+    toast('Ainda está bloqueado — libere nas configurações e tente de novo', 'err');
+    return;
+  }
+  await ativarNotificacoes(btn);
+}
+
+async function _pintarSinoEquipe() {
+  const el = document.getElementById('sino-push-equipe');
+  if (!el || !sb || DEMO_MODE) return;
+  el.innerHTML = '<div class="sp-eq"><div class="sp-eq-sub">Conferindo os avisos da equipe…</div></div>';
+  let d;
+  try { d = await sb.push.equipe(); }
+  catch (_) { el.innerHTML = '<div class="sp-eq"><div class="sp-eq-sub">Sem internet para ver os avisos da equipe.</div></div>'; return; }
+  if (!document.getElementById('sino-push-equipe')) return;
+  const equipe = (d.equipe || []).filter(p => p.id !== user?.id);
+  const ligados = equipe.filter(p => p.aparelhos > 0).length;
+  const total = equipe.length;
+  const desl = equipe.filter(p => !p.aparelhos);
+  const pct = total ? Math.round(ligados / total * 100) : 0;
+  const ini = n => (n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase();
+  const hojeBR = FusoBR.hojeISO();
+  const linha = p => {
+    const on = p.aparelhos > 0;
+    const lembrado = p.lembrado_em ? (String(p.lembrado_em).slice(0, 10) === hojeBR ? 'e-mail pedido hoje' : 'e-mail pedido') : '';
+    return `<div class="sp-pes"><div class="sp-av ${on ? 'on' : 'off'}">${esc(ini(p.nome))}</div>
+      <div class="sp-nome">${esc(p.nome)}${lembrado && !on ? `<small>📧 ${lembrado}</small>` : ''}</div>
+      <span class="sp-tag ${on ? 'on' : 'off'}">${on ? (p.aparelhos > 1 ? p.aparelhos + ' aparelhos' : 'Ligado') : 'Desligado'}</span></div>`;
+  };
+  const ordem = [...desl, ...equipe.filter(p => p.aparelhos > 0)];
+  const aberto = el.dataset.aberto === '1';
+  const mostra = aberto ? ordem : ordem.slice(0, 4);
+  el.innerHTML = `<div class="sp-eq">
+    <div class="sp-eq-hd"><span>📣 Avisos da equipe</span><b>${ligados} de ${total}</b></div>
+    <div class="sp-barra"><i style="width:${pct}%"></i></div>
+    <div class="sp-eq-sub">${desl.length ? `${desl.length} ${desl.length === 1 ? 'pessoa ainda não recebe' : 'pessoas ainda não recebem'} no celular` : 'Toda a equipe recebe os avisos no celular 🎉'}</div>
+    ${mostra.map(linha).join('')}
+    <div class="sp-eq-acoes">
+      ${ordem.length > 4 ? `<button class="btn btn-sm btn-outline" onclick="const e=document.getElementById('sino-push-equipe'); e.dataset.aberto='${aberto ? '0' : '1'}'; _pintarSinoEquipe()">${aberto ? 'Mostrar menos' : `Ver todos (${total})`}</button>` : ''}
+      ${desl.length ? `<button class="btn btn-sm btn-primary" onclick="_spLembrarEquipe(this, ${desl.length})">📧 Pedir para ligar</button>` : ''}
+    </div></div>`;
+}
+
+async function _spLembrarEquipe(btn, n) {
+  if (!(await pedirConfirmacao({
+    mensagem: `Mandar e-mail para ${n === 1 ? 'a pessoa' : 'as ' + n + ' pessoas'} sem aviso ligado, explicando como ligar?\n\nQuem já recebeu hoje não recebe de novo.`,
+    confirmar: 'Mandar e-mail',
+  }))) return;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await sb.push.lembrar();
+    const partes = [];
+    if (r.enviados) partes.push(`e-mail enviado para ${r.enviados}`);
+    if (r.pulados) partes.push(`${r.pulados} já ${r.pulados === 1 ? 'tinha' : 'tinham'} recebido hoje ou sem e-mail`);
+    if (r.falhas?.length) partes.push(`${r.falhas.length} não foi`);
+    toast(partes.length ? partes.join(' · ') : 'Ninguém para avisar', r.falhas?.length ? 'err' : undefined);
+    _pintarSinoEquipe();
+  } catch (e) {
+    toast('Não deu: ' + (e.message || 'erro'), 'err');
+    if (btn) btn.disabled = false;
+  }
 }
 /* Gestor confirma (ou recusa) a entrada de um cadastro novo (22/09/2026).
    Recusar desativa a conta e derruba as sessões abertas no aparelho dela. */
@@ -2844,11 +2997,16 @@ function _abrirSinoPelaUrl(urlDoAviso) {
     const daMensagem = !!urlDoAviso;
     const q = daMensagem ? new URL(urlDoAviso, location.href).searchParams : new URLSearchParams(location.search);
     const alvo = q.get('abrir');
-    if (alvo !== 'sino' && alvo !== 'fechamento' && alvo !== 'nota') return;
+    if (alvo !== 'sino' && alvo !== 'fechamento' && alvo !== 'nota' && alvo !== 'campo') return;
     const notaId = q.get('id');
     if (!daMensagem) {
       q.delete('abrir'); q.delete('id');
       history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    }
+    /* ./?abrir=campo (11/11/2026): alguém está em campo há muitas horas sem finalizar (campo:verificar no servidor) */
+    if (alvo === 'campo') {
+      if (user && _acompanhaCampo()) { document.getElementById('notif-overlay')?.remove(); switchView('campo'); }
+      return;
     }
     if (alvo === 'fechamento') {
       if (user && _ehGestorOuAdmin()) { window.Fechamento?.abrirQuadro(); window.Gestor?.definirAba('rel'); switchView('equipe'); }
@@ -3221,10 +3379,37 @@ function iniciarRecargaColaborador() {
 /* Atender pedido (25/09/2026): antes ia direto por um confirm() com o valor
    pedido fixo. Agora abre um passo com o valor editável (o acerto pode ser
    diferente do pedido) e a opção de recusar — pedido do Cleiton. */
-function abrirModalAtenderPedido(id) {
+/* 13/11/2026, pedido do Cleiton: o gestor marcava o pedido como pago e depois lançava o mesmo dinheiro em "Lançar
+   repasse", achando que faltava registrar — repasse em dobro. O botão agora diz que já lança, a resposta diz "nada
+   mais a fazer" e o lançamento à mão avisa (só avisa: nada é apagado sozinho) quando há pedido aberto ou pago há pouco. */
+const _DIAS_PAGO_RECENTE = 7;
+const _pagosNestaSessao = [];   // o que o gestor acabou de pagar pelo sino, antes de a cópia local da equipe ser refeita
+function _mesmaConta(a, b) { return (a === 'recarga') === (b === 'recarga'); }
+function _repassesConhecidosDe(uid) {
+  const vistos = new Set(), out = [];
+  [window._repassesDaFicha, repassesEquipe, window._equipeCache?.repasses, _pagosNestaSessao].forEach(l => (l || []).forEach(r => {
+    if (r && r.user_id === uid && !vistos.has(r.id)) { vistos.add(r.id); out.push(r); }
+  }));
+  return out;
+}
+function _pedidoAbertoDe(uid, destino) {
+  return _repassesConhecidosDe(uid).filter(r => _repassePendente(r) && _mesmaConta(r.destino, destino))
+    .sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')))[0] || null;
+}
+function _pedidoPagoRecente(uid, destino, valor) {
+  const lim = Date.now() - _DIAS_PAGO_RECENTE * 86400_000;
+  return _repassesConhecidosDe(uid).find(r => !r.deleted && r.pedido_id && !_repasseEhPedido(r)
+    && _mesmaConta(r.destino, destino) && Math.abs(Number(r.valor) - valor) < 0.005
+    && new Date(r.created_at || r.data).getTime() > lim) || null;
+}
+function _abrirPedidoDoForm(id) { fecharFormRepasse(); abrirModalAtenderPedido(id); }
+function _rotuloPagar(v) { return `✔ Paguei — lançar ${brl(v > 0 ? v : 0)}`; }
+
+function abrirModalAtenderPedido(id, doSino = false) {
   const r = _repasseDaEquipe(id);
   if (!r) { toast('Pedido não encontrado', 'err'); return; }
   const quem = equipePorId[r.user_id]?.nome || 'o colaborador';
+  const oque = r.destino === 'recarga' ? 'a recarga' : 'o repasse';
   const ov = document.createElement('div');
   ov.className = 'modal-overlay open';
   ov.id = 'pedido-overlay';
@@ -3236,15 +3421,18 @@ function abrirModalAtenderPedido(id) {
         <p style="margin:0 0 12px;opacity:.75;font-size:14.5px">${esc(r.tipo)} · ${fmtDataBR(r.data)}${r.descricao ? ' · ' + esc(r.descricao) : ''}</p>
         <div class="field">
           <label class="lbl">Valor a pagar (R$) *</label>
-          <input class="inp" id="pedido-valor" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Number(r.valor || 0).toFixed(2)}">
+          <input class="inp" id="pedido-valor" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Number(r.valor || 0).toFixed(2)}"
+                 oninput="const b=document.getElementById('pedido-btn-pagar'); if (b) b.textContent=_rotuloPagar(Number(this.value))">
         </div>
         <p style="opacity:.7;font-size:13px;margin:6px 0 0">Pedido original: ${brl(r.valor)}. Mude o valor se o acerto for diferente do que foi pedido.</p>
+        <div class="pedido-dica">ℹ️ Isto já registra ${oque} no saldo de ${esc(quem)}. Depois não use “Lançar repasse” para o mesmo dinheiro.</div>
       </div>
       <div class="modal-ft" style="flex-wrap:wrap;gap:8px">
         <button class="btn btn-danger-outline" data-pedido="${_at(id)}" onclick="_recusarPedido(this.dataset.pedido, this)">🚫 Recusar</button>
-        <button class="btn btn-primary" data-pedido="${_at(id)}" onclick="_confirmarAtenderPedido(this.dataset.pedido, this)">✅ Confirmar pagamento</button>
+        <button class="btn btn-primary" id="pedido-btn-pagar" data-pedido="${_at(id)}" onclick="_confirmarAtenderPedido(this.dataset.pedido, this)">${esc(_rotuloPagar(Number(r.valor)))}</button>
       </div>
     </div>`;
+  ov.dataset.doSino = doSino ? '1' : '';
   document.body.appendChild(ov);
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
 }
@@ -3255,17 +3443,40 @@ async function _confirmarAtenderPedido(id, btn) {
   const quem = equipePorId[r?.user_id]?.nome || 'o colaborador';
   const valor = Number(document.getElementById('pedido-valor')?.value);
   if (!valor || valor <= 0) { toast('Informe um valor válido', 'err'); return; }
-  if (!(await pedirConfirmacao({ mensagem: `Confirmar que ${brl(valor)} foi PAGO para ${quem}?\n\nO repasse entra no saldo dele e o pedido sai das pendências.`, confirmar: 'Confirmar pagamento' }))) return;
+  if (!(await pedirConfirmacao({ mensagem: `Lançar ${brl(valor)} como pago para ${quem}?\n\nJá entra no saldo — não precisa lançar de novo.`, confirmar: 'Sim, lançar' }))) return;
   if (btn) btn.disabled = true;
+  let resp;
   try {
-    await sb.repasses.atendido(id, valor);
-    toast(`Pago ✅ — repasse registrado no saldo de ${quem}`);
-    document.getElementById('pedido-overlay')?.remove();
-    document.getElementById('notif-overlay')?.remove();
-    await _recarregarEquipe();
-    await atualizarNotificacoes();
-    abrirNotificacoes();
-  } catch (e) { toast('Não deu: ' + (e.message || 'erro'), 'err'); if (btn) btn.disabled = false; }
+    resp = await sb.repasses.atendido(id, valor);
+  } catch (e) { toast('Não deu: ' + (e.message || 'erro'), 'err'); if (btn) btn.disabled = false; return; }
+  const rec = resp?.recebido;
+  if (rec?.id) {
+    _pagosNestaSessao.push({ ...rec, created_at: rec.created_at || new Date().toISOString() });
+    try { await DB.mesclarRepassesRemotos(rec); } catch (_) {}
+  }
+  const pago = Number(rec?.valor ?? valor);
+  const ov = document.getElementById('pedido-overlay');
+  const doSino = ov?.dataset.doSino === '1';
+  document.getElementById('notif-overlay')?.remove();
+  if (ov) {
+    const card = ov.querySelector('.modal-card');
+    if (card) card.innerHTML = `
+      <div class="modal-bd">
+        <div class="pedido-registrado">
+          <div class="pedido-registrado-tit">${resp?.ja_estava ? 'Este pedido já estava pago ✔' : 'Registrado ✔'}</div>
+          <div>${brl(pago)} para <b>${esc(quem)}</b>${r?.tipo ? ' (' + esc(r.tipo) + ')' : ''} — já está no saldo ${r?.destino === 'recarga' ? 'do cartão' : 'dele'}.</div>
+          <div class="pedido-registrado-fim">Nada mais a fazer.</div>
+        </div>
+      </div>
+      <div class="modal-ft"><button class="btn btn-primary" id="pedido-btn-ok" onclick="_fecharPedidoRegistrado(${doSino})">OK</button></div>`;
+    ov.dataset.registrado = '1';
+  }
+  await _recarregarEquipe();
+  await atualizarNotificacoes();
+}
+function _fecharPedidoRegistrado(doSino) {
+  document.getElementById('pedido-overlay')?.remove();
+  if (doSino) abrirNotificacoes();
 }
 
 async function _recusarPedido(id, btn) {
@@ -3297,7 +3508,7 @@ const NOME_VIEW = {
   inicio: 'Início', despesas: 'Despesas', home: 'Painel', notas: 'Minhas notas',
   lixeira: 'Apagados', saldo: 'RDM/RDA', equipe: 'Equipe', arquivos: 'Arquivos',
   perfil: 'Perfil', frota: 'Frota / KM', ponto: 'Ponto', historico: 'Histórico', rastreio: 'Rastreio da equipe',
-  repasses: 'Repasses e recargas', campo: 'Atividade em campo',
+  repasses: 'Repasses e recargas', campo: 'Atividade em campo / Acompanhamento de trabalho solitário',
 };
 let _histViews = [];
 
@@ -3560,8 +3771,17 @@ const _ehLocacao = subtipo => String(subtipo || '').toLowerCase().startsWith('lo
 /* Contabilidade (05/11/2026): também só do Faturamento, pelo mesmo caminho da locação. */
 const CATEGORIA_CONTABILIDADE = { chave: 'contabilidade', ico: '🧮', nome: 'Contabilidade', tipo: 'RDM', subtipo: 'Contabilidade',
   sub: 'Serviços de contabilidade, pagos pela empresa.' };
-const CATEGORIAS_SO_FATURAMENTO = [CATEGORIA_LOCACAO, CATEGORIA_CONTABILIDADE];
-const _ehSoFaturamento = subtipo => _ehLocacao(subtipo) || subtipo === CATEGORIA_CONTABILIDADE.subtipo;
+/* Impostos (13/11/2026, pedido do gestor): só do Faturamento, uma pasta IMPOSTOS com seis impostos dentro. Cada imposto é um
+   subtipo "Imposto - X" (cabe nos 20 caracteres da coluna); a pasta, a coluna da planilha e os painéis juntam os seis em
+   CATEGORIA_IMPOSTOS. No lançamento o cartão Impostos abre a escolha do imposto, e nas listas eles vêm agrupados. */
+const IMPOSTOS = ['FGTS', 'DARF', 'IRPJ', 'PIS/COFINS', 'CSLL', 'ISSQN'];
+const _ehImposto = subtipo => String(subtipo || '').toLowerCase().startsWith('imposto');
+const CATEGORIA_IMPOSTOS = { chave: 'impostos', ico: '🏛️', nome: 'Impostos', tipo: 'RDM', subtipo: null,
+  sub: 'FGTS, DARF, IRPJ, PIS/COFINS, CSLL e ISSQN.' };
+const CATEGORIAS_IMPOSTO = IMPOSTOS.map(i => ({ chave: 'imposto-' + i.toLowerCase().replace(/\W+/g, '-'), ico: '🏛️', nome: 'Imposto - ' + i,
+  curto: i, tipo: 'RDM', subtipo: 'Imposto - ' + i, grupo: 'Impostos', sub: 'Pago pela empresa.' }));
+const CATEGORIAS_SO_FATURAMENTO = [CATEGORIA_LOCACAO, CATEGORIA_CONTABILIDADE, ...CATEGORIAS_IMPOSTO];
+const _ehSoFaturamento = subtipo => _ehLocacao(subtipo) || subtipo === CATEGORIA_CONTABILIDADE.subtipo || _ehImposto(subtipo);
 
 /* Pedágio (05/11/2026): entra no lançamento de todos, mas fica fora de CATEGORIAS_CV pelo mesmo motivo da locação: as planilhas
    da empresa não têm coluna de pedágio, então nos painéis ele soma em Outros. Só o Faturamento o mostra separado. */
@@ -3575,10 +3795,11 @@ const CATEGORIA_EXAMES = { chave: 'exames', ico: '🩺', nome: 'Exames', tipo: '
   sub: 'Exames médicos: admissional, periódico e demissional.' };
 const CATEGORIAS_LANCAMENTO = [...CATEGORIAS_CV.slice(0, -1), CATEGORIA_PEDAGIO, CATEGORIA_MANUTENCAO, CATEGORIA_EXAMES, CATEGORIAS_CV.at(-1)];
 
-const CATEGORIAS_TODAS = [...CATEGORIAS_LANCAMENTO, ...CATEGORIAS_SO_FATURAMENTO];
+/* painéis e filtros: os seis impostos aparecem juntos, como Impostos */
+const CATEGORIAS_TODAS = [...CATEGORIAS_LANCAMENTO, CATEGORIA_LOCACAO, CATEGORIA_CONTABILIDADE, CATEGORIA_IMPOSTOS];
 
 function _categoriaCV(chave) {
-  return CATEGORIAS_TODAS.find(c => c.chave === chave) || null;
+  return [...CATEGORIAS_TODAS, ...CATEGORIAS_IMPOSTO].find(c => c.chave === chave) || null;
 }
 
 /* De uma nota para a categoria do CV (a mesma conta que o relatório faz). */
@@ -3597,6 +3818,7 @@ function _chaveCategoriaDetalhe(n) {
   const chave = _chaveCategoriaDaNota(n);
   if (chave !== 'outros' || !n) return chave;
   if (_ehLocacao(n.subtipo)) return 'locacao';
+  if (n.tipo === 'RDM' && _ehImposto(n.subtipo)) return 'impostos';
   const s = String(n.subtipo || '').toLowerCase();
   return CATEGORIAS_TODAS.find(c => c.subtipo && c.subtipo.toLowerCase() === s)?.chave || 'outros';
 }
@@ -4321,7 +4543,7 @@ function renderInicio() {
       <span class="ih-mes"><button onclick="mudarMes(-1)" aria-label="Mês anterior">‹</button><b>${MESES_LONGO_ARQUIVOS[filMes]} ${filAno}</b><button onclick="mudarMes(1)" aria-label="Próximo mês">›</button></span>
       <button class="ih-link" onclick="switchView('home')">Painel ›</button>
     </div>
-    <div class="ih-duo">${_tipos.map(t => `<button class="ih-lado" onclick="irParaNotas('grupo:${t.k}')"><small>${t.sigla}</small><strong>${brl(t.gasto)}</strong><span class="ih-tag ${t.cls}">${esc(t.txt)}</span></button>`).join('')}</div>
+    <div class="ih-duo">${_tipos.map(t => `<button class="ih-lado" onclick="irParaNotas('grupo:${t.k}')"><small>${t.sigla}</small><strong>${brl(t.gasto)}</strong><span class="ih-tag ${t.cls}">${esc(t.txt).replace(/(-?R\$\s?[\d.,]+)/, '<span class="ih-num">$1</span>')}</span></button>`).join('')}</div>
   </div>`;
 
   const pend = _pendenciasMenu();
@@ -4341,7 +4563,7 @@ function renderInicio() {
     </button>` : ''}
     ${_registraCampo() ? `<button class="ih-cta ih-cta-campo" onclick="switchView('campo')">
       <span class="ih-cta-mais" aria-hidden="true">📍</span>
-      <span class="ih-cta-t"><b>Em campo</b><small>Início e fim da atividade</small></span>
+      <span class="ih-cta-t"><b>Em campo</b><small>Acompanhamento de trabalho solitário</small></span>
       <em aria-hidden="true">›</em>
     </button>` : ''}
     ${_ehGestorOuAdmin() ? `<button class="ih-cta ih-cta-fat" onclick="iniciarFaturamento()">
@@ -8061,7 +8283,7 @@ async function _ensureQuagga() {
   if (_quaggaLoaded) return;
   return new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.2/dist/quagga.min.js';
+    _scriptCdn(s, 'https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.2/dist/quagga.min.js');
     s.onload  = () => { _quaggaLoaded = true; res(); };
     s.onerror = () => rej(new Error('Falha ao carregar Quagga2'));
     document.head.appendChild(s);
@@ -8695,7 +8917,7 @@ async function onFotoNota(e) {
   }
   if (window.Recorte) {
     let rec = null;
-    try { rec = await Recorte.abrir(file, { corrigida }); }
+    try { rec = await Recorte.abrir(file, { corrigida, cantos: true }); }
     catch (err) { console.error('Recorte não abriu', err); toast('O recorte não abriu — a foto ficou inteira. Feche e abra o app e tente de novo.', 'err'); }
     if (rec === false) { e.target.value = ''; return; }                 // X: desistiu desta foto
     if (rec) file = new File([rec], `nota-${Date.now()}.jpg`, { type: 'image/jpeg' });
@@ -8837,14 +9059,28 @@ function _montarGradeDoSeletor() {
   }
   if (!ehCv) return;
   /* refeita a cada abertura: o cartão da locação depende de a nota ser de Faturamento */
-  const cats = _dadosLancamentoPendentes?.pagamento === 'empresa' ? [...CATEGORIAS_LANCAMENTO, ...CATEGORIAS_SO_FATURAMENTO] : CATEGORIAS_LANCAMENTO;
-  cv.innerHTML = cats.map(c => `
+  const cats = _dadosLancamentoPendentes?.pagamento === 'empresa' ? CATEGORIAS_TODAS : CATEGORIAS_LANCAMENTO;
+  cv.innerHTML = cats.map(c => _cartaoCategoriaHTML(c, c === CATEGORIA_IMPOSTOS ? '_gradeDeImpostos()' : null)).join('');
+}
+
+function _cartaoCategoriaHTML(c, acao = null, titulo = c.nome) {
+  return `
     <button class="tipo-lancamento-card tipo-lancamento-card-${c.tipo.toLowerCase()}"
-            onclick="selecionarTipoLancamento('${c.tipo}', ${c.subtipo ? "'" + c.subtipo + "'" : 'null'})">
+            onclick="${acao || `selecionarTipoLancamento('${c.tipo}', ${c.subtipo ? "'" + c.subtipo + "'" : 'null'})`}">
       <div class="tipo-lancamento-icon">${c.ico}</div>
-      <div class="tipo-lancamento-title">${esc(c.nome)}</div>
+      <div class="tipo-lancamento-title">${esc(titulo)}</div>
       <div class="tipo-lancamento-subtitle">${esc(c.sub)}</div>
-    </button>`).join('');
+    </button>`;
+}
+
+/* Cartão Impostos: a mesma grade passa a mostrar os seis impostos, com Voltar para as categorias. */
+function _gradeDeImpostos() {
+  const cv = $('tipo-lancamento-grid-cv');
+  if (!cv) return;
+  const voltar = { ico: '↩️', nome: 'Voltar', tipo: 'RDM', sub: 'Outra categoria.' };
+  cv.innerHTML = CATEGORIAS_IMPOSTO.map(c => _cartaoCategoriaHTML(c, null, c.curto)).join('') + _cartaoCategoriaHTML(voltar, '_montarGradeDoSeletor()');
+  const titulo = $('tipo-lancamento-passo1')?.querySelector('p');
+  if (titulo) titulo.textContent = 'Qual imposto?';
 }
 
 function selecionarTipoLancamento(tipo, subtipo = null) {
@@ -9331,7 +9567,7 @@ async function abrirFormNota(dados = {}) {
     return;
   }
   fotoBlob = null; fotoOriginal = null; fotoURL = null; fotoExt = null; _setFotoRender(null);
-  _fotoAntesDoScanner = null;
+  _fotoAntesDoScanner = null; _fotoAjustada = false; _temFotoOriginal = false;
   _limparPedirFoto();                 // reseta destaque do Passo 2 a cada abertura
   const ov = $('nota-form-overlay');
   ov.style.display = 'flex';
@@ -9414,6 +9650,7 @@ async function abrirFormNota(dados = {}) {
   } else {
     atualizarPreviewFoto(null);
   }
+  if (dados.id) _verificarFotoOriginal(dados.id);   // 13/11/2026: há foto original guardada? mostra "↩ Voltar à original"
 
   // se vier com CNPJ, busca razão social automaticamente
   if (dados.cnpj && !dados.razao_social) buscarRazaoSocial(dados.cnpj);
@@ -9488,7 +9725,7 @@ function _fecharLadoNota() {
   const btn = $('nf-btn-lado'); if (btn) btn.textContent = '◫ Ver nota ao lado';
 }
 
-async function _abrirLadoNota(id) {
+async function _abrirLadoNota(id, fresca = false) {
   const lado = $('nf-lado'), vista = $('nf-lado-vista');
   if (!lado || !id) return;
   lado.style.display = 'flex';
@@ -9498,20 +9735,20 @@ async function _abrirLadoNota(id) {
   _lado.id = id;
   const msg = t => { if (seq === _lado.seq) vista.innerHTML = `<div class="nf-lado-msg">${t}</div>`; };
   msg('Carregando o anexo…');
-  const blob = await _blobDoAnexoDaNota(id);
+  const blob = await _blobDoAnexoDaNota(id, fresca);
   if (seq !== _lado.seq) return;                                   // fechou ou trocou de nota enquanto baixava
   if (!blob) { msg('Esta nota não tem anexo para mostrar.' + (navigator.onLine ? '' : '<br>Sem internet: o anexo fica no servidor.')); return; }
   await _mostrarBlobNoLado(blob, seq);
 }
 
 /* anexo da nota em blob: o que está no formulário (aparelho) primeiro, depois o servidor */
-async function _blobDoAnexoDaNota(id) {
+async function _blobDoAnexoDaNota(id, fresca = false) {
   if (fotoBlob && $('nf-id').value === id) return fotoBlob;
   const local = await DB.getFotoLocal(id).catch(() => null);
   if (local?.blob) return local.blob;
   const n = _notaPorId(id);
   if (!n?.foto_path || !sb || !navigator.onLine) return null;
-  try { return await sb.fotos.download(n.foto_path); } catch (_) {}
+  try { return await sb.fotos.download(n.foto_path, fresca); } catch (_) {}
   try {
     const url = await sb.fotos.url(n.foto_path);
     if (url) { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.blob(); }
@@ -9697,9 +9934,26 @@ function _oferecerSoFaturamento(sim) {
       const sel = $(lista);
       if (!sel) continue;
       const opt = [...sel.options].find(o => o.value === valor);
-      if (!sim) { opt?.remove(); continue; }
+      const grupo = cat.grupo ? [...sel.querySelectorAll('optgroup')].find(g => g.dataset.grupo === cat.grupo) : null;
+      if (!sim) {
+        opt?.remove();
+        if (grupo && !grupo.children.length) grupo.remove();
+        continue;
+      }
       if (opt) continue;
       const novo = new Option(lista === 'nf-cat-cv' ? `${cat.ico} ${cat.nome}` : cat.nome, valor);
+      if (cat.grupo) {
+        /* os seis impostos ficam juntos debaixo de "Impostos", antes de Outros */
+        let g = grupo;
+        if (!g) {
+          g = document.createElement('optgroup');
+          g.label = `${CATEGORIA_IMPOSTOS.ico} ${cat.grupo}`;
+          g.dataset.grupo = cat.grupo;
+          sel.insertBefore(g, [...sel.children].find(o => o.value?.toLowerCase().startsWith('outros')) || null);
+        }
+        g.appendChild(novo);
+        continue;
+      }
       sel.add(novo, [...sel.options].find(o => o.value.toLowerCase().startsWith('outros')) || null);
     }
   }
@@ -9718,6 +9972,7 @@ function _ajustarCamposDeCategoria() {
   const rdm = $('nf-tipo').value === 'RDM', sub = $('nf-subtipo').value;
   sel.value = rdm && _ehLocacao(sub) ? CATEGORIA_LOCACAO.chave
     : rdm && sub === CATEGORIA_CONTABILIDADE.subtipo ? CATEGORIA_CONTABILIDADE.chave
+    : rdm && CATEGORIAS_IMPOSTO.some(c => c.subtipo === sub) ? CATEGORIAS_IMPOSTO.find(c => c.subtipo === sub).chave
     : rdm && sub === CATEGORIA_PEDAGIO.subtipo ? CATEGORIA_PEDAGIO.chave
     : rdm && sub === CATEGORIA_MANUTENCAO.subtipo ? CATEGORIA_MANUTENCAO.chave
     : rdm && sub === CATEGORIA_EXAMES.subtipo ? CATEGORIA_EXAMES.chave
@@ -9773,7 +10028,7 @@ async function onFotoNotaChange(e) {
      Roda DEPOIS da orientação, e a foto anterior fica guardada (_fotoAntesDoScanner): se o ajuste cortar algo, "Foto
      inteira" na tela de recorte devolve exatamente o que a câmera tirou. Sem nota à vista, a foto segue como veio. */
   const semScanner = file;
-  _fotoAntesDoScanner = null;
+  _fotoAntesDoScanner = null; _fotoAjustada = false;
   if (_camNotaScannerOn && typeof Scanner !== 'undefined') {
     const ov = $('ocr-overlay');
     if (ov) { ov.style.display = 'flex'; $('ocr-progress').textContent = 'Endireitando a nota…'; }
@@ -9803,7 +10058,7 @@ async function onArquivoNotaChange(e) {
   if (!(await _anexoUtilizavel(file, e.target))) { _mostrarFormAposLeitura(); return; }
   if (await _fotoEmBrancoBarrada(file, e.target, 'arquivo')) { _mostrarFormAposLeitura(); return; }   // 21/10/2026
   try { file = await _normalizarOrientacao(file); } catch (_) {}   // 23/09/2026
-  _fotoAntesDoScanner = null;
+  _fotoAntesDoScanner = null; _fotoAjustada = false;
   if (_ehImagemExt(_extDoArquivo(file))) file = await _endireitarComAviso(file);   // 08/10/2026
   _limparPedirFoto();               // arquivo anexado → tira o destaque do Passo 2
   fotoBlob = file;
@@ -10013,7 +10268,7 @@ async function extrairDadosDaFoto(file, ocrPronto = null) {
       if (window.Recorte) {
         ov.style.display = 'none';                 // o recorte assume a tela
         let rec = null;
-        try { rec = await Recorte.abrir(file, { corrigida: !!_fotoAntesDoScanner }); }
+        try { rec = await Recorte.abrir(file, { corrigida: !!_fotoAntesDoScanner, cantos: true }); }
         catch (err) {
           rec = null;
           console.error('Recorte não abriu', err);
@@ -10135,6 +10390,7 @@ function atualizarPreviewFoto(url) {
   if (!url) {
     prev.innerHTML = '';
     $('btn-foto-label').textContent = '📷 Tirar foto';
+    _pintarBotaoEditarNoLado();
     _atualizarBotaoLerChave();
     return;
   }
@@ -10146,8 +10402,9 @@ function atualizarPreviewFoto(url) {
   }
   if (kind === 'image') {
     const src = url.startsWith('supabase:') ? '#' : url; // URL real viria de signed URL
-    prev.innerHTML = `<img src="${src}" alt="Anexo" class="foto-thumb"
-      onerror="this.parentElement.innerHTML='<span class=muted-p>📎 anexo da nota</span>'">`;
+    /* a imagem num invólucro próprio: o onerror troca só ele, e os botões de ajuste ficam */
+    prev.innerHTML = `<span class="foto-thumb-box"><img src="${src}" alt="Anexo" class="foto-thumb"
+      onerror="this.parentElement.innerHTML='<span class=muted-p>📎 anexo da nota</span>'"></span><div id="foto-ajuste-box">${_botoesAjusteFotoHTML()}</div>`;
   } else if (kind === 'pdf' && fotoRenderURL) {
     // imagem da 1ª página puxada do PDF
     prev.innerHTML = `<img src="${fotoRenderURL}" alt="PDF (1ª página)" class="foto-thumb">
@@ -10157,9 +10414,117 @@ function atualizarPreviewFoto(url) {
     prev.innerHTML = `<span class="muted-p">${icon} ${kind.toUpperCase()} anexado — use “Ver anexo” na lista</span>`;
   }
   $('btn-foto-label').textContent = '📷 Trocar foto';
+  _pintarBotaoEditarNoLado();
   _atualizarBotaoLerChave();
   _atualizarDocumentoAuto();   // anexo XML/PDF x foto decide NF-e x DANFE
   _ladoNotaAnexoTrocado();     // tela dividida aberta: mostra o anexo novo
+}
+
+/* ─── Ajustar a foto (13/11/2026, pedido do Cleiton) ───────────────────────────────────────────────────────────────
+   "✏️ Ajustar foto" abre o EditorFoto (girar, endireitar, recortar e melhorar) e a foto salva lá vira o anexo: sobe ao salvar
+   a nota, pelo mesmo caminho do "Trocar foto". fotoOriginal fica como estava (o "Ler QR da foto" procura na foto inteira).
+   Depois de um ajuste aparece "🔁 Ler de novo", que lê a foto corrigida e completa os campos ainda vazios.
+   Etapa 1: foto que está no aparelho (lançamento). Etapa 2: nota já enviada, com a foto só no servidor. Ajusta quem pode
+   mexer na nota: gestor e admin em qualquer uma, o colaborador nas dele; o Contador não (decisão do Cleiton, 13/11/2026).
+   A primeira troca guarda no servidor a foto que chegou; "↩ Voltar à original" a devolve (POST /notas/{id}/foto/original). */
+let _fotoAjustada = false;
+let _temFotoOriginal = false;
+function _podeMexerNaFoto() {
+  if (_ehContabilidade() || !window.EditorFoto) return false;
+  const id = $('nf-id')?.value;
+  if (!id || _ehGestorOuAdmin()) return true;              // lançamento novo é de quem está lançando
+  const n = _notaPorId(id);
+  return !n || n.user_id === user?.id;                     // nota que não está na lista do aparelho só abre para o próprio dono
+}
+function _fotoDoServidorEhImagem() {
+  const n = _notaPorId($('nf-id')?.value);
+  return !!n?.foto_path && _ehImagemExt(_extDeUrl(n.foto_path) || '');
+}
+function _podeAjustarFoto() {
+  if (!_podeMexerNaFoto()) return false;
+  if (fotoBlob) return _ehImagemExt(fotoExt || _extDoArquivo(fotoBlob) || 'jpg');
+  return _fotoDoServidorEhImagem();
+}
+function _botoesAjusteFotoHTML() {
+  const ajusta = _podeAjustarFoto(), volta = _temFotoOriginal && !_fotoAjustada && _podeMexerNaFoto();
+  if (!ajusta && !volta) return '';
+  return `<div class="foto-ajuste-btns" onclick="event.stopPropagation()">
+      ${ajusta ? '<button type="button" class="btn btn-outline btn-sm" onclick="ajustarFotoNota()">✏️ Ajustar foto</button>' : ''}
+      ${_fotoAjustada ? '<button type="button" class="btn btn-outline btn-sm" onclick="lerFotoDeNovo()">🔁 Ler de novo</button>' : ''}
+      ${volta ? '<button type="button" class="btn btn-outline btn-sm" onclick="voltarFotoOriginal()">↩ Voltar à original</button>' : ''}
+    </div>`;
+}
+function _pintarBotoesAjusteFoto() {
+  const box = $('foto-ajuste-box');
+  if (box) box.innerHTML = _botoesAjusteFotoHTML();
+  _pintarBotaoEditarNoLado();
+}
+/* tela dividida: "✏️ Editar foto" na barra do lado da foto */
+function _pintarBotaoEditarNoLado() {
+  const b = $('nf-lado-editar');
+  if (b) b.style.display = _podeAjustarFoto() ? '' : 'none';
+}
+async function ajustarFotoNota() {
+  if (!_podeAjustarFoto()) return;
+  const id = $('nf-id').value;
+  let antes = fotoBlob;
+  if (!antes) {
+    toast('Baixando a foto da nota…');
+    antes = await _blobDoAnexoDaNota(id, true).catch(() => null);   // fresca: a foto pode ter sido trocada há pouco
+    if (!antes) { toast('Não deu para baixar a foto agora. Confira a internet e tente de novo.', 'err'); return; }
+    if (!antes.type) antes = new File([antes], 'nota.jpg', { type: 'image/jpeg' });
+  }
+  const fotoAntes = fotoBlob;
+  /* a tela dividida pode estar girando a foto só na tela: o editor abre no mesmo giro, para salvar o que a pessoa está vendo */
+  const giroVisto = (_lado.id === id && $('nf-lado')?.style.display !== 'none') ? _lado.giro : 0;
+  const novo = await EditorFoto.abrir(antes, { rot: giroVisto });
+  if (!novo || fotoBlob !== fotoAntes || $('nf-id').value !== id) return;   // cancelou, não mudou, ou o anexo/a nota mudou nesse meio-tempo
+  fotoBlob = new File([novo], `nota-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  fotoExt = 'jpg';
+  if (fotoURL) { try { URL.revokeObjectURL(fotoURL); } catch (_) {} }
+  fotoURL = URL.createObjectURL(fotoBlob);
+  _fotoAjustada = true;
+  atualizarPreviewFoto(fotoURL);
+  toast(id ? 'Foto ajustada ✔ — toque em Salvar para gravar na nota' : 'Foto ajustada ✔ — ela é a que vai ser salva');
+}
+async function lerFotoDeNovo() {
+  if (!fotoBlob || !_ehImagemExt(fotoExt || 'jpg')) return;
+  const ov = $('ocr-overlay');
+  ov.style.display = 'flex';
+  $('ocr-progress').textContent = 'Lendo a foto ajustada…';
+  let ocr = {};
+  try { ocr = (await _lerNota(fotoBlob)) || {}; } catch (_) { ocr = {}; }
+  await extrairDadosDaFoto(fotoBlob, ocr);   // com a leitura pronta: sem recorte, só completa os campos vazios
+}
+/* Nota aberta com id: pergunta ao servidor se há foto original guardada (só para quem pode mexer, e online). */
+async function _verificarFotoOriginal(id) {
+  _temFotoOriginal = false;
+  if (!id || !sb?.notas?.fotoOriginal || !navigator.onLine || !_podeMexerNaFoto()) return;
+  try {
+    const r = await sb.notas.fotoOriginal(id);
+    if ($('nf-id').value !== id) return;
+    _temFotoOriginal = !!r?.tem_original;
+    _pintarBotoesAjusteFoto();
+  } catch (_) {}
+}
+async function voltarFotoOriginal() {
+  const id = $('nf-id').value;
+  if (!id || !_temFotoOriginal) return;
+  if (!(await pedirConfirmacao('Voltar à foto original?\n\nA foto que chegou primeiro volta a ser o anexo desta nota. O que você digitou no formulário e ainda não salvou continua aqui.'))) return;
+  try {
+    const r = await sb.notas.restaurarFotoOriginal(id);
+    if ($('nf-id').value !== id) return;
+    if (r?.updated_at) _baseFormNota = r.updated_at;   // a volta mudou a nota no servidor: o Salvar do formulário não pode virar conflito
+    const n = _notaPorId(id);
+    if (n && r?.foto_path) { n.foto_path = r.foto_path; if (r.updated_at) n.server_updated_at = r.updated_at; }
+    if (fotoURL) { try { URL.revokeObjectURL(fotoURL); } catch (_) {} }
+    fotoBlob = null; fotoURL = null; fotoExt = _extDeUrl(r?.foto_path || '') || 'jpg'; _fotoAjustada = false;
+    atualizarPreviewFoto(r?.foto_path ? `supabase:${r.foto_path}` : null);
+    if (_lado.id === id && $('nf-lado')?.style.display !== 'none') _abrirLadoNota(id, true);   // tela dividida: mostra a original
+    toast('Foto original de volta ✔');
+  } catch (e) {
+    toast(e?.message || 'Não deu para voltar à foto original agora.', 'err');
+  }
 }
 
 /* Botão manual de ler QR só aparece como RESERVA:
@@ -10865,7 +11230,8 @@ const _GRUPOS = [
 
 /* Locação de Veículos (30/10/2026): categoria só da pasta Faturamento — é a que o gestor pode escolher ao mover uma nota faturada. */
 const _GRUPOS_FAT = [..._GRUPOS, { tipo: 'RDM', subtipo: 'Locação de Veículos', rotulo: 'RDM · Locação de Veículos', nota: 'aluguel de carro' },
-  { tipo: 'RDM', subtipo: 'Contabilidade', rotulo: 'RDM · Contabilidade', nota: 'serviços de contabilidade' }];
+  { tipo: 'RDM', subtipo: 'Contabilidade', rotulo: 'RDM · Contabilidade', nota: 'serviços de contabilidade' },
+  ...IMPOSTOS.map(i => ({ tipo: 'RDM', subtipo: 'Imposto - ' + i, rotulo: 'RDM · Imposto - ' + i, nota: 'imposto' }))];
 
 function corrigirGrupoNota(id) {
   const n = _notaPorId(id);
@@ -11732,8 +12098,13 @@ function abrirFormRepasse(modo = null, pre = null, alvo = null, destino = null) 
     if (t) t.textContent = _repasseTituloCabecalho();
     if (aviso) {
       aviso.style.display = _repasseAlvo ? '' : 'none';
+      /* 13/11/2026: lançar à mão é para ADIANTAR dinheiro sem pedido; pedido se paga pelo sino (já lança sozinho). */
+      const nomeAlvo = esc(_repasseAlvo?.nome || 'colaborador');
+      const aberto = _repasseAlvo ? _pedidoAbertoDe(_repasseAlvo.id, _repasseDestino) : null;
       aviso.innerHTML = _repasseAlvo
-        ? `💰 Lançando para <b>${esc(_repasseAlvo.nome || 'colaborador')}</b> — entra no saldo dele na hora, sem precisar de confirmação.`
+        ? `💰 Lançando para <b>${nomeAlvo}</b> — entra no saldo na hora. Use para <b>adiantar</b> dinheiro sem pedido. Pedido feito por ${nomeAlvo} se paga pelo 🔔 sino, que já lança o valor.`
+          + (aberto ? `<div class="rep-pedido-aberto">⚠️ <b>${nomeAlvo}</b> tem um pedido aberto de <b>${brl(aberto.valor)}</b>${aberto.tipo ? ' (' + esc(aberto.tipo) + ')' : ''} — use o pedido.
+              <button type="button" class="btn btn-sm btn-outline" data-pedido="${_at(aberto.id)}" onclick="_abrirPedidoDoForm(this.dataset.pedido)">Abrir o pedido</button></div>` : '')
         : '';
     }
     /* para outro só existe "recebido": o passo 1 nem entra no caminho
@@ -11801,6 +12172,13 @@ async function _salvarRepasseInterno() {
   };
   /* Padrão contra lançamento duplicado (24/10/2026): mesmo dono, tipo, destino, valor e data de um recebido que já
      existe → pergunta antes. Nunca apaga nada sozinho; a decisão é de quem lança. */
+  /* 13/11/2026: o mesmo valor de um pedido que o gestor acabou de pagar pelo sino quase sempre é o mesmo dinheiro. */
+  if (kind === 'received' && _repasseAlvo) {
+    const pago = _pedidoPagoRecente(_repasseAlvo.id, _repasseDestino, valor);
+    if (pago && !(await pedirConfirmacao({
+      mensagem: `${brl(valor)} já foi lançado quando você pagou o pedido de ${_repasseAlvo.nome || 'colaborador'} em ${fmtDataBR(String(pago.data).slice(0, 10))}.\n\nLançar de novo dobra o valor no saldo.`,
+      confirmar: 'Lançar de novo', cancelar: 'Não lançar', perigo: true }))) return;
+  }
   if (kind === 'received') {
     const dono = _repasseAlvo ? _repasseAlvo.id : user.id;
     const fonte = _repasseAlvo ? repassesEquipe : repasses;
@@ -11993,6 +12371,8 @@ async function ativarNotificacoes(btn) {
     toast('Notificações ligadas neste aparelho ✅');
     await sb.push.testar().catch(() => {});
     if (viewAtual === 'perfil') switchView('perfil');
+    _pintarSinoPush();
+    if (_ehGestorOuAdmin()) _pintarSinoEquipe();
   } catch (e) {
     toast('Não deu para ligar: ' + (e.message || 'erro'), 'err');
   } finally {

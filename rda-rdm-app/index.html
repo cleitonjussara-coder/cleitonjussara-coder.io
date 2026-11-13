@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS">
-  <link rel="manifest" href="manifest.json?v=607">
+  <link rel="manifest" href="manifest.json?v=621">
   <link rel="apple-touch-icon" href="icon-192.png?v=160">
   <link rel="icon" type="image/png" href="icon-192.png?v=160">
   <title>PETERMANN - DESPESAS</title>
@@ -289,6 +289,57 @@ body.tem-banner-sync #app-header{padding-top:2px}   /* o banner de envio já cob
 .notif-tit{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
 .notif-sub{font-size:14px;color:var(--text2);margin-top:2px;line-height:1.4;overflow-wrap:anywhere}
 .notif-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+/* 13/11/2026: pagar pedido já lança — o gestor não lança de novo */
+.notif-pedido-dica{flex-basis:100%;margin:0;font-size:13px}
+.notif-acoes .btn{max-width:100%;white-space:normal}
+.pedido-dica{margin-top:10px;padding:9px 11px;border-radius:10px;background:#e8f1fb;border:1px solid #b5d4f4;color:#0c447c;font-size:13.5px;line-height:1.4}
+.pedido-registrado{padding:14px;border-radius:12px;background:#eaf6e4;border:1px solid #b7dc9f;color:#1f4d0a;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.pedido-registrado-tit{font-weight:700;font-size:18px;margin-bottom:4px}
+.pedido-registrado-fim{font-weight:700;margin-top:6px}
+#rep-alvo{display:block;line-height:1.45;overflow-wrap:anywhere}
+.rep-pedido-aberto{margin-top:8px;padding:9px 10px;border-radius:10px;background:#fff;border:1px solid #f0b46a;color:#7a3b00}
+.rep-pedido-aberto .btn{display:block;margin-top:6px}
+/* 12/11/2026: ligar os avisos do celular dentro do sino + quadro do gestor "Avisos da equipe" */
+.sp-hero{position:relative;overflow:hidden;border-radius:16px;padding:14px 14px 12px;margin:2px 0 12px;color:#eaf8ef;background:linear-gradient(140deg,#14843f 0%,#0b5a2b 60%,#073d1d 100%);box-shadow:0 6px 16px rgba(8,61,30,.25)}
+.sp-hero::after{content:"";position:absolute;right:-34px;top:-34px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(255,255,255,0) 70%);pointer-events:none}
+.sp-hero.sp-bloq{background:linear-gradient(140deg,#c2410c 0%,#7c2d12 100%);box-shadow:0 6px 16px rgba(124,45,18,.25)}
+.sp-top{display:flex;gap:12px;align-items:center}
+.sp-sino{flex:none;width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:25px;transform-origin:50% 12%;animation:spBalanca 2.6s ease-in-out infinite}
+.sp-bloq .sp-sino{animation:none}
+@keyframes spBalanca{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(14deg)}84%{transform:rotate(-12deg)}92%{transform:rotate(6deg)}}
+@media (prefers-reduced-motion:reduce){.sp-sino{animation:none}}
+.sp-hero h4{margin:0;font-size:17px;line-height:1.2;color:#fff}
+.sp-hero .sp-sub{margin:3px 0 0;font-size:13.5px;line-height:1.35;color:inherit;opacity:.88}
+.sp-lista{list-style:none;margin:12px 0;padding:0;display:grid;gap:6px}
+.sp-lista li{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.3;background:rgba(255,255,255,.1);border-radius:10px;padding:7px 10px}
+.sp-passos{margin:10px 0 12px 20px;padding:0;font-size:14px;line-height:1.55}
+.sp-btn{display:block;width:100%;border:0;border-radius:12px;padding:13px 10px;font:inherit;font-size:16px;font-weight:700;background:#fff;color:#0b5a2b;box-shadow:0 3px 0 rgba(0,0,0,.18);cursor:pointer}
+.sp-bloq .sp-btn{color:#7c2d12}
+.sp-btn:disabled{opacity:.6}
+.sp-depois{display:block;margin:8px auto 0;padding:4px 8px;background:none;border:0;color:inherit;opacity:.85;font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer}
+.sp-faixa{display:flex;align-items:center;gap:8px;margin:2px 0 12px;padding:8px 8px 8px 12px;border-radius:999px;font-size:14px;line-height:1.25}
+.sp-faixa.sp-ok{background:#E9F7EE;border:1px solid #9ED7B1;color:#1B4332}
+.sp-faixa.sp-off{background:#FFF7ED;border:1px solid #FDBA74;color:#7C2D12}
+.sp-faixa span.sp-txt{flex:1;min-width:0}
+.sp-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#22a355;box-shadow:0 0 0 4px rgba(34,163,85,.18)}
+.sp-off .sp-dot{background:#ea7a1a;box-shadow:0 0 0 4px rgba(234,122,26,.18)}
+.sp-faixa button{flex:none;background:none;border:0;padding:4px 8px;font:inherit;font-size:13.5px;font-weight:700;color:#14843f;cursor:pointer}
+.sp-off button{color:#9A3412}
+.sp-eq{border:1px solid var(--border);border-radius:14px;padding:12px;margin:0 0 12px}
+.sp-eq-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}
+.sp-eq-hd b{font-size:17px;color:#14843f;white-space:nowrap}
+.sp-barra{height:9px;border-radius:99px;background:#FDE7CF;overflow:hidden;margin:8px 0 4px}
+.sp-barra i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22a355,#14843f)}
+.sp-eq-sub{font-size:13px;color:var(--text2);margin-bottom:4px}
+.sp-pes{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:14.5px}
+.sp-av{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.sp-av.on{background:#E9F7EE;color:#1B4332}.sp-av.off{background:#FFF1E2;color:#9A3412}
+.sp-nome{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.sp-nome small{display:block;font-size:12px;color:var(--text2)}
+.sp-tag{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.sp-tag.on{background:#E9F7EE;color:#1B4332}.sp-tag.off{background:#FFF1E2;color:#9A3412}
+.sp-eq-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sp-eq-acoes .btn{flex:1 1 140px}
 /* Histórico da nota (06/11/2026): antes → depois quebra em qualquer ponto, observação longa não pode estourar a tela */
 .hist-nota-resumo{margin:0;font-size:14.5px;color:var(--text2);overflow-wrap:anywhere}
 .hist-nota-lista{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -566,6 +617,28 @@ select.inp{cursor:pointer}
 .campo-pessoa:last-child{border-bottom:0}
 .campo-pessoa-nome{font-size:16px;font-weight:600;overflow-wrap:anywhere}
 .campo-pessoa-info{font-size:14px;color:var(--text2);line-height:1.45;overflow-wrap:anywhere}
+/* Painel de verificação do campo (12/11/2026): em campo / sem entrada / saíram, no topo */
+.cv-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.cv-kpi{background:var(--surface);border-radius:14px;padding:10px 8px;box-shadow:var(--shadow);text-align:center;text-decoration:none;color:var(--text);min-width:0}
+.cv-kpi b{display:block;font-size:22px;line-height:1.2}
+.cv-kpi small{display:block;font-size:12px;color:var(--text2);line-height:1.25;overflow-wrap:anywhere}
+.cv-kpi.campo{border-top:3px solid var(--success,#2e7d32)}
+.cv-kpi.sem{border-top:3px solid var(--text2)}
+.cv-kpi.saiu{border-top:3px solid var(--primary,#4caf50)}
+.cv-alerta{border-left:3px solid var(--danger)}
+.cv-grupo{padding:4px 0 6px}
+.cv-grupo + .cv-grupo,#cv-sem,#cv-saiu{border-top:1px solid var(--border)}
+.cv-grupo-tit{font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text2);padding:8px 0 2px}
+.cv-grupo-tit span{background:var(--surface2,rgba(255,255,255,.08));border-radius:10px;padding:1px 8px;margin-left:4px}
+.cv-painel .campo-pessoa-nome{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cv-painel .campo-pessoa-nome>span:first-child{min-width:0;overflow-wrap:anywhere}
+.cv-tempo{flex:none;font-size:16px;font-weight:700;color:var(--text)}
+.cv-tempo.ok{color:var(--text2);font-weight:600}
+.cv-longo{border-left:4px solid #ff8a80;padding-left:10px;margin-left:-2px}
+.cv-longo .cv-tempo{color:#ff8a80}
+.cv-compacto{padding:7px 0}
+.cv-compacto .campo-pessoa-nome{font-size:15px}
+.cv-compacto .campo-pessoa-info{font-size:13px}
 /* Planilha dinâmica da atividade em campo (gestor/admin, 08/11/2026) */
 .cp-abas,.cp-chips{display:flex;gap:6px;flex-wrap:wrap}
 .cp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -789,7 +862,7 @@ select.inp{cursor:pointer}
 .ih-mes{display:flex;align-items:center;gap:6px;min-width:0}.ih-mes button{border:0;background:none;color:var(--primary-d);font-size:22px;line-height:1;padding:2px 6px}
 .ih-link{border:0;background:none;padding:2px;font-size:13px;font-weight:700;color:var(--primary-d);white-space:nowrap}
 .ih-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px}
-.ih-lado{border:0;background:rgba(0,0,0,.25);border-radius:10px;padding:7px 8px;color:var(--text);text-align:left;min-width:0}.ih-lado small{display:block;font-size:12.5px;font-weight:800;color:var(--text2)}.ih-lado strong{display:block;font-size:18px;overflow-wrap:anywhere}
+.ih-lado{border:0;background:rgba(0,0,0,.25);border-radius:10px;padding:7px 8px;color:var(--text);text-align:left;min-width:0}.ih-lado small{display:block;font-size:12.5px;font-weight:800;color:var(--text2)}.ih-lado strong{display:block;font-size:clamp(14px,4.6vw,18px);white-space:nowrap}.ih-num{white-space:nowrap}
 .ih-tag{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:800;border-radius:9px;padding:1px 6px;overflow-wrap:anywhere}.ih-tag.receber{background:#ffd166;color:#4a3300}.ih-tag.adiantado{background:#b9e24a;color:#10321c}
 .ih-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
 .ih-dias button{border:0;background:none;color:var(--text2);padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}.ih-dias button:disabled{opacity:.45;cursor:default}.ih-dias small{font-size:11px}
@@ -1884,6 +1957,9 @@ button.arq-lin-abrir:active{background:rgba(201,234,98,.16)}
   background:var(--surface2);
 }
 .foto-thumb{max-width:100%;max-height:180px;border-radius:var(--radius-sm);margin-top:8px}
+.foto-thumb-box{display:block}
+.foto-ajuste-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.foto-ajuste-btns .btn{flex:1 1 140px;min-height:40px}
 /* destaque do "Passo 2: fotografe a nota" (após ler o QR) */
 .foto-btn-wrap.pedir-foto{border-color:var(--primary);border-style:solid;
   animation:pulsoFoto 1.3s ease-in-out infinite}
@@ -2277,6 +2353,8 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 .trilha-sep{flex:0 0 auto;color:#8fb89c;font-size:18px}
 .trilha-atual{flex:0 0 auto;min-height:36px;display:inline-flex;align-items:center;padding:6px 14px;border-radius:999px;
   background:linear-gradient(160deg,#b9e24a,#8fcf2e);color:#0a3a1c;font-size:15px;font-weight:900}
+/* 11/11/2026: nome comprido ("Atividade em campo / Acompanhamento de trabalho solitário") quebra em duas linhas em vez de sair da tela */
+.trilha-atual{flex:0 1 auto;min-width:0;white-space:normal;text-align:center;line-height:1.2}
 #btn-topo{position:fixed;right:14px;bottom:calc(var(--safe-bottom) + 84px);z-index:30;width:48px;height:48px;border-radius:50%;
   background:#083d1e;color:#eaf78f;border:3px solid rgba(185,226,74,.65);font:inherit;font-size:24px;font-weight:900;line-height:1;
   box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;-webkit-tap-highlight-color:transparent;
@@ -2460,7 +2538,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
     <!-- 20/09/2026: cabeçalho = logomarca da empresa (topo.png). O "‹ Início"
          saiu daqui (fica o botão fixo no rodapé); tocar na logo também volta. -->
     <header id="app-header">
-      <img class="hdr-banner" src="topo.png?v=607" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
+      <img class="hdr-banner" src="topo.png?v=621" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
       <div class="sync-indicator hdr-sync">
         <div class="sync-dot online" id="sync-dot"></div>
         <span id="sync-txt">online</span>
@@ -2654,6 +2732,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
   </div>
   <div class="crop-ft">
     <button type="button" class="btn btn-outline" id="crop-inteira">Foto inteira</button>
+    <button type="button" class="btn btn-outline" id="crop-cantos" style="display:none">⬚ Cantos</button>
     <button type="button" class="btn btn-primary" id="crop-usar">Usar recorte</button>
   </div>
 </div>
@@ -2733,6 +2812,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
       <button type="button" class="btn btn-sm btn-outline" onclick="_ladoNotaZoom(1)" aria-label="Aumentar">＋</button>
       <button type="button" class="btn btn-sm btn-outline" onclick="_ladoNotaGirar()" aria-label="Girar">⟳ Girar</button>
       <button type="button" class="btn btn-sm btn-outline" id="nf-lado-abrir" onclick="verFoto($('nf-id').value)" aria-label="Abrir o anexo inteiro">⤢ Abrir</button>
+      <button type="button" class="btn btn-sm btn-outline" id="nf-lado-editar" style="display:none" onclick="ajustarFotoNota()" aria-label="Editar a foto: girar, recortar e melhorar">✏️ Editar foto</button>
     </div>
     <div class="nf-lado-vista" id="nf-lado-vista"></div>
   </div>
@@ -3207,44 +3287,45 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 
 <!-- ═══════════ SCRIPTS ═══════════ -->
 <!-- Supabase e jsQR carregados no boot (essenciais) -->
-<script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx" crossorigin="anonymous"></script>
 <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-<script defer src="js/api.js?v=607"></script>
-<script defer src="js/db.js?v=607"></script>
-<script defer src="js/nfce.js?v=607"></script>
-<script defer src="js/sefaz.js?v=607"></script>
-<script defer src="js/brasilapi.js?v=607"></script>
-<script defer src="js/ocr.js?v=607"></script>
-<script defer src="js/scanner.js?v=607"></script>
-<script defer src="js/foto-branca.js?v=607"></script>
-<script defer src="js/recorte.js?v=607"></script>
-<script defer src="js/excel.js?v=607"></script>
-<script defer src="js/gestor.js?v=607"></script>
-<script defer src="js/frota.js?v=607"></script>
-<script defer src="js/frota-painel.js?v=607"></script>
-<script defer src="js/frota-planilha.js?v=607"></script>
-<script defer src="js/ponto.js?v=607"></script>
-<script defer src="js/campo.js?v=607"></script>
-<script defer src="js/rastreio.js?v=607"></script>
-<script defer src="js/repasses-equipe.js?v=607"></script>
-<script defer src="js/fechamento.js?v=607"></script>
-<script defer src="js/busca.js?v=607"></script>
-<script defer src="js/gdrive.js?v=607"></script>
+<script defer src="js/api.js?v=621"></script>
+<script defer src="js/db.js?v=621"></script>
+<script defer src="js/nfce.js?v=621"></script>
+<script defer src="js/sefaz.js?v=621"></script>
+<script defer src="js/brasilapi.js?v=621"></script>
+<script defer src="js/ocr.js?v=621"></script>
+<script defer src="js/scanner.js?v=621"></script>
+<script defer src="js/foto-branca.js?v=621"></script>
+<script defer src="js/recorte.js?v=621"></script>
+<script defer src="js/editor-foto.js?v=621"></script>
+<script defer src="js/excel.js?v=621"></script>
+<script defer src="js/gestor.js?v=621"></script>
+<script defer src="js/frota.js?v=621"></script>
+<script defer src="js/frota-painel.js?v=621"></script>
+<script defer src="js/frota-planilha.js?v=621"></script>
+<script defer src="js/ponto.js?v=621"></script>
+<script defer src="js/campo.js?v=621"></script>
+<script defer src="js/rastreio.js?v=621"></script>
+<script defer src="js/repasses-equipe.js?v=621"></script>
+<script defer src="js/fechamento.js?v=621"></script>
+<script defer src="js/busca.js?v=621"></script>
+<script defer src="js/gdrive.js?v=621"></script>
 <!-- 26/09/2026: primeira tela migrada pra componente (Svelte) — Como usar o app -->
-<script defer src="js/svelte-ajuda.js?v=607"></script>
+<script defer src="js/svelte-ajuda.js?v=621"></script>
 <!-- 27/09/2026: segunda tela migrada — Histórico -->
-<script defer src="js/svelte-historico.js?v=607"></script>
+<script defer src="js/svelte-historico.js?v=621"></script>
 <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-<script defer src="js/svelte-arquivos.js?v=607"></script>
+<script defer src="js/svelte-arquivos.js?v=621"></script>
 <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-<script defer src="js/svelte-perfil.js?v=607"></script>
-<script defer src="js/app.js?v=607"></script>
-<script defer src="js/instalar.js?v=607"></script>
+<script defer src="js/svelte-perfil.js?v=621"></script>
+<script defer src="js/app.js?v=621"></script>
+<script defer src="js/instalar.js?v=621"></script>
 
 <!-- Service Worker — com auto-atualização -->
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js?v=607').then(reg => {
+    navigator.serviceWorker.register('sw.js?v=621').then(reg => {
       // procura atualização assim que carrega e quando volta o foco
       reg.update().catch(() => {});
       // quando um SW novo assume o controle, recarrega a página uma vez

@@ -7,7 +7,7 @@ import js from "@eslint/js";
 
 // Definidos no topo do app.js e usados nos outros arquivos.
 const doApp = [
-  "$", "MESES", "PAPEL_NOME", "_at", "_selNotas", "brl", "esc", "fmtData",
+  "$", "MESES", "_scriptCdn", "PAPEL_NOME", "_at", "_selNotas", "brl", "esc", "fmtData",
   "_carregarMiniaturas", "_comprimirImagem", "_ehGestorOuAdmin", "_registraCampo", "_imagemParaIa", "_normalizarOrientacao",
   "_repasseEhRecebido", "_selNotasAtualizar", "_voltarRodape", "abrirCameraNota", "cardNotaHTML",
   "excluirRepassesDeOutro", "fmtDataBR", "garantirNotasNaLista", "irParaMesAtualEquipe", "irParaMesEquipe",
@@ -47,6 +47,7 @@ export default [
         NFCE: "readonly",
         OCR: "readonly",
         Recorte: "readonly",
+        EditorFoto: "readonly",
         FotoBranca: "readonly",
         BrasilAPI: "readonly",
         GDrive: "readonly",
