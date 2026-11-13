@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { docs, avisos, colaboradores } from './api.js';
+  import { copiarArquivo } from './arquivo.js';
 
   /* modo 'documento' (PDF, contrato ou ciência) ou 'aviso' (texto, anexo opcional) */
   let { modo = 'documento', liberadoPara = 'gestao', onfeito } = $props();
@@ -36,9 +37,12 @@
     }
   });
 
-  function escolher(ev) {
-    arquivo = ev.currentTarget.files?.[0] ?? null;
-    erro = '';
+  async function escolher(ev) {
+    const campo = ev.currentTarget; // depois do await o evento perde o currentTarget
+    const r = await copiarArquivo(campo.files?.[0]);
+    campo.value = '';
+    erro = r.erro ?? '';
+    arquivo = r.arquivo ?? null;
     if (arquivo && modo === 'documento' && !titulo.trim()) titulo = arquivo.name.replace(/\.[^.]+$/, '');
   }
 

@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { docs, mascararEmail } from './api.js';
+  import { copiarArquivo } from './arquivo.js';
   import QuadroAssinatura from './QuadroAssinatura.svelte';
 
   let { id, usuario, onfeito } = $props();
@@ -50,8 +51,12 @@
     }
   }
 
-  function escolherSelfie(ev) {
-    const f = ev.currentTarget.files?.[0];
+  async function escolherSelfie(ev) {
+    const campo = ev.currentTarget; // depois do await o evento perde o currentTarget
+    const r = await copiarArquivo(campo.files?.[0]);
+    campo.value = '';
+    if (r.erro) { erro = r.erro; return; }
+    const f = r.arquivo;
     if (!f) return;
     if (selfieUrl) URL.revokeObjectURL(selfieUrl);
     selfie = f;

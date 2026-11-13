@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { docs, abrirEmAba } from './api.js';
+  import { copiarArquivo } from './arquivo.js';
 
   let { id, onapp, onfeito } = $props();
 
@@ -28,9 +29,12 @@
     }
   }
 
-  function escolher(ev) {
-    arquivo = ev.currentTarget.files?.[0] ?? null;
-    erro = '';
+  async function escolher(ev) {
+    const campo = ev.currentTarget; // depois do await o evento perde o currentTarget
+    const r = await copiarArquivo(campo.files?.[0]);
+    campo.value = '';
+    erro = r.erro ?? '';
+    arquivo = r.arquivo ?? null;
   }
 
   async function enviar() {
