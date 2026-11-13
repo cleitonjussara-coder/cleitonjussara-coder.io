@@ -57,6 +57,7 @@ class BackupFotosDiarioTest extends TestCase
         Artisan::call('migrate', ['--force' => true]);
 
         Storage::fake('fotos');
+        Storage::fake('documentos');   // sem isso o disco real (cacheado por outros testes) vaza para dentro do zip
         $this->travelTo(Carbon::parse('2026-11-05 05:45:00', 'UTC'));   // 02:45 em Brasília
     }
 
@@ -941,6 +942,53 @@ class BackupFotosDiarioTest extends TestCase
         $this->assertSame('velha', $this->lerDoZip($r['arquivo'], 'fotos/a/velha.jpg'));
         $this->assertStringStartsWith('SQLite format 3', $this->lerDoZip($r['arquivo'], 'database.sqlite'));
         $this->assertStringContainsString('fotos/          : 4 anexos', $this->lerDoZip($r['arquivo'], 'LEIA-ME.txt'));
+    }
+
+    /* ── disco documentos (contratos, selfies, comprovantes) ─── */
+
+    public function test_backup_completo_leva_documentos(): void
+    {
+        Storage::fake('documentos');
+        Storage::disk('documentos')->put('originais/x.pdf', 'contrato');
+        $this->foto('a/nova.jpg', '2026-11-04 12:00:00', 'nova');
+
+        $r = app(BackupCompleto::class)->gerar($this->pasta().'/petermann-2026-11-05-0330.zip');
+
+        $entradas = $this->entradasDoZip($r['arquivo']);
+        $this->assertContains('documentos/originais/x.pdf', $entradas);
+        $this->assertContains('fotos/a/nova.jpg', $entradas);
+        $this->assertSame('contrato', $this->lerDoZip($r['arquivo'], 'documentos/originais/x.pdf'));
+        $this->assertSame(1, $r['fotos'], 'o contador de fotos não conta documentos');
+        $this->assertSame(1, $r['documentos']);
+        $this->assertStringContainsString('documentos/', $this->lerDoZip($r['arquivo'], 'LEIA-ME.txt'));
+    }
+
+    public function test_backup_completo_sem_documentos_segue_sem_a_pasta(): void
+    {
+        Storage::fake('documentos');   // disco existe e está vazio
+        $this->foto('a/nova.jpg', '2026-11-04 12:00:00', 'nova');
+
+        $r = app(BackupCompleto::class)->gerar($this->pasta().'/petermann-2026-11-05-0330.zip');
+
+        $this->assertSame(['LEIA-ME.txt', 'database.sqlite', 'fotos/a/nova.jpg'], $this->entradasDoZip($r['arquivo']));
+        $this->assertSame(0, $r['documentos']);
+    }
+
+    public function test_documentos_nao_entram_no_zip_so_banco_nem_no_das_fotos(): void
+    {
+        Storage::fake('documentos');
+        Storage::disk('documentos')->put('originais/x.pdf', 'contrato');
+        $this->foto('a/nova.jpg', '2026-11-04 12:00:00', 'nova');
+        $this->completoNaPasta();
+
+        $banco = app(BackupCompleto::class)->gerarBanco($this->pasta().'/banco-2026-11-05-0245.zip');
+        $fotos = app(BackupCompleto::class)->gerarFotos($this->pasta().'/'.self::ZIP_DO_DIA);
+
+        foreach ([$banco['arquivo'], $fotos['arquivo']] as $zip) {
+            foreach ($this->entradasDoZip($zip) as $e) {
+                $this->assertStringStartsNotWith('documentos/', $e);
+            }
+        }
     }
 
     /* ── avisos ──────────────────────────────────────────────── */

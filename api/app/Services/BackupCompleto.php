@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use ZipArchive;
 
@@ -113,11 +114,18 @@ class BackupCompleto
             $this->guardarFoto($zip, $caminho, $rel);
             $fotos++;
         }
-        $zip->addFromString('LEIA-ME.txt', $this->leiaMe($fotos));
+        // Contratos, selfies e comprovantes do módulo Documentos: só o completo leva (disco privado 'documentos').
+        $documentos = 0;
+        foreach ($this->documentosDoDisco() as $rel => $caminho) {
+            $zip->addFile($caminho, 'documentos/'.$rel);
+            $zip->setCompressionName('documentos/'.$rel, ZipArchive::CM_STORE);
+            $documentos++;
+        }
+        $zip->addFromString('LEIA-ME.txt', $this->leiaMe($fotos, $documentos));
         $zip->close();
         @unlink($tmpDb);
 
-        return ['arquivo' => $destino, 'fotos' => $fotos, 'bytes' => filesize($destino) ?: 0];
+        return ['arquivo' => $destino, 'fotos' => $fotos, 'documentos' => $documentos, 'bytes' => filesize($destino) ?: 0];
     }
 
     /**
@@ -348,6 +356,22 @@ class BackupCompleto
         }
     }
 
+    /** Arquivos do disco 'documentos': caminho dentro de documentos/ => caminho real. Sem pasta, não rende nada. */
+    private function documentosDoDisco(): \Generator
+    {
+        $raiz = rtrim(Storage::disk('documentos')->path(''), '/\\');
+        if (! is_dir($raiz)) {
+            return;
+        }
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($raiz, \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            /** @var \SplFileInfo $f */
+            if ($f->isFile()) {
+                yield str_replace('\\', '/', substr($f->getPathname(), strlen($raiz) + 1)) => $f->getPathname();
+            }
+        }
+    }
+
     /** addFile só anota o caminho e o close() copia em fluxo: zip grande não passa pela memória do PHP. */
     private function guardarFoto(ZipArchive $zip, string $caminho, string $rel): void
     {
@@ -471,13 +495,15 @@ class BackupCompleto
         return is_file($p) ? $p : null;
     }
 
-    private function leiaMe(int $fotos): string
+    private function leiaMe(int $fotos, int $documentos = 0): string
     {
         return "Backup do Petermann App — ".now(PontoCalculo::TZ)->format('d/m/Y H:i')."\n\n"
             ."database.sqlite : o banco inteiro (notas, repasses, colaboradores, frota, ponto)\n"
-            ."fotos/          : {$fotos} anexos, na mesma estrutura do servidor (<colaborador>/<nota>.ext)\n\n"
+            ."fotos/          : {$fotos} anexos, na mesma estrutura do servidor (<colaborador>/<nota>.ext)\n"
+            ."documentos/     : {$documentos} arquivos do módulo Documentos (contratos, selfies, comprovantes)\n\n"
             ."Para restaurar: copiar database.sqlite para api-petermann/database/ e a pasta fotos/\n"
-            ."para api-petermann/storage/app/fotos/ (as miniaturas são refeitas sozinhas).\n";
+            ."para api-petermann/storage/app/fotos/ (as miniaturas são refeitas sozinhas).\n"
+            ."Copiar também a pasta documentos/ para api-petermann/storage/app/documentos/.\n";
     }
 
     private function leiaMeBanco(): string
