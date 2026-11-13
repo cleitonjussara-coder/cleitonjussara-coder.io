@@ -30,6 +30,13 @@ namespace Tests\Feature\Documentos\Pdf;
  *   'mediaBoxPai'   => texto da /MediaBox do /Pages (padrão '[0 0 595 842]'; '' tira)
  *   'extraPaginas'  => [i => texto extra no dicionário da página i (1-based)]
  *   'eolXref'       => fim de linha das entradas da tabela clássica ("\r\n" padrão; " \n", "\n"...)
+ * opcoes só de documento():
+ *   'emObjStm'      => [nums] que vão para o /ObjStm (formato comprimido)
+ *   'geracoes'      => [num => geração] (objetos fora do ObjStm; padrão 0)
+ *   'larguras'      => [0, 4, 2] grava /W sem o campo de tipo (sem ObjStm)
+ * opcoes de assinado():
+ *   'referencia'    => texto que substitui o /Reference do /Sig (ex.: FieldMDP)
+ *   'extraCampo'    => texto extra no dicionário do campo de assinatura (ex.: '/Lock << ... >>')
  */
 final class GeradorPdfTeste
 {
@@ -108,7 +115,7 @@ final class GeradorPdfTeste
     }
 
     /** Revisão incremental "assinada" sobre um documento do layout padrão. */
-    public static function assinado(string $base, bool $docMdp = false, ?int $paginas = null): string
+    public static function assinado(string $base, bool $docMdp = false, ?int $paginas = null, array $opcoes = []): string
     {
         [, , $size] = self::infoUltima($base);
         if ($paginas === null) {
@@ -123,6 +130,7 @@ final class GeradorPdfTeste
         $reference = $docMdp
             ? ' /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 1 /V /1.2 >> >>]'
             : '';
+        $reference = $opcoes['referencia'] ?? $reference;
         $placeholder = '[0 0000000000 0000000000 0000000000]';
         $objetos = [
             1 => '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields ['.$campo.' 0 R] /SigFlags 3 >>'
@@ -130,7 +138,7 @@ final class GeradorPdfTeste
             3 => self::corpoPagina($paginas, 1, '/Annots ['.$campo.' 0 R]'),
             $sig => '<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange '.$placeholder
                 .' /Contents <'.str_repeat('0', 512).'> /M (D:20261113120000-03\'00\') /Name (Teste)'.$reference.' >>',
-            $campo => '<< /Type /Annot /Subtype /Widget /FT /Sig /T (Assinatura1) /V '.$sig.' 0 R /F 132 /Rect [0 0 0 0] /P 3 0 R >>',
+            $campo => '<< /Type /Annot /Subtype /Widget /FT /Sig /T (Assinatura1) /V '.$sig.' 0 R /F 132 /Rect [0 0 0 0] /P 3 0 R '.($opcoes['extraCampo'] ?? '').' >>',
         ];
         $pdf = self::incremento($base, $objetos);
 
@@ -185,8 +193,9 @@ final class GeradorPdfTeste
             if (in_array($num, $emStm, true)) {
                 continue;
             }
-            $offsets[$num] = [1, strlen($out), 0];
-            $out .= "$num 0 obj\n$corpo\nendobj\n";
+            $gen = $opcoes['geracoes'][$num] ?? 0;
+            $offsets[$num] = [1, strlen($out), $gen];
+            $out .= "$num $gen obj\n$corpo\nendobj\n";
         }
         $size = max($sizeAnterior, ($objetos ? max(array_keys($objetos)) : 0) + 1);
 
@@ -198,14 +207,14 @@ final class GeradorPdfTeste
                 $out .= "0 $size\n";
                 for ($n = 0; $n < $size; $n++) {
                     $out .= isset($offsets[$n])
-                        ? sprintf('%010d %05d n', $offsets[$n][1], 0).$eol
+                        ? sprintf('%010d %05d n', $offsets[$n][1], $offsets[$n][2]).$eol
                         : sprintf('%010d %05d f', 0, $n === 0 ? 65535 : 0).$eol;
                 }
             } else {
                 foreach (self::faixas(array_keys($offsets)) as [$ini, $qtd]) {
                     $out .= "$ini $qtd\n";
                     for ($n = $ini; $n < $ini + $qtd; $n++) {
-                        $out .= sprintf('%010d %05d n', $offsets[$n][1], 0).$eol;
+                        $out .= sprintf('%010d %05d n', $offsets[$n][1], $offsets[$n][2]).$eol;
                     }
                 }
             }
@@ -242,14 +251,19 @@ final class GeradorPdfTeste
 
         $nums = $prev === null ? range(0, $size - 1) : array_keys($offsets);
         $faixas = $prev === null ? [[0, $size]] : self::faixas($nums);
+        $w0 = $opcoes['larguras'][0] ?? 1;   // 0: sem campo de tipo (todas as entradas são tipo 1)
+        $largura = $w0 + 6;
         $linhas = '';
-        $anterior = str_repeat("\0", 7);
+        $anterior = str_repeat("\0", $largura);
         foreach ($faixas as [$ini, $qtd]) {
             for ($n = $ini; $n < $ini + $qtd; $n++) {
                 [$t, $c2, $c3] = $offsets[$n] ?? [0, 0, $n === 0 ? 65535 : 0];
-                $linha = chr($t).pack('N', $c2).pack('n', $c3);
+                if ($w0 === 0 && $t === 2) {
+                    throw new \InvalidArgumentException('Com /W [0 ...] não há objetos comprimidos.');
+                }
+                $linha = ($w0 ? chr($t) : '').pack('N', $c2).pack('n', $c3);
                 $filtrada = chr(2);   // PNG "Up"
-                for ($i = 0; $i < 7; $i++) {
+                for ($i = 0; $i < $largura; $i++) {
                     $filtrada .= chr((ord($linha[$i]) - ord($anterior[$i])) & 0xFF);
                 }
                 $linhas .= $filtrada;
@@ -257,8 +271,8 @@ final class GeradorPdfTeste
             }
         }
         $index = implode(' ', array_map(fn ($f) => $f[0].' '.$f[1], $faixas));
-        $dict = '<< /Type /XRef /Size '.$size.' /W [1 4 2] /Index ['.$index.'] /Filter /FlateDecode'
-            .' /DecodeParms << /Predictor 12 /Columns 7 >>';
+        $dict = '<< /Type /XRef /Size '.$size.' /W ['.$w0.' 4 2] /Index ['.$index.'] /Filter /FlateDecode'
+            .' /DecodeParms << /Predictor 12 /Columns '.$largura.' >>';
         foreach ($trailer as $k => $v) {
             $dict .= " /$k $v";
         }

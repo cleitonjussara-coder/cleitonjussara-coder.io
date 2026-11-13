@@ -12,7 +12,9 @@ namespace App\Documentos\Pdf;
  *
  * Modelo de valores (objeto() e serializar()):
  *   dicionário   → array associativo, chaves SEM a barra ('Type' => '/Page');
- *                  dicionário vazio → ['__dict' => true] (para não confundir com array vazio)
+ *                  dicionário vazio → ['__dict' => true] (para não confundir com array vazio);
+ *                  chave numérica (/0, /-3) ou começando com "__" ganha o prefixo '__k'
+ *                  ('/0' → '__k0', '/__ref' → '__k__ref'); serializar tira o prefixo
  *   array        → lista PHP
  *   nome         → string PHP começando com '/' (já sem #xx: '/A#20B' vira '/A B')
  *   string       → ['__str' => bytes]; hexadecimal → ['__str' => bytes, '__hex' => true]
@@ -26,6 +28,8 @@ namespace App\Documentos\Pdf;
 final class LeitorPdf
 {
     private const MAX_REVISOES = 1000;
+
+    private const MAX_ENTRADAS = 10_000_000;
 
     /** @var array<int, array{0:int,1:int,2:int}> num => [tipo 0|1|2, offset|stm, gen|índice] */
     private array $xref = [];
@@ -102,6 +106,14 @@ final class LeitorPdf
         }
     }
 
+    /** Geração do objeto pela tabela (revisão mais nova): 0 se comprimido em /ObjStm ou inexistente. */
+    public function geracao(int $num): int
+    {
+        $e = $this->xref[$num] ?? null;
+
+        return $e === null || $e[0] === 2 ? 0 : $e[2];
+    }
+
     public function paginas(): int
     {
         return count($this->folhas);
@@ -140,7 +152,14 @@ final class LeitorPdf
         ];
     }
 
-    /** Há assinatura de certificação /DocMDP com /P 1 (nenhuma alteração permitida)? */
+    /**
+     * Alguma assinatura proíbe alterações? true quando uma assinatura (achada em /Perms /DocMDP do
+     * catálogo ou em campo /FT /Sig do /AcroForm com /V, /Kids percorridos e /FT herdado) tem
+     * /Reference com /TransformMethod /DocMDP ou /FieldMDP e /TransformParams /P 1, ou quando um campo
+     * de assinatura tem /Lock com /P 1.
+     * Não cobre: widgets de assinatura só nas /Annots das páginas (fora do /AcroForm) e objetos
+     * /Type /Sig soltos (não se varre o arquivo para não decodificar imagens).
+     */
     public function proibeAlteracoes(): bool
     {
         return $this->protegido($this->buscarDocMdpP1(...));
@@ -173,6 +192,9 @@ final class LeitorPdf
             if ($ft === '/Sig' && isset($campo['V'])) {
                 $assinaturas[] = $campo['V'];
             }
+            if ($ft === '/Sig' && self::ehP1($this->resolver($campo['Lock'] ?? null), $this)) {
+                return true;
+            }
             foreach ($this->lista($campo['Kids'] ?? []) as $filho) {
                 $pilha[] = [$filho, $ft];
             }
@@ -182,18 +204,27 @@ final class LeitorPdf
             $sig = $this->resolver($sig);
             foreach ($this->lista(is_array($sig) ? ($sig['Reference'] ?? []) : []) as $r) {
                 $r = $this->resolver($r);
-                if (! is_array($r) || ($r['TransformMethod'] ?? null) !== '/DocMDP') {
+                if (! is_array($r) || ! in_array($r['TransformMethod'] ?? null, ['/DocMDP', '/FieldMDP'], true)) {
                     continue;
                 }
-                $params = $this->resolver($r['TransformParams'] ?? null);
-                $p = is_array($params) ? $this->resolver($params['P'] ?? 2) : 2;
-                if ($p === 1 || $p === 1.0) {
+                if (self::ehP1($this->resolver($r['TransformParams'] ?? null), $this)) {
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    /** Dicionário com /P 1 (sem /P vale 2, o padrão da norma)? */
+    private static function ehP1(mixed $dict, self $leitor): bool
+    {
+        if (! is_array($dict) || ! isset($dict['P'])) {
+            return false;
+        }
+        $p = $leitor->resolver($dict['P']);
+
+        return $p === 1 || $p === 1.0;
     }
 
     /** Valor PHP (modelo acima) → texto PDF. Streams não são serializados. */
@@ -247,6 +278,10 @@ final class LeitorPdf
         foreach ($valor as $chave => $v) {
             if ($chave === '__dict') {
                 continue;
+            }
+            $chave = (string) $chave;
+            if (str_starts_with($chave, '__k')) {
+                $chave = substr($chave, 3);   // chave escapada pelo Tokenizador
             }
             $partes[] = self::serializar('/'.$chave).' '.self::serializar($v);
         }
@@ -379,12 +414,24 @@ final class LeitorPdf
         }
         $dados = $stream['dados'];
         $largura = array_sum($w);
+        if ($largura === 0) {
+            throw new PdfNaoSuportado('/W sem largura.');
+        }
+        // Total de entradas limitado antes do laço: arquivo pequeno não pode pedir milhões de entradas.
+        $total = 0;
+        for ($k = 0; $k < count($index); $k += 2) {
+            $qtd = $index[$k + 1] ?? null;
+            if (! is_int($index[$k]) || ! is_int($qtd) || $index[$k] < 0 || $qtd < 0) {
+                throw new PdfNaoSuportado('/Index inválido.');
+            }
+            $total += $qtd;
+        }
+        if ($total > $size || $total > self::MAX_ENTRADAS || $total > intdiv(strlen($dados), $largura)) {
+            throw new PdfNaoSuportado('/Index maior que o xref stream.');
+        }
         $pos = 0;
         for ($k = 0; $k < count($index); $k += 2) {
             [$ini, $qtd] = [$index[$k], $index[$k + 1]];
-            if (! is_int($ini) || ! is_int($qtd)) {
-                throw new PdfNaoSuportado('/Index inválido.');
-            }
             for ($i = 0; $i < $qtd; $i++, $pos += $largura) {
                 if ($pos + $largura > strlen($dados)) {
                     throw new PdfNaoSuportado('Xref stream curto.');
@@ -430,9 +477,12 @@ final class LeitorPdf
         $this->carregando[$num] = true;
         try {
             if ($entrada[0] === 1) {
-                [$lido, , $valor] = $this->lerIndireto($entrada[1]);
+                [$lido, $gen, $valor] = $this->lerIndireto($entrada[1]);
                 if ($lido !== $num) {
                     throw new PdfNaoSuportado("Offset do objeto $num aponta para o objeto $lido.");
+                }
+                if ($gen !== $entrada[2]) {
+                    $valor = null;   // geração diferente da tabela = objeto inexistente
                 }
             } else {
                 $valor = $this->objetoComprimido($entrada[1], $entrada[2], $num);
@@ -575,7 +625,8 @@ final class LeitorPdf
     private function resolver(mixed $v): mixed
     {
         for ($i = 0; is_array($v) && isset($v['__ref']) && $i < 32; $i++) {
-            $v = $this->carregarObjeto((int) $v['__ref'][0]);
+            [$num, $gen] = $v['__ref'];
+            $v = $gen === $this->geracao($num) ? $this->carregarObjeto($num) : null;
         }
 
         return $v;
@@ -598,7 +649,7 @@ final class LeitorPdf
                 throw new PdfNaoSuportado('Árvore de páginas em laço.');
             }
             $vistos[$num] = true;
-            $no = $this->carregarObjeto($num);
+            $no = $gen === $this->geracao($num) ? $this->carregarObjeto($num) : null;
             if (! is_array($no) || array_is_list($no) || isset($no['__stream'])) {
                 throw new PdfNaoSuportado("Nó de página $num ilegível.");
             }
@@ -609,7 +660,7 @@ final class LeitorPdf
             }
             $kids = $this->resolver($no['Kids'] ?? null);
             if (($no['Type'] ?? null) === '/Page' || ! is_array($kids)) {
-                $this->folhas[] = ['num' => $num, 'gen' => $gen, 'herdado' => $herdado];
+                $this->folhas[] = ['num' => $num, 'gen' => $this->geracao($num), 'herdado' => $herdado];
 
                 continue;
             }

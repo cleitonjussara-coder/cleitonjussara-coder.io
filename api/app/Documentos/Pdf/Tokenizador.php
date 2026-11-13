@@ -159,6 +159,9 @@ final class Tokenizador
                 throw new PdfNaoSuportado('Chave de dicionário não é nome.');
             }
             $chave = substr($this->nome(), 1);
+            if (str_starts_with($chave, '__') || preg_match('/^-?\d+$/', $chave)) {
+                $chave = '__k'.$chave;   // o PHP viraria em chave int (vira lista) ou colidiria com marcador
+            }
             $dict[$chave] = $this->valor($prof + 1);
         }
     }

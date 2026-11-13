@@ -231,4 +231,147 @@ class LeitorPdfTest extends TestCase
         $this->assertSame('<< >>', LeitorPdf::serializar($v['Vazio']));
         $this->assertSame('[]', LeitorPdf::serializar($v['VazioA']));
     }
+
+    // ------------------------------------------------------------------ fix round 1
+
+    /** PDF mínimo cuja única tabela é um xref stream (objeto 1) com o dicionário e os dados dados. */
+    private static function xrefStreamCru(string $extra, string $dados): string
+    {
+        $cab = "%PDF-1.7\n";
+        $obj = "1 0 obj\n<< /Type /XRef /Size 2 /Root 1 0 R $extra /Length ".strlen($dados)." >>\nstream\n$dados\nendstream\nendobj\n";
+
+        return $cab.$obj."startxref\n".strlen($cab)."\n%%EOF\n";
+    }
+
+    /** ~1 GB de zeros comprimidos (≈1 MB), gerado em pedaços para não estourar a memória do teste. */
+    private static function bombaDeflate(): string
+    {
+        static $bomba = null;
+        if ($bomba === null) {
+            $ctx = deflate_init(ZLIB_ENCODING_DEFLATE, ['level' => 9]);
+            $pedaco = str_repeat("\0", 1 << 20);
+            $bomba = '';
+            for ($i = 0; $i < 1024; $i++) {
+                $bomba .= deflate_add($ctx, $pedaco, ZLIB_NO_FLUSH);
+            }
+            $bomba .= deflate_add($ctx, '', ZLIB_FINISH);
+        }
+
+        return $bomba;
+    }
+
+    private function assertRecusa(string $bytes, string $caso): void
+    {
+        try {
+            LeitorPdf::abrir($bytes);
+            $this->fail("$caso deveria ser recusado");
+        } catch (PdfNaoSuportado) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function test_xref_stream_hostil_nao_esgota_memoria(): void
+    {
+        $antes = memory_get_peak_usage();
+        $this->assertRecusa(self::xrefStreamCru('/W [0 0 0] /Index [0 100000000]', ''), 'W zerado');
+        $this->assertRecusa(self::xrefStreamCru('/W [1 4 2] /Index [0 100000000]', str_repeat("\1", 7)), 'Index gigante');
+        $this->assertRecusa(self::xrefStreamCru('/W [1 4 2] /Index [0 5]', str_repeat("\1", 35)), 'Index maior que /Size');
+        $this->assertRecusa(self::xrefStreamCru(
+            '/W [1 4 2] /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 200000000 >>',
+            gzcompress(str_repeat("\0", 1000)),
+        ), 'Columns gigante');
+        $this->assertLessThan(32 * 1024 * 1024, memory_get_peak_usage() - $antes);
+    }
+
+    public function test_bomba_deflate_vira_pdf_nao_suportado(): void
+    {
+        $bomba = self::bombaDeflate();
+        $this->assertLessThan(2 * 1024 * 1024, strlen($bomba));
+        $antes = memory_get_peak_usage();
+
+        $this->assertRecusa(self::xrefStreamCru('/W [1 4 2] /Filter /FlateDecode', $bomba), 'bomba no xref stream');
+
+        // Num stream comum, a bomba fica crua (não decodificada) em vez de estourar a memória.
+        $objetos = GeradorPdfTeste::paginasPadrao(1);
+        $objetos[5] = GeradorPdfTeste::stream('<< /Filter /FlateDecode >>', $bomba);
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']));
+        $stream = $leitor->objeto(5);
+        $this->assertFalse($stream['decodificado']);
+        $this->assertSame($bomba, $stream['dados']);
+
+        $this->assertLessThan(100 * 1024 * 1024, memory_get_peak_usage() - $antes);
+    }
+
+    public function test_chaves_numericas_e_com_sublinhado_ida_e_volta(): void
+    {
+        $objetos = GeradorPdfTeste::paginasPadrao(1);
+        $objetos[5] = '<< /0 /A /1 /B >>';
+        $objetos[6] = '<< /__ref /A /__dict 1 /__k0 /C /-3 /D /Tipo /Y >>';
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']));
+
+        $numericas = $leitor->objeto(5);
+        $this->assertSame(['__k0' => '/A', '__k1' => '/B'], $numericas);
+        $sublinhado = $leitor->objeto(6);
+        $this->assertSame('/Y', $sublinhado['Tipo']);
+        $this->assertArrayNotHasKey('__ref', $sublinhado);
+        $this->assertArrayNotHasKey('__dict', $sublinhado);
+
+        $this->assertSame('<< /0 /A /1 /B >>', LeitorPdf::serializar($numericas));
+        $objetos[7] = LeitorPdf::serializar($sublinhado);
+        $this->assertStringContainsString('/__ref /A', $objetos[7]);
+        $outro = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']));
+        $this->assertSame($sublinhado, $outro->objeto(7));
+    }
+
+    public function test_geracao_maior_que_zero(): void
+    {
+        $objetos = GeradorPdfTeste::paginasPadrao(2);
+        $objetos[2] = str_replace('4 0 R', '4 3 R', $objetos[2]);
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R'], 'classico', ['geracoes' => [4 => 3]]));
+
+        $this->assertSame(3, $leitor->geracao(4));
+        $this->assertSame(0, $leitor->geracao(3));
+        $this->assertSame(3, $leitor->pagina(2)['gen']);
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(2)['mediaBox']);
+
+        // Referência com geração errada = objeto inexistente: a árvore de páginas fica quebrada.
+        $quebrado = GeradorPdfTeste::paginasPadrao(2);
+        $this->assertRecusa(GeradorPdfTeste::documento($quebrado, ['Root' => '1 0 R'], 'classico', ['geracoes' => [4 => 3]]), 'geração errada nos /Kids');
+
+        // Compactado em ObjStm: geração 0.
+        $this->assertSame(0, LeitorPdf::abrir(GeradorPdfTeste::comprimido(3))->geracao(3));
+    }
+
+    public function test_fieldmdp_e_lock_com_p1_proibem(): void
+    {
+        $fieldMdp = fn (string $p) => ['referencia' => ' /Reference [<< /Type /SigRef /TransformMethod /FieldMDP'
+            .' /TransformParams << /Type /TransformParams /Action /All '.$p.' /V /1.2 >> >>]'];
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('/P 1')))->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('')))->proibeAlteracoes());
+
+        $lock = fn (string $p) => ['extraCampo' => '/Lock << /Type /SigFieldLock /Action /All '.$p.' >>'];
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 1')))->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 2')))->proibeAlteracoes());
+    }
+
+    public function test_xref_stream_sem_campo_de_tipo(): void
+    {
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento(GeradorPdfTeste::paginasPadrao(2), ['Root' => '1 0 R'], 'comprimido', ['larguras' => [0, 4, 2]]));
+
+        $this->assertTrue($leitor->usaTabelaComprimida());
+        $this->assertSame(2, $leitor->paginas());
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(2)['mediaBox']);
+    }
+
+    public function test_length_indireto_dentro_de_object_stream(): void
+    {
+        $objetos = GeradorPdfTeste::paginasPadrao(1);
+        $objetos[5] = "<< /Length 6 0 R >>\nstream\nABC\nDEF\nendstream";
+        $objetos[6] = '7';
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R'], 'comprimido', ['emObjStm' => [1, 2, 3, 6]]));
+
+        $this->assertTrue($leitor->usaTabelaComprimida());
+        $this->assertSame("ABC\nDEF", $leitor->objeto(5)['dados']);
+        $this->assertTrue($leitor->objeto(5)['decodificado']);
+    }
 }
