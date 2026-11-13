@@ -86,9 +86,11 @@ class AvisoGeralController extends Controller
             }
         });
 
-        foreach ($pessoas as $c) {
-            $notificador->avisoNovo($aviso, $c); // nunca lança
-        }
+        \Illuminate\Support\defer(function () use ($aviso, $pessoas, $notificador) {
+            foreach ($pessoas as $c) {
+                $notificador->avisoNovo($aviso, $c); // nunca lança
+            }
+        });
 
         return response()->json(['aviso' => $this->formatar($aviso->fresh('leituras'), $u, true)], 201);
     }
@@ -163,11 +165,13 @@ class AvisoGeralController extends Controller
         });
         [$aviso, $pendentes, $ignorados] = $alvos;
 
-        $enviados = 0;
-        foreach (Colaborador::whereIn('id', $pendentes)->get() as $c) {
-            $notificador->avisoLembrete($aviso, $c); // nunca lança
-            $enviados++;
-        }
+        $alvosEmail = Colaborador::whereIn('id', $pendentes)->get();
+        $enviados = $alvosEmail->count();
+        \Illuminate\Support\defer(function () use ($aviso, $alvosEmail, $notificador) {
+            foreach ($alvosEmail as $c) {
+                $notificador->avisoLembrete($aviso, $c); // nunca lança
+            }
+        });
 
         return response()->json(['enviados' => $enviados, 'ignorados' => $ignorados]);
     }

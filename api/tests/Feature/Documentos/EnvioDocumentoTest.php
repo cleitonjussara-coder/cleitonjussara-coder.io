@@ -45,6 +45,42 @@ class EnvioDocumentoTest extends TestCase
         return $this->post('/api/documentos', $campos, ['Accept' => 'application/json']);
     }
 
+    public function test_resposta_volta_antes_dos_emails(): void
+    {
+        config(['resend.api_key' => 'chave-falsa']);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::response(['message' => 'fora do ar'], 500)]);
+        /* o cliente de teste roda o terminate() do kernel (e portanto o defer) antes de devolver a resposta;
+           aqui a coleção segura os callbacks, para provar que o envio só acontece depois */
+        $fila = new class extends \Illuminate\Support\Defer\DeferredCallbackCollection
+        {
+            public bool $segurar = true;
+
+            public function invokeWhen(?\Closure $when = null): void
+            {
+                if (! $this->segurar) {
+                    parent::invokeWhen($when);
+                }
+            }
+        };
+        $this->swap(\Illuminate\Support\Defer\DeferredCallbackCollection::class, $fila);
+        $contab = $this->pessoa('contabilidade');
+        $a = $this->pessoa();
+        $b = $this->pessoa();
+        Sanctum::actingAs($contab);
+
+        $r = $this->enviar(['arquivo' => $this->pdf(), 'tipo' => 'contrato', 'titulo' => 'T', 'destinatarios' => [$a->id, $b->id]]);
+
+        $r->assertCreated();
+        $this->assertSame(2, DocumentoDestinatario::where('documento_id', $r->json('documento.id'))->count());
+        Http::assertNothingSent(); // a resposta já saiu e nenhum e-mail foi tentado
+        $this->assertCount(1, $fila); // um único callback para o laço inteiro
+
+        $fila->segurar = false;
+        $fila->invoke(); // depois da resposta: os dois e-mails são tentados
+        Http::assertSentCount(2);
+    }
+
     public function test_contabilidade_envia_e_cria_um_destinatario_por_pessoa(): void
     {
         $this->mock(Notificador::class, function (MockInterface $m) {

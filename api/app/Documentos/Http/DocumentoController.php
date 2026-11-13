@@ -91,9 +91,12 @@ class DocumentoController extends Controller
             ]));
         });
 
-        foreach ($linhas as $linha) {
-            $notificador->documentoNovo($linha); // nunca lança
-        }
+        /* depois da resposta (defer): a Locaweb não tem worker, e muita gente + Resend lento estouraria o proxy (504) */
+        \Illuminate\Support\defer(function () use ($linhas, $notificador) {
+            foreach ($linhas as $linha) {
+                $notificador->documentoNovo($linha); // nunca lança
+            }
+        });
 
         return response()->json(['documento' => $this->formatar($doc->fresh(), $u, true)], 201);
     }
@@ -229,6 +232,7 @@ class DocumentoController extends Controller
         }
         $enviados = 0;
         $ignorados = 0;
+        $avisar = [];
         foreach ($q->get() as $linha) {
             $agora = now('America/Sao_Paulo');
             $ok = DB::transaction(function () use ($linha, $agora, $r) {
@@ -243,12 +247,18 @@ class DocumentoController extends Controller
                 return $x;
             });
             if ($ok) {
-                $notificador->lembrete($ok); // nunca lança
+                $avisar[] = $ok;
                 $enviados++;
             } else {
                 $ignorados++;
             }
         }
+
+        \Illuminate\Support\defer(function () use ($avisar, $notificador) {
+            foreach ($avisar as $ok) {
+                $notificador->lembrete($ok); // nunca lança
+            }
+        });
 
         return response()->json(['enviados' => $enviados, 'ignorados' => $ignorados]);
     }
