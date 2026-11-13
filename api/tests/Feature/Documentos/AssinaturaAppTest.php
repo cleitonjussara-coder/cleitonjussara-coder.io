@@ -416,8 +416,8 @@ class AssinaturaAppTest extends TestCase
         $this->assertSame('2026-11-v1', $det['aceite_versao']);
         $this->assertSame(hash('sha256', $texto), $det['aceite_sha256']);
 
-        /* as duas cópias do comprovante (a anexada ao carimbado e a separada) trazem versão, hash e texto */
-        $this->assertCount(2, $vistos);
+        /* o comprovante (agora só o separado: o carimbo incremental não junta cópia) traz versão, hash e texto */
+        $this->assertCount(1, $vistos);
         foreach ($vistos as $dados) {
             $this->assertSame('2026-11-v1', $dados['aceite']['versao']);
             $this->assertSame(hash('sha256', $texto), $dados['aceite']['sha256']);
@@ -658,7 +658,9 @@ class AssinaturaAppTest extends TestCase
 
         $final = Storage::disk('documentos')->get($linha->arquivo_assinado_path);
         $this->assertSame(hash('sha256', $final), $linha->hash_assinado);
-        $this->assertSame(self::paginas($original) + 1, self::paginas($final)); // páginas do original + comprovante
+        /* 13/11/2026: carimbo incremental = original intacto + acréscimo; o comprovante vai em arquivo separado (não é mais juntado) */
+        $this->assertStringStartsWith($original, $final);
+        $this->assertSame(self::paginas($original), self::paginas($final));
         $this->assertSame(2, self::paginas($original));
 
         $this->assertNotNull($linha->comprovante_path);
@@ -708,6 +710,14 @@ class AssinaturaAppTest extends TestCase
         }
 
         $col = $this->colaborador();
+        /* 13/11/2026: o carimbador incremental já lê este PDF; sem ele (falso que devolve null) o FPDI recusa e cai na folha anexa */
+        $this->app->instance(\App\Documentos\Pdf\CarimboIncremental::class, new class
+        {
+            public function carimbar(string $o, string $d, array $dados, ?array $l): ?string
+            {
+                return null;
+            }
+        });
         [$doc, $linha] = $this->documento($col, $xref);
         Sanctum::actingAs($col);
 

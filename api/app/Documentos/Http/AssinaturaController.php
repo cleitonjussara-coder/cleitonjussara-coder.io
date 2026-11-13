@@ -7,6 +7,9 @@ use App\Documentos\Arquivos;
 use App\Documentos\AssinaturaApp;
 use App\Documentos\ConflitoException;
 use App\Documentos\Fluxo;
+use App\Documentos\Pdf\CarimboIncremental;
+use App\Documentos\Pdf\LeitorPdf;
+use App\Documentos\Pdf\PdfNaoSuportado;
 use App\Documentos\PdfAssinado;
 use App\Documentos\Permissoes;
 use App\Documentos\VerificadorGovbr;
@@ -194,24 +197,41 @@ class AssinaturaController extends Controller
             $criados[] = $pathSelfie = Arquivos::guardar($pasta, 'selfie-'.Str::uuid().'.jpg', $selfie); // já reduzida, em JPEG e sem EXIF
 
             $agora = now('America/Sao_Paulo');
-            $carimbado = $pdf->carimbar($original, $desenho, [
+            $dados = [
                 'nome' => (string) $u->nome, 'cpf' => (string) DocumentoController::mascararCpf($u->cpf), 'data' => $agora->format('d/m/Y H:i'),
-            ]);
+            ];
             $pathAssinado = null;
             $hash = null;
-            if ($carimbado !== null) {
-                try {
-                    /* comprovante anexado ao fim do carimbado (o separado, com o hash deste arquivo, sai depois) */
-                    $previa = (clone $linha)->forceFill(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true, 'concluido_em' => $agora]);
-                    $final = $pdf->juntar($carimbado, $pdf->gerar($previa, $desenho, $selfie, true, Aceite::registro()));
-                    $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $final);
-                    $hash = hash('sha256', $final);
-                } catch (\Throwable $e) {
-                    Log::warning('Documentos: cópia carimbada não montada', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
-                    $pathAssinado = null;
-                    $hash = null;
+
+            /* 13/11/2026: primeiro o carimbo INCREMENTAL (acrescenta ao fim do original, sem reescrever nada: as
+               assinaturas digitais que já estão no PDF seguem válidas e o desenho vai no local que quem enviou
+               escolheu). Parte sempre do original, nunca da cópia de outro destinatário. O comprovante vai separado
+               (como no gov.br), não junto ao arquivo. */
+            /* a classe só tem método estático (construtor privado): o container só entrega o que alguém registrou (o teste troca por um falso) */
+            $carimbador = app()->bound(CarimboIncremental::class) ? app(CarimboIncremental::class) : CarimboIncremental::class;
+            $incremental = [$carimbador, 'carimbar']($original, $desenho, $dados, $doc->localAssinatura());
+            if ($incremental !== null) {
+                $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $incremental);
+                $hash = hash('sha256', $incremental);
+            } elseif (! $this->proibeAlteracoes($original)) {
+                /* o incremental não leu o PDF: caminho de antes (FPDI reescreve as páginas e junta o comprovante) */
+                $carimbado = $pdf->carimbar($original, $desenho, $dados);
+                if ($carimbado !== null) {
+                    try {
+                        /* comprovante anexado ao fim do carimbado (o separado, com o hash deste arquivo, sai depois) */
+                        $previa = (clone $linha)->forceFill(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => true, 'concluido_em' => $agora]);
+                        $final = $pdf->juntar($carimbado, $pdf->gerar($previa, $desenho, $selfie, true, Aceite::registro()));
+                        $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $final);
+                        $hash = hash('sha256', $final);
+                    } catch (\Throwable $e) {
+                        Log::warning('Documentos: cópia carimbada não montada', ['destinatario' => $linha->id, 'erro' => $e->getMessage()]);
+                        $pathAssinado = null;
+                        $hash = null;
+                    }
                 }
             }
+            /* PDF com assinatura que proíbe alterações (DocMDP P=1) e sem incremental: reescrever pelo FPDI
+               derrubaria a assinatura dele; fica só a folha anexa (comprovante), sem cópia carimbada. */
 
             Fluxo::concluir($linha, 'assinado', 'app', $r, [
                 'assinatura_desenho_path' => $pathDesenho, 'selfie_path' => $pathSelfie,
@@ -235,6 +255,16 @@ class AssinaturaController extends Controller
         }
 
         return response()->json(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => $pathAssinado !== null]);
+    }
+
+    /** O PDF tem assinatura que proíbe alterações? Se o leitor não entende o arquivo, não proíbe (segue o FPDI de antes). */
+    private function proibeAlteracoes(string $original): bool
+    {
+        try {
+            return LeitorPdf::abrir($original)->proibeAlteracoes();
+        } catch (PdfNaoSuportado) {
+            return false;
+        }
     }
 
     /**

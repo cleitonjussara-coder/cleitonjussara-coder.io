@@ -9,6 +9,7 @@ use App\Documentos\Fluxo;
 use App\Documentos\Models\Documento;
 use App\Documentos\Models\DocumentoDestinatario;
 use App\Documentos\Notificador;
+use App\Documentos\Pdf\LeitorPdf;
 use App\Documentos\Permissoes;
 use App\Http\Controllers\Controller;
 use App\Models\Colaborador;
@@ -34,7 +35,11 @@ class DocumentoController extends Controller
         $u = $r->user();
         abort_unless(Permissoes::podeEnviar($u), 403, 'Só a contabilidade e a gestão enviam documentos.');
 
-        $v = Validator::make($r->all(), [
+        $entrada = $r->all();
+        if ($r->input('tipo') !== 'contrato') {
+            $entrada = array_diff_key($entrada, array_flip(self::CAMPOS_LOCAL)); // ciência não tem assinatura: local ignorado (13/11/2026)
+        }
+        $v = Validator::make($entrada, [
             'arquivo' => ['required', 'file', 'max:10240'], // 10 MB (em KB)
             'tipo' => ['required', 'in:contrato,ciencia'],
             'titulo' => ['required', 'string', 'max:120'],
@@ -43,7 +48,19 @@ class DocumentoController extends Controller
             'destinatarios' => ['nullable', 'array', 'max:500'],
             'destinatarios.*' => ['string', 'max:36'],
             'todos' => ['nullable', 'boolean'],
+            /* local da assinatura (13/11/2026): só vale em contrato; tudo ou nada, conferido no after() */
+            'assinatura_pagina' => ['nullable', 'integer', 'min:1', 'max:65535'],
+            'assinatura_x' => ['nullable', 'numeric', 'between:0,1'],
+            'assinatura_y' => ['nullable', 'numeric', 'between:0,1'],
+            'assinatura_largura' => ['nullable', 'numeric', 'between:0,1'],
+            'assinatura_altura' => ['nullable', 'numeric', 'between:0,1'],
         ], [
+            'assinatura_pagina.integer' => 'A página da assinatura deve ser um número inteiro.',
+            'assinatura_pagina.min' => 'A página da assinatura deve ser 1 ou maior.',
+            'assinatura_x.between' => 'O local da assinatura precisa ficar dentro da página.',
+            'assinatura_y.between' => 'O local da assinatura precisa ficar dentro da página.',
+            'assinatura_largura.between' => 'O local da assinatura precisa ficar dentro da página.',
+            'assinatura_altura.between' => 'O local da assinatura precisa ficar dentro da página.',
             'arquivo.required' => 'Escolha o arquivo PDF.',
             'arquivo.max' => 'O PDF passa de 10 MB.',
             'tipo.in' => 'O tipo deve ser contrato ou ciência.',
@@ -58,6 +75,9 @@ class DocumentoController extends Controller
             }
             if (! $r->boolean('todos') && ! $r->filled('destinatarios')) {
                 $v->errors()->add('destinatarios', 'Escolha quem vai receber, ou marque todos.');
+            }
+            if ($r->input('tipo') === 'contrato' && $f && $f->isValid() && ! $v->errors()->hasAny(self::CAMPOS_LOCAL)) {
+                $this->conferirLocal($v, $r, $f);
             }
         });
         $d = $v->validate();
@@ -74,10 +94,13 @@ class DocumentoController extends Controller
         }
 
         $agora = now('America/Sao_Paulo');
+        $local = $d['tipo'] === 'contrato' ? $this->localDoRequest($r) : null; // ciência não tem assinatura: campos ignorados
         $doc = new Documento([
             'id' => (string) Str::uuid(), 'tipo' => $d['tipo'], 'titulo' => trim($d['titulo']),
             'descricao' => $d['descricao'] ?? null, 'competencia' => $d['competencia'] ?? null,
             'arquivo_original_path' => '', 'hash_original' => '', 'enviado_por' => $u->id, 'enviado_em' => $agora,
+            'assinatura_pagina' => $local['pagina'] ?? null, 'assinatura_x' => $local['x'] ?? null, 'assinatura_y' => $local['y'] ?? null,
+            'assinatura_largura' => $local['largura'] ?? null, 'assinatura_altura' => $local['altura'] ?? null,
         ]);
         $arq = Arquivos::guardarOriginal($doc, $r->file('arquivo'));
         $doc->arquivo_original_path = $arq['path'];
@@ -100,6 +123,53 @@ class DocumentoController extends Controller
         });
 
         return response()->json(['documento' => $this->formatar($doc->fresh(), $u, true)], 201);
+    }
+
+    private const CAMPOS_LOCAL = ['assinatura_pagina', 'assinatura_x', 'assinatura_y', 'assinatura_largura', 'assinatura_altura'];
+
+    /** Local escolhido no envio (13/11/2026): os 5 campos ou nenhum; retângulo inteiro dentro da página; página existente. */
+    private function conferirLocal($v, Request $r, $arquivo): void
+    {
+        $preenchidos = array_filter(self::CAMPOS_LOCAL, fn ($c) => $r->filled($c));
+        if (! $preenchidos) {
+            return;
+        }
+        if (count($preenchidos) !== count(self::CAMPOS_LOCAL)) {
+            $v->errors()->add('assinatura_pagina', 'Informe o local da assinatura completo (página, posição e tamanho) ou nenhum.');
+
+            return;
+        }
+        $l = $this->localDoRequest($r);
+        $tol = 1e-6;
+        if ($l['largura'] <= 0 || $l['altura'] <= 0 || $l['x'] + $l['largura'] > 1 + $tol || $l['y'] + $l['altura'] > 1 + $tol) {
+            $v->errors()->add('assinatura_pagina', 'O local da assinatura precisa ficar inteiro dentro da página.');
+
+            return;
+        }
+        /* se o leitor entende o PDF, a página tem de existir; se não entende, não dá para conferir (o carimbo cairá no rodapé) */
+        try {
+            $paginas = LeitorPdf::abrir((string) file_get_contents($arquivo->getRealPath()))->paginas();
+        } catch (\Throwable) {
+            return;
+        }
+        if ($l['pagina'] > $paginas) {
+            $v->errors()->add('assinatura_pagina', "O PDF tem só {$paginas} página(s); a assinatura está na página {$l['pagina']}.");
+        }
+    }
+
+    /** @return array{pagina:int, x:float, y:float, largura:float, altura:float}|null */
+    private function localDoRequest(Request $r): ?array
+    {
+        foreach (self::CAMPOS_LOCAL as $c) {
+            if (! $r->filled($c)) {
+                return null;
+            }
+        }
+
+        return [
+            'pagina' => (int) $r->input('assinatura_pagina'), 'x' => (float) $r->input('assinatura_x'), 'y' => (float) $r->input('assinatura_y'),
+            'largura' => (float) $r->input('assinatura_largura'), 'altura' => (float) $r->input('assinatura_altura'),
+        ];
     }
 
     /** GET /documentos?tipo=&situacao=&competencia=&colaborador_id= */
@@ -361,6 +431,9 @@ class DocumentoController extends Controller
             'enviado_por' => $d->enviado_por, 'enviado_em' => $d->enviado_em?->format('d/m/Y H:i'),
             'cancelado_em' => $d->cancelado_em?->format('d/m/Y H:i'), 'cancelado_motivo' => $d->cancelado_motivo,
         ];
+
+        /* local da assinatura escolhido no envio (13/11/2026); null = rodapé da última página */
+        $out['local_assinatura'] = $d->localAssinatura();
 
         /* quem recebe vê a própria situação já na lista (a tela mostra "Para assinar", "Assinado"…) */
         if ($minha = $dest->firstWhere('colaborador_id', $u->id)) {
