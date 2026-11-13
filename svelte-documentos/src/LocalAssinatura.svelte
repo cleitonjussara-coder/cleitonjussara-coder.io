@@ -84,7 +84,10 @@
         tarefa = p.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' });
         await tarefa.promise;
       } catch (e) {
-        if (minha === seq && e?.name !== 'RenderingCancelledException') falhou = true;
+        if (minha === seq && e?.name !== 'RenderingCancelledException') {
+          falhou = true;
+          marcar(null);
+        }
       }
     })();
   });
@@ -96,7 +99,7 @@
   }
 
   function tocar(ev) {
-    const r = ev.currentTarget.getBoundingClientRect();
+    const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const fx = (ev.clientX - r.left) / r.width;
     const fy = (ev.clientY - r.top) / r.height;
@@ -120,7 +123,7 @@
       <button class="seta" aria-label="Próxima página" disabled={pagina >= total} onclick={() => ir(1)}>›</button>
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="local-pag" bind:clientWidth={largura} onpointerdown={tocar}>
+    <div class="local-pag" bind:clientWidth={largura} onclick={tocar}>
       <canvas bind:this={canvas}></canvas>
       {#if aqui}
         <div class="local-marca" style="left:{aqui.x * 100}%;top:{aqui.y * 100}%;width:{aqui.largura * 100}%;height:{aqui.altura * 100}%">✍️ Assinatura aqui</div>
