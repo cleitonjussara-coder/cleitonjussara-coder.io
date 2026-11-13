@@ -28,6 +28,12 @@ O módulo está pronto e **desligado**: com `DOCUMENTOS_ATIVO` ausente ou `false
 - Definir `APP_LOCALE=pt_BR`, para as mensagens de validação saírem em português.
 - Conferir na homologação o `ini_set('memory_limit')` usado ao processar a selfie (`AssinaturaApp.php`): se a hospedagem bloquear, fotos grandes podem falhar.
 
+## Antes de trocar para `todos`
+
+- Cartão de saúde: o alerta de "backup atrasado" (`BackupCompleto::anexoMaisAntigoDepoisDe`) só olha as fotos. Faça ele olhar também o disco `documentos` (`anexosEDocumentos()`), porque aí haverá contratos assinados de todos.
+- Escrever a seção do módulo no "Como usar" (svelte-ajuda e cópia em `api/resources/ajuda/`).
+- Revisão jurídica do texto de aceite e teste com contrato real do gov.br concluídos no piloto.
+
 ## Para desligar de novo
 
 Volte `DOCUMENTOS_ATIVO=false` e limpe o cache de configuração. Os dados ficam guardados; nada é apagado.
