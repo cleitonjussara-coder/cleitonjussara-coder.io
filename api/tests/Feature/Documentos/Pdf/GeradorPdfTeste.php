@@ -23,7 +23,8 @@ namespace Tests\Feature\Documentos\Pdf;
  *                                correto e /Contents de zeros) e /Annots na página 1; docMdp=true põe
  *                                /Reference DocMDP P 1 e /Perms /DocMDP no catálogo. Base comprimida:
  *                                passe paginas (o /Count está dentro do ObjStm).
- *   criptografado(), hibrido()   casos que o leitor recusa.
+ *   criptografado(), hibrido()   casos que o leitor recusa (hibrido: /XRefStm inválido).
+ *   hibridoValido(n, livres)     híbrido como o do Word (tabela clássica + /XRefStm com /ObjStm).
  *
  * opcoes de paginasPadrao/classico/comprimido:
  *   'extraPai'      => texto extra no dicionário /Pages (ex.: '/Rotate 90 /CropBox [...]')
@@ -160,9 +161,67 @@ final class GeradorPdfTeste
         return self::documento($objetos, ['Root' => '1 0 R', 'Encrypt' => '10 0 R']);
     }
 
+    /** Híbrido com /XRefStm que não aponta para xref stream (offset 15 = objeto 1): o leitor recusa. */
     public static function hibrido(): string
     {
         return self::documento(self::paginasPadrao(1), ['Root' => '1 0 R', 'XRefStm' => '15']);
+    }
+
+    /**
+     * Híbrido válido como o do Word "Salvar como PDF" (13/11/2026): catálogo, /Pages e páginas num /ObjStm
+     * achado só pelo /XRefStm; conteúdos, /ObjStm e xref stream na tabela clássica. $livres: a seção
+     * clássica lista os objetos do /ObjStm como livres (Word) ou nem os lista. O /XRefStm também traz o
+     * /ObjStm com offset falso (5), para conferir que a entrada em uso da seção clássica vence.
+     */
+    public static function hibridoValido(int $paginas = 2, bool $livres = true): string
+    {
+        $objetos = self::paginasPadrao($paginas);
+        $emStm = range(1, 2 + $paginas);
+        $out = self::CABECALHO;
+        $offsets = [];
+        foreach ($objetos as $num => $corpo) {
+            if (! in_array($num, $emStm, true)) {
+                $offsets[$num] = strlen($out);
+                $out .= "$num 0 obj\n$corpo\nendobj\n";
+            }
+        }
+        $stm = 3 + 2 * $paginas;
+        $xs = $stm + 1;
+        $size = $xs + 1;
+        $cab = '';
+        $corpo = '';
+        foreach ($emStm as $num) {
+            $cab .= $num.' '.strlen($corpo).' ';
+            $corpo .= $objetos[$num]."\n";
+        }
+        $offsets[$stm] = strlen($out);
+        $out .= "$stm 0 obj\n".self::stream('<< /Type /ObjStm /N '.count($emStm).' /First '.strlen($cab).' /Filter /FlateDecode >>', gzcompress($cab.$corpo))."\nendobj\n";
+        $linhas = '';
+        foreach ($emStm as $i => $num) {
+            $linhas .= "\x02".pack('N', $stm).pack('n', $i);
+        }
+        $linhas .= "\x01".pack('N', 5).pack('n', 0);   // o /ObjStm, com offset falso
+        $offsets[$xs] = strlen($out);
+        $out .= "$xs 0 obj\n".self::stream('<< /Type /XRef /Size '.$size.' /W [1 4 2] /Index [1 '.count($emStm).' '.$stm.' 1] /Filter /FlateDecode >>', gzcompress($linhas))."\nendobj\n";
+
+        $xref = strlen($out);
+        $out .= "xref\n";
+        if ($livres) {
+            $out .= "0 $size\n";
+            for ($n = 0; $n < $size; $n++) {
+                $out .= isset($offsets[$n]) ? sprintf("%010d 00000 n\r\n", $offsets[$n]) : sprintf("%010d %05d f\r\n", 0, $n === 0 ? 65535 : 0);
+            }
+        } else {
+            $out .= "0 1\n0000000000 65535 f\r\n";
+            foreach (self::faixas(array_keys($offsets)) as [$ini, $qtd]) {
+                $out .= "$ini $qtd\n";
+                for ($n = $ini; $n < $ini + $qtd; $n++) {
+                    $out .= sprintf("%010d 00000 n\r\n", $offsets[$n]);
+                }
+            }
+        }
+
+        return $out."trailer\n<< /Size $size /Root 1 0 R /XRefStm {$offsets[$xs]} >>\nstartxref\n$xref\n%%EOF\n";
     }
 
     // ------------------------------------------------------------------

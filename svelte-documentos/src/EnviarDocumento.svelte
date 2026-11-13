@@ -79,9 +79,14 @@
 
     enviando = true;
     try {
-      if (modo === 'documento') await docs.enviar(f);
-      else await avisos.enviar(f);
-      onfeito(modo === 'documento' ? 'Documento enviado.' : 'Aviso enviado.');
+      if (modo === 'documento') {
+        const r = await docs.enviar(f);
+        /* 13/11/2026: o servidor não conseguiu usar o local marcado (PDF que o leitor não entende) */
+        onfeito(r?.aviso_local ? 'Documento enviado. ' + r.aviso_local : 'Documento enviado.');
+      } else {
+        await avisos.enviar(f);
+        onfeito('Aviso enviado.');
+      }
     } catch (e) {
       erro = e.message;
     } finally {

@@ -91,6 +91,7 @@ class LocalAssinaturaTest extends TestCase
         $r = $this->enviar(self::LOCAL)->assertCreated();
 
         $r->assertJsonPath('documento.local_assinatura.pagina', 2);
+        $r->assertJsonMissingPath('aviso_local');
         $this->assertEqualsWithDelta(0.7, $r->json('documento.local_assinatura.y'), 1e-9);
         $doc = Documento::sole();
         $this->assertSame(['pagina' => 2, 'x' => 0.1, 'y' => 0.7, 'largura' => 0.4, 'altura' => 0.1], $doc->localAssinatura());
@@ -129,9 +130,19 @@ class LocalAssinaturaTest extends TestCase
         $this->enviar(['assinatura_pagina' => 3] + self::LOCAL)->assertCreated();
     }
 
-    public function test_pdf_que_o_leitor_nao_le_nao_confere_pagina(): void
+    public function test_pdf_que_o_leitor_nao_le_envia_sem_local_e_avisa(): void
     {
-        $this->enviar(['assinatura_pagina' => 9] + self::LOCAL, GeradorPdfTeste::criptografado())->assertCreated();
+        /* 13/11/2026: o local não dá para usar (nem conferir); envia assim mesmo, sem local, e avisa */
+        $this->enviar(['assinatura_pagina' => 9] + self::LOCAL, GeradorPdfTeste::criptografado())
+            ->assertCreated()
+            ->assertJsonPath('aviso_local', 'Não foi possível usar o local marcado neste PDF. A assinatura vai no fim da última página.')
+            ->assertJsonPath('documento.local_assinatura', null);
+        $doc = Documento::sole();
+        $this->assertNull($doc->localAssinatura());
+        $this->assertNull($doc->assinatura_pagina);
+
+        /* sem local marcado, PDF ilegível não gera aviso */
+        $this->enviar([], GeradorPdfTeste::criptografado())->assertCreated()->assertJsonMissingPath('aviso_local');
     }
 
     public function test_ciencia_ignora_local(): void
@@ -280,6 +291,32 @@ class LocalAssinaturaTest extends TestCase
         $this->assertFalse($linha->carimbado);
         $this->assertNull($linha->arquivo_assinado_path);
         $this->assertNull($linha->hash_assinado);
+        $this->assertNotNull($linha->comprovante_path);
+    }
+
+    public function test_pdf_com_assinatura_digital_nao_e_regravado_pelo_fpdi(): void
+    {
+        /* 13/11/2026: o incremental falhou e o original tem /ByteRange: o FPDI destruiria a assinatura
+           digital anterior, então fica só a folha anexa (carimbado=false) */
+        $fake = new class
+        {
+            public function carimbar(string $original, string $desenho, array $dados, ?array $local): ?string
+            {
+                return null;
+            }
+        };
+        $this->app->instance(CarimboIncremental::class, $fake);
+        $col = $this->colaborador();
+        $pdf = GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2));   // assinatura comum (sem DocMDP)
+        $this->assertStringContainsString('/ByteRange', $pdf);
+        [$doc, $linha] = $this->documento($col, $pdf);
+
+        $this->assinarComoApp($col, $doc)->assertOk()->assertExactJson(['situacao' => 'assinado', 'metodo' => 'app', 'carimbado' => false]);
+
+        $linha->refresh();
+        $this->assertSame('assinado', $linha->situacao);
+        $this->assertFalse($linha->carimbado);
+        $this->assertNull($linha->arquivo_assinado_path);
         $this->assertNotNull($linha->comprovante_path);
     }
 

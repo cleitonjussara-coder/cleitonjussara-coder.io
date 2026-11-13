@@ -182,6 +182,9 @@ class AssinaturaController extends Controller
         });
         $v->validate();
         $original = $this->originalIntegro($doc); // 409 antes de gastar o código
+        /* 13/11/2026: o LeitorPdf abre o original ANTES de gastar o código. Um PDF que derrubasse o processo
+           (memória) cairia aqui, com o código ainda valendo; ilegível só vira "não proíbe" (segue a cascata). */
+        $proibe = $this->proibeAlteracoes($original);
 
         if (! $app->conferirCodigo($linha, trim((string) $r->input('codigo')))) {
             $msg = 'Código errado, vencido ou já usado. Peça um novo código.';
@@ -213,8 +216,10 @@ class AssinaturaController extends Controller
             if ($incremental !== null) {
                 $criados[] = $pathAssinado = Arquivos::guardar($pasta, 'assinado-app-'.Str::uuid().'.pdf', $incremental);
                 $hash = hash('sha256', $incremental);
-            } elseif (! $this->proibeAlteracoes($original)) {
-                /* o incremental não leu o PDF: caminho de antes (FPDI reescreve as páginas e junta o comprovante) */
+            } elseif (! $proibe && ! str_contains($original, '/ByteRange')) {
+                /* o incremental não leu o PDF: caminho de antes (FPDI reescreve as páginas e junta o comprovante).
+                   13/11/2026: original com /ByteRange (assinatura digital) nunca é regravado pelo FPDI, que a
+                   destruiria: vai direto para a folha anexa. */
                 $carimbado = $pdf->carimbar($original, $desenho, $dados);
                 if ($carimbado !== null) {
                     try {
@@ -230,7 +235,7 @@ class AssinaturaController extends Controller
                     }
                 }
             }
-            /* PDF com assinatura que proíbe alterações (DocMDP P=1) e sem incremental: reescrever pelo FPDI
+            /* PDF com assinatura digital (que proíbe alterações ou não) e sem incremental: reescrever pelo FPDI
                derrubaria a assinatura dele; fica só a folha anexa (comprovante), sem cópia carimbada. */
 
             Fluxo::concluir($linha, 'assinado', 'app', $r, [

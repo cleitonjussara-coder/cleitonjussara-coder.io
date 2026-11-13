@@ -133,11 +133,11 @@ class LeitorPdfTest extends TestCase
         $this->assertTrue($sig['Contents']['__hex']);
     }
 
-    public function test_criptografado_e_hibrido_nao_suportados(): void
+    public function test_criptografado_e_hibrido_invalido_nao_suportados(): void
     {
         foreach ([
             'criptografado' => GeradorPdfTeste::criptografado(),
-            'hibrido' => GeradorPdfTeste::hibrido(),
+            'híbrido com /XRefStm inválido' => GeradorPdfTeste::hibrido(),
             'lixo' => 'isto não é um PDF',
             'cortado' => substr(GeradorPdfTeste::classico(2), 0, 200),
             'vazio' => '',
@@ -349,9 +349,135 @@ class LeitorPdfTest extends TestCase
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('/P 1')))->proibeAlteracoes());
         $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('')))->proibeAlteracoes());
 
+        // FieldMDP: só P 1 proíbe (13/11/2026).
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('/P 2')))->proibeAlteracoes());
+
+        // /Lock: P 1 ou 2 proíbe; sem /P vale 2 (13/11/2026); P 3 permite anotação.
         $lock = fn (string $p) => ['extraCampo' => '/Lock << /Type /SigFieldLock /Action /All '.$p.' >>'];
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 1')))->proibeAlteracoes());
-        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 2')))->proibeAlteracoes());
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 2')))->proibeAlteracoes());
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('')))->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 3')))->proibeAlteracoes());
+    }
+
+    // ------------------------------------------------------------------ revisão final (13/11/2026)
+
+    public function test_docmdp_p2_e_sem_p_proibem(): void
+    {
+        $docMdp = fn (string $p) => ['referencia' => ' /Reference [<< /Type /SigRef /TransformMethod /DocMDP'
+            .' /TransformParams << /Type /TransformParams '.$p.' /V /1.2 >> >>]'];
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $docMdp('/P 2')))->proibeAlteracoes());
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $docMdp('')))->proibeAlteracoes());
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::comprimido(3), true, 3, $docMdp('/P 2')))->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $docMdp('/P 3')))->proibeAlteracoes());
+    }
+
+    public function test_le_pdf_hibrido(): void
+    {
+        // Com e sem os objetos do /ObjStm listados como livres na seção clássica (o Word lista).
+        foreach ([true, false] as $livres) {
+            $leitor = LeitorPdf::abrir(GeradorPdfTeste::hibridoValido(2, $livres));
+            $this->assertFalse($leitor->usaTabelaComprimida());
+            $this->assertSame(2, $leitor->paginas());
+            $this->assertSame(4, $leitor->pagina(2)['num']);
+            $this->assertSame('/Page', $leitor->pagina(2)['dict']['Type']);
+            $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(2)['mediaBox']);
+            $this->assertSame('BT /F1 12 Tf 72 720 Td (Pagina 2) Tj ET', $leitor->objeto(6)['dados']);
+            // O /XRefStm também lista o /ObjStm (7) com offset falso: a entrada em uso da seção clássica vence.
+            $this->assertSame('/ObjStm', $leitor->objeto(7)['__stream']['Type']);
+            $this->assertSame(['__ref' => [1, 0]], $leitor->trailer()['Root']);
+        }
+
+        // Revisão incremental clássica sobre o híbrido: a mais nova vence, as antigas seguem pelo /XRefStm.
+        $base = GeradorPdfTeste::hibridoValido(2);
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::incremento($base, [4 => GeradorPdfTeste::corpoPagina(2, 2, '/MediaBox [0 0 300 300]')]));
+        $this->assertSame([0.0, 0.0, 300.0, 300.0], $leitor->pagina(2)['mediaBox']);
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(1)['mediaBox']);
+    }
+
+    public function test_muitos_object_streams_nao_esgotam_a_memoria(): void
+    {
+        // Como o gen.php da revisão: cada página no seu /ObjStm de ~1 MB descomprimido (arquivo de ~100 KB).
+        $n = 80;
+        $pad = str_repeat(' ', 1024 * 1024 - 128);   // abaixo do piso de 1 MB por stream
+        $b = "%PDF-1.7\n";
+        $off = [];
+        $kids = implode(' ', array_map(fn ($i) => (3 + 2 * $i).' 0 R', range(0, $n - 1)));
+        $off[1] = strlen($b);
+        $b .= "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        $off[2] = strlen($b);
+        $b .= "2 0 obj\n<< /Type /Pages /Count $n /Kids [$kids] >>\nendobj\n";
+        for ($i = 0; $i < $n; $i++) {
+            [$p, $s] = [3 + 2 * $i, 4 + 2 * $i];
+            $cab = "$p 0 ";
+            $dados = gzcompress($cab.'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'.$pad, 1);
+            $off[$s] = strlen($b);
+            $b .= "$s 0 obj\n<< /Type /ObjStm /N 1 /First ".strlen($cab).' /Filter /FlateDecode /Length '.strlen($dados)." >>\nstream\n$dados\nendstream\nendobj\n";
+        }
+        $size = 4 + 2 * $n;
+        $linhas = '';
+        for ($k = 0; $k < $size; $k++) {
+            $linhas .= match (true) {
+                $k === 0 => pack('CNn', 0, 0, 65535),
+                isset($off[$k]) => pack('CNn', 1, $off[$k], 0),
+                $k === $size - 1 => pack('CNn', 1, strlen($b), 0),
+                default => pack('CNn', 2, $k + 1, 0),
+            };
+        }
+        $x = gzcompress($linhas);
+        $xo = strlen($b);
+        $b .= ($size - 1)." 0 obj\n<< /Type /XRef /Size $size /W [1 4 2] /Root 1 0 R /Filter /FlateDecode /Length ".strlen($x)
+            ." >>\nstream\n$x\nendstream\nendobj\nstartxref\n$xo\n%%EOF\n";
+        $this->assertLessThan(1024 * 1024, strlen($b));
+
+        $this->assertRecusa($b, 'muitos /ObjStm de 1 MB');
+    }
+
+    public function test_tetos_de_paginas_e_de_entradas(): void
+    {
+        // 5001 páginas → recusa.
+        $n = 5001;
+        $b = "%PDF-1.4\n";
+        $o = [1 => strlen($b)];
+        $b .= "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        $o[2] = strlen($b);
+        $b .= "2 0 obj\n<< /Type /Pages /Count $n /MediaBox [0 0 612 792] /Kids [".implode(' ', array_map(fn ($i) => ($i + 3).' 0 R', range(0, $n - 1)))."] >>\nendobj\n";
+        for ($i = 0; $i < $n; $i++) {
+            $o[3 + $i] = strlen($b);
+            $b .= (3 + $i)." 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
+        }
+        $size = 3 + $n;
+        $x = strlen($b);
+        $b .= "xref\n0 $size\n0000000000 65535 f\r\n";
+        for ($k = 1; $k < $size; $k++) {
+            $b .= sprintf("%010d 00000 n\r\n", $o[$k]);
+        }
+        $this->assertRecusa($b."trailer\n<< /Size $size /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n", '5001 páginas');
+
+        // PDF válido de 1 página cujo xref stream lista 1 000 001 entradas (as 5 reais + lixo pseudoaleatório,
+        // que não comprime e assim passa da razão máxima do Flate; /W [1 2 0] = 3 MB) → recusa. Com 1 000 000
+        // abre (conferido à mão: ~18 MB de pico com as entradas codificadas em inteiro).
+        $total = 1_000_001;
+        $b = "%PDF-1.7\n";
+        $o = [1 => strlen($b)];
+        $b .= "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        $o[2] = strlen($b);
+        $b .= "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n";
+        $o[3] = strlen($b);
+        $b .= "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n";
+        $o[4] = strlen($b);
+        $linhas = "\0\0\0";
+        for ($k = 1; $k <= 4; $k++) {
+            $linhas .= "\x01".pack('n', $o[$k]);
+        }
+        for ($i = 0; strlen($linhas) < 3 * $total; $i++) {
+            $linhas .= hash('sha512', (string) $i, true);
+        }
+        $x = gzcompress(substr($linhas, 0, 3 * $total));
+        unset($linhas);
+        $b .= "4 0 obj\n<< /Type /XRef /Size $total /W [1 2 0] /Root 1 0 R /Filter /FlateDecode /Length ".strlen($x)
+            ." >>\nstream\n$x\nendstream\nendobj\nstartxref\n{$o[4]}\n%%EOF\n";
+        $this->assertRecusa($b, '1 000 001 entradas');
     }
 
     public function test_xref_stream_sem_campo_de_tipo(): void

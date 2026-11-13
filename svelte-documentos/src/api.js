@@ -91,7 +91,7 @@ export const docs = {
   govbr: (id, form) => api.postForm(`/documentos/${id}/govbr`, form),
   codigo: (id) => api.post(`/documentos/${id}/codigo`),
   assinarApp: (id, form) => api.postForm(`/documentos/${id}/assinar-app`, form),
-  enviar: (form) => api.postForm('/documentos', form).then((r) => r.documento),
+  enviar: (form) => api.postForm('/documentos', form), // { documento, aviso_local? } (13/11/2026)
 };
 
 export const avisos = {

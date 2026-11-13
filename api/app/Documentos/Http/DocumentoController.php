@@ -68,7 +68,8 @@ class DocumentoController extends Controller
             'titulo.max' => 'O título passa de 120 caracteres.',
             'competencia.regex' => 'A competência deve ser AAAA-MM.',
         ]);
-        $v->after(function ($v) use ($r) {
+        $localIlegivel = false;   // 13/11/2026: local marcado num PDF que o LeitorPdf não lê
+        $v->after(function ($v) use ($r, &$localIlegivel) {
             $f = $r->file('arquivo');
             if ($f && $f->isValid() && ! str_starts_with((string) @file_get_contents($f->getRealPath(), false, null, 0, 5), '%PDF-')) {
                 $v->errors()->add('arquivo', 'O arquivo precisa ser um PDF.');
@@ -77,7 +78,7 @@ class DocumentoController extends Controller
                 $v->errors()->add('destinatarios', 'Escolha quem vai receber, ou marque todos.');
             }
             if ($r->input('tipo') === 'contrato' && $f && $f->isValid() && ! $v->errors()->hasAny(self::CAMPOS_LOCAL)) {
-                $this->conferirLocal($v, $r, $f);
+                $localIlegivel = $this->conferirLocal($v, $r, $f);
             }
         });
         $d = $v->validate();
@@ -94,7 +95,7 @@ class DocumentoController extends Controller
         }
 
         $agora = now('America/Sao_Paulo');
-        $local = $d['tipo'] === 'contrato' ? $this->localDoRequest($r) : null; // ciência não tem assinatura: campos ignorados
+        $local = $d['tipo'] === 'contrato' && ! $localIlegivel ? $this->localDoRequest($r) : null; // ciência não tem assinatura: campos ignorados
         $doc = new Documento([
             'id' => (string) Str::uuid(), 'tipo' => $d['tipo'], 'titulo' => trim($d['titulo']),
             'descricao' => $d['descricao'] ?? null, 'competencia' => $d['competencia'] ?? null,
@@ -122,39 +123,50 @@ class DocumentoController extends Controller
             }
         });
 
-        return response()->json(['documento' => $this->formatar($doc->fresh(), $u, true)], 201);
+        $saida = ['documento' => $this->formatar($doc->fresh(), $u, true)];
+        if ($localIlegivel) {
+            /* 13/11/2026: o local foi descartado (gravado null); o carimbo vai no rodapé da última página */
+            $saida['aviso_local'] = 'Não foi possível usar o local marcado neste PDF. A assinatura vai no fim da última página.';
+        }
+
+        return response()->json($saida, 201);
     }
 
     private const CAMPOS_LOCAL = ['assinatura_pagina', 'assinatura_x', 'assinatura_y', 'assinatura_largura', 'assinatura_altura'];
 
-    /** Local escolhido no envio (13/11/2026): os 5 campos ou nenhum; retângulo inteiro dentro da página; página existente. */
-    private function conferirLocal($v, Request $r, $arquivo): void
+    /**
+     * Local escolhido no envio (13/11/2026): os 5 campos ou nenhum; retângulo inteiro dentro da página; página existente.
+     * Devolve true quando veio local completo e válido mas o LeitorPdf não lê o PDF: o envio segue, sem o local, com aviso.
+     */
+    private function conferirLocal($v, Request $r, $arquivo): bool
     {
         $preenchidos = array_filter(self::CAMPOS_LOCAL, fn ($c) => $r->filled($c));
         if (! $preenchidos) {
-            return;
+            return false;
         }
         if (count($preenchidos) !== count(self::CAMPOS_LOCAL)) {
             $v->errors()->add('assinatura_pagina', 'Informe o local da assinatura completo (página, posição e tamanho) ou nenhum.');
 
-            return;
+            return false;
         }
         $l = $this->localDoRequest($r);
         $tol = 1e-6;
         if ($l['largura'] <= 0 || $l['altura'] <= 0 || $l['x'] + $l['largura'] > 1 + $tol || $l['y'] + $l['altura'] > 1 + $tol) {
             $v->errors()->add('assinatura_pagina', 'O local da assinatura precisa ficar inteiro dentro da página.');
 
-            return;
+            return false;
         }
-        /* se o leitor entende o PDF, a página tem de existir; se não entende, não dá para conferir (o carimbo cairá no rodapé) */
+        /* se o leitor entende o PDF, a página tem de existir; se não entende, o local não serve (o carimbo cairá no rodapé) */
         try {
             $paginas = LeitorPdf::abrir((string) file_get_contents($arquivo->getRealPath()))->paginas();
         } catch (\Throwable) {
-            return;
+            return true;
         }
         if ($l['pagina'] > $paginas) {
             $v->errors()->add('assinatura_pagina', "O PDF tem só {$paginas} página(s); a assinatura está na página {$l['pagina']}.");
         }
+
+        return false;
     }
 
     /** @return array{pagina:int, x:float, y:float, largura:float, altura:float}|null */

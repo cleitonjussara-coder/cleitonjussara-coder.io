@@ -6,7 +6,9 @@ namespace App\Documentos\Pdf;
  * FlateDecode e preditor PNG para os streams do LeitorPdf (uso interno).
  * Limites contra upload hostil: a saída do Flate nunca passa de LIMITE_ABSOLUTO, nem de
  * RAZAO_MAXIMA × entrada (com piso de PISO, para streams pequenos e muito repetitivos), nem de
- * um quarto da memória que falta até o memory_limit. Acima disso o stream fica "não decodificado".
+ * um quarto da memória que falta até o memory_limit (sem piso: com pouca memória livre o limite
+ * encolhe junto, 13/11/2026), nem do orçamento que o LeitorPdf ainda tem (total por instância).
+ * Acima disso o stream fica "não decodificado".
  */
 final class Filtros
 {
@@ -24,9 +26,9 @@ final class Filtros
      * zlib (ou deflate cru); stream truncado/corrompido devolve o que deu para recuperar.
      * null se nada saiu ou se a saída passaria do limite (o chamador trata como não decodificado).
      */
-    public static function inflar(string $dados): ?string
+    public static function inflar(string $dados, int $orcamento = self::LIMITE_ABSOLUTO): ?string
     {
-        $limite = min(self::LIMITE_ABSOLUTO, self::memoriaLivre(), max(self::PISO, self::RAZAO_MAXIMA * strlen($dados)));
+        $limite = min(self::LIMITE_ABSOLUTO, self::memoriaLivre(), max(self::PISO, self::RAZAO_MAXIMA * strlen($dados)), max(0, $orcamento));
         foreach ([ZLIB_ENCODING_DEFLATE, ZLIB_ENCODING_RAW] as $codificacao) {
             $r = self::inflarCom($dados, $codificacao, $limite);
             if ($r === false) {
@@ -55,7 +57,7 @@ final class Filtros
             default => 1,
         };
 
-        return max(self::PISO, intdiv($n - memory_get_usage(true), 4));
+        return max(0, intdiv($n - memory_get_usage(true), 4));   // sem piso de 1 MB (13/11/2026)
     }
 
     /** @return string|false|null saída; false = passou do limite; null = nada decodificado */

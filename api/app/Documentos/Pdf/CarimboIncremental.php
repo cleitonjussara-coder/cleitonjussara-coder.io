@@ -11,11 +11,13 @@ use Illuminate\Support\Str;
  * anteriores (ex.: ICP-Brasil) continuam conferindo.
  *
  * A revisão acrescenta: imagem do desenho (RGB + /SMask do canal alfa), fonte Helvetica WinAnsi,
- * form XObject da aparência, anotação /Stamp (/F 4 = imprimir) e uma nova versão da página com
+ * form XObject da aparência, anotação /Stamp (/F 132 = imprimir + travada, 13/11/2026) e uma nova versão da página com
  * /Annots direto (entradas atuais + carimbo; um /Annots indireto, talvez compartilhado com outras
  * páginas, não é reescrito). Números novos ficam acima do maior número de qualquer seção (o /Size
  * pode vir subestimado). A seção de referências
- * sai no mesmo formato da última do original (tabela clássica ou xref stream), com /Prev.
+ * sai no mesmo formato da última do original (tabela clássica ou xref stream), com /Prev. Original
+ * híbrido (/XRefStm, 13/11/2026): a última seção é clássica, então o incremento sai com tabela clássica e
+ * /Prev para ela (não repete o /XRefStm: quem lê segue o /Prev e acha o /XRefStm lá).
  *
  * Local: frações 0..1 da página COMO APARECE NA TELA (CropBox girado por /Rotate), origem no canto
  * superior esquerdo, x/y = canto superior esquerdo do retângulo. Local nulo ou inválido (página
@@ -27,9 +29,9 @@ use Illuminate\Support\Str;
  * quadrante positivo); o leitor então encaixa a caixa transformada no /Rect, e o giro da página
  * a deixa em pé de novo. É o mesmo arranjo que o Acrobat usa em campos de páginas giradas.
  *
- * Devolve null (e loga) quando não dá: PDF que o LeitorPdf recusa (criptografado, híbrido,
- * ilegível), assinatura que proíbe alterações (DocMDP/FieldMDP/Lock com P 1), desenho ilegível
- * ou qualquer erro. Nunca lança.
+ * Devolve null (e loga) quando não dá: PDF que o LeitorPdf recusa (criptografado, ilegível, grande
+ * demais), assinatura que proíbe alterações (DocMDP ou /Lock com P 1 ou 2, FieldMDP com P 1), desenho
+ * ilegível ou qualquer erro. Nunca lança.
  */
 final class CarimboIncremental
 {
@@ -98,7 +100,7 @@ final class CarimboIncremental
         try {
             $leitor = LeitorPdf::abrir($original);
             if ($leitor->proibeAlteracoes()) {
-                Log::info('Documentos: carimbo incremental não aplicado', ['erro' => 'assinatura anterior proíbe alterações (P 1)']);
+                Log::info('Documentos: carimbo incremental não aplicado', ['erro' => 'assinatura anterior proíbe alterações']);
 
                 return null;
             }
@@ -148,7 +150,7 @@ final class CarimboIncremental
         $this->objeto($nAnot, 0, [
             'Type' => '/Annot', 'Subtype' => '/Stamp',
             'Rect' => $rect,
-            'F' => 4,
+            'F' => 132,   // Print (4) + Locked (128): o carimbo não se move nem se apaga no leitor (13/11/2026)
             'P' => $refPagina,
             'AP' => ['N' => ['__ref' => [$nForm, 0]]],
             'NM' => ['__str' => 'assinatura-app-'.Str::uuid()],
@@ -249,7 +251,10 @@ final class CarimboIncremental
 
     // ------------------------------------------------------------------ aparência
 
-    /** [largura, altura, RGB 8 bits, alfa 8 bits] do desenho (GD). Sem alfa: opacidade = 255 − min(r,g,b). */
+    /**
+     * [largura, altura, RGB 8 bits, alfa 8 bits] do desenho (GD). Sem alfa: opacidade = 255 − min(r,g,b) e,
+     * onde há traço, o RGB vira a cor mais escura do desenho (13/11/2026).
+     */
     private static function imagem(string $png): array
     {
         $info = @getimagesizefromstring($png);
@@ -293,12 +298,27 @@ final class CarimboIncremental
             }
         }
         if (! $temAlfa) {
-            $alfa = '';
             // Canvas sem alfa (traço escuro em fundo branco): opacidade = 255 − min(r,g,b), assim o branco
-            // some e a borda suavizada do traço se mistura com o fundo da página.
-            for ($i = 0, $t = strlen($rgb); $i < $t; $i += 3) {
-                $alfa .= chr(255 - min(ord($rgb[$i]), ord($rgb[$i + 1]), ord($rgb[$i + 2])));
+            // some e a borda suavizada do traço se mistura com o fundo da página. 13/11/2026: o pixel com
+            // alfa > 0 é pintado com a cor mais escura do desenho (o traço; preto no app), senão o cinza da
+            // borda, já transparente pela máscara, clarearia o traço duas vezes.
+            $t = strlen($rgb);
+            $escura = "\0\0\0";
+            $menor = PHP_INT_MAX;
+            for ($i = 0; $i < $t; $i += 3) {
+                $soma = ord($rgb[$i]) + ord($rgb[$i + 1]) + ord($rgb[$i + 2]);
+                if ($soma < $menor) {
+                    [$menor, $escura] = [$soma, substr($rgb, $i, 3)];
+                }
             }
+            $alfa = '';
+            $pintado = '';
+            for ($i = 0; $i < $t; $i += 3) {
+                $a = 255 - min(ord($rgb[$i]), ord($rgb[$i + 1]), ord($rgb[$i + 2]));
+                $alfa .= chr($a);
+                $pintado .= $a > 0 ? $escura : substr($rgb, $i, 3);
+            }
+            $rgb = $pintado;
         }
 
         return [$w, $h, $rgb, $alfa];

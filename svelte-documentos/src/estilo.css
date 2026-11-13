@@ -177,7 +177,7 @@
 .pd .local-nav { display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;color:var(--text2);gap:8px }
 .pd .local-nav .seta { width:44px;height:44px;border-radius:50%;border:1.5px solid var(--border);background:#fff;color:var(--text);font-size:22px;line-height:1;cursor:pointer;padding:0 }
 .pd .local-nav .seta:disabled { opacity:.4;cursor:default }
-.pd .local-pag { position:relative;width:100%;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;touch-action:manipulation;cursor:crosshair }
+.pd .local-pag { position:relative;width:100%;background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;touch-action:manipulation;cursor:pointer }
 .pd .local-pag canvas { display:block;width:100%;height:auto }
 .pd .local-marca { position:absolute;display:grid;place-items:center;border:2px dashed var(--accent-d);background:rgba(244,162,97,.2);border-radius:6px;color:#A8541C;font-weight:800;font-size:12px;text-align:center;pointer-events:none;overflow:hidden;white-space:nowrap }
 .pd .local-linha { font-weight:700;font-size:15px;color:var(--primary-d);overflow-wrap:anywhere }

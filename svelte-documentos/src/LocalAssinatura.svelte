@@ -122,8 +122,9 @@
       <span>Página <b>{pagina}</b> de {total}</span>
       <button class="seta" aria-label="Próxima página" disabled={pagina >= total} onclick={() => ir(1)}>›</button>
     </div>
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="local-pag" bind:clientWidth={largura} onclick={tocar}>
+    <!-- 13/11/2026: role="button" + cursor pointer = o iOS entrega o toque como clique (Enter/Espaço não precisa) -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div class="local-pag" role="button" tabindex="0" aria-label="Página do PDF: toque no lugar da assinatura" bind:clientWidth={largura} onclick={tocar}>
       <canvas bind:this={canvas}></canvas>
       {#if aqui}
         <div class="local-marca" style="left:{aqui.x * 100}%;top:{aqui.y * 100}%;width:{aqui.largura * 100}%;height:{aqui.altura * 100}%">✍️ Assinatura aqui</div>

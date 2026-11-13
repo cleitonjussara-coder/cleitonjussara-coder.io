@@ -101,7 +101,7 @@ class CarimboIncrementalTest extends TestCase
             $this->assertGreaterThanOrEqual($crop[1], $s['Rect'][1]);
             $this->assertLessThanOrEqual($crop[2], $s['Rect'][2]);
             $this->assertLessThanOrEqual($crop[3], $s['Rect'][3]);
-            $this->assertSame(4, $s['F']);
+            $this->assertSame(132, $s['F']);   // Print + Locked (13/11/2026)
             $this->assertSame(['__ref' => [$leitor->pagina(2)['num'], 0]], $s['P']);
             $this->assertStringStartsWith('assinatura-app-', $s['NM']['__str']);
 
@@ -235,7 +235,7 @@ class CarimboIncrementalTest extends TestCase
         $this->assertNull($this->carimbar(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true), null));
         $this->assertNull($this->carimbar(GeradorPdfTeste::assinado(GeradorPdfTeste::comprimido(3), true, 3), null));
         $this->assertNull($this->carimbar(GeradorPdfTeste::criptografado(), null));
-        $this->assertNull($this->carimbar(GeradorPdfTeste::hibrido(), null));
+        $this->assertNull($this->carimbar(GeradorPdfTeste::hibrido(), null));   // /XRefStm inválido
         $this->assertNull($this->carimbar('isto não é PDF', null));
         $this->assertNull(CarimboIncremental::carimbar(GeradorPdfTeste::classico(1), 'nao e png', self::DADOS, null));
     }
@@ -414,8 +414,41 @@ class CarimboIncrementalTest extends TestCase
         $leitor = LeitorPdf::abrir(CarimboIncremental::carimbar(GeradorPdfTeste::classico(1), (string) ob_get_clean(), self::DADOS, null));
         $form = $leitor->objeto($this->carimbos($leitor, 1)[0]['AP']['N']['__ref'][0]);
         $img = $leitor->objeto($form['__stream']['Resources']['XObject']['Im0']['__ref'][0]);
-        $this->assertSame("\xFF\xFF\xFF\x80\x80\x80\x00\x00\x00\xC8\xDC\x64", $img['dados']);
+        // Onde há traço (alfa > 0) o RGB vira a cor mais escura do desenho (aqui o preto): a borda não clareia (13/11/2026).
+        $this->assertSame("\xFF\xFF\xFF\x00\x00\x00\x00\x00\x00\x00\x00\x00", $img['dados']);
         $smask = $leitor->objeto($img['__stream']['SMask']['__ref'][0])['dados'];
         $this->assertSame("\x00\x7F\xFF\x9B", $smask);   // 255 - min(r,g,b)
+    }
+
+    // ------------------------------------------------------------------ revisão final (13/11/2026)
+
+    public function test_docmdp_p2_ou_sem_p_devolve_null(): void
+    {
+        foreach (['/P 2', ''] as $p) {
+            $opcoes = ['referencia' => ' /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams '.$p.' /V /1.2 >> >>]'];
+            $this->assertNull($this->carimbar(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $opcoes), null), $p);
+        }
+    }
+
+    public function test_hibrido_recebe_incremento_com_tabela_classica(): void
+    {
+        foreach ([true, false] as $livres) {
+            $orig = GeradorPdfTeste::hibridoValido(2, $livres);
+            $res = $this->carimbar($orig, ['pagina' => 2, 'x' => .1, 'y' => .1, 'largura' => .3, 'altura' => .1]);
+            $this->assertNotNull($res);
+            $this->assertSame($orig, substr($res, 0, strlen($orig)));
+
+            preg_match_all('/startxref\s+(\d+)/', $res, $m);
+            $ultima = (int) end($m[1]);
+            $this->assertSame('xref', substr($res, $ultima, 4), 'incremento com tabela clássica');
+            $this->assertStringNotContainsString('/XRefStm', substr($res, strlen($orig)));
+            preg_match('/startxref\s+(\d+)\s+%%EOF\s*$/', $orig, $o);
+            $this->assertStringContainsString('/Prev '.$o[1].' ', substr($res, strlen($orig)));
+
+            $leitor = LeitorPdf::abrir($res);
+            $this->assertSame(2, $leitor->paginas());
+            $this->assertCount(1, $this->carimbos($leitor, 2));
+            $this->assertCount(0, $this->carimbos($leitor, 1));
+        }
     }
 }

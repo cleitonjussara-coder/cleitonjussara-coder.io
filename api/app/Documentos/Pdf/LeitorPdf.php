@@ -8,7 +8,15 @@ namespace App\Documentos\Pdf;
  * cadeia /Prev (revisão mais nova vence) e objetos comprimidos em /ObjStm. Os objetos são achados
  * pelos offsets da tabela, nunca por regex no arquivo.
  *
- * Recusa (PdfNaoSuportado): /Encrypt, trailer híbrido (/XRefStm) e qualquer estrutura ilegível.
+ * Híbrido (/XRefStm, típico do Word "Salvar como PDF", 13/11/2026): cada seção clássica com /XRefStm
+ * completa as entradas com o xref stream indicado (as entradas em uso da seção clássica vencem; as do
+ * /XRefStm preenchem as que faltam ou que a seção clássica marcou livres, como o Word faz com os objetos
+ * que estão em /ObjStm).
+ *
+ * Recusa (PdfNaoSuportado): /Encrypt e qualquer estrutura ilegível. Contra upload hostil (13/11/2026):
+ * no máximo MAX_PAGINAS páginas e MAX_ENTRADAS entradas de referência somando todas as seções, e
+ * ORCAMENTO bytes descomprimidos somando todos os streams desta instância (acima disso o xref stream ou
+ * /ObjStm vira PdfNaoSuportado e o stream comum fica cru).
  *
  * Modelo de valores (objeto() e serializar()):
  *   dicionário   → array associativo, chaves SEM a barra ('Type' => '/Page');
@@ -29,9 +37,24 @@ final class LeitorPdf
 {
     private const MAX_REVISOES = 1000;
 
-    private const MAX_ENTRADAS = 10_000_000;
+    private const MAX_ENTRADAS = 1_000_000;
 
-    /** @var array<int, array{0:int,1:int,2:int}> num => [tipo 0|1|2, offset|stm, gen|índice] */
+    private const MAX_PAGINAS = 5000;
+
+    /** Total descomprimido por instância (13/11/2026): muitos /ObjStm pequenos não somam memória sem fim. */
+    private const ORCAMENTO = 64 * 1024 * 1024;
+
+    private int $orcamento = self::ORCAMENTO;
+
+    private int $entradas = 0;
+
+    /**
+     * num => entrada codificada num inteiro (13/11/2026: um array por entrada gastava ~220 bytes, 1 milhão
+     * de entradas passava de 200 MB; inteiro gasta 16): 0 = livre; senão tipo | campo1 << 2 | campo2 << 42
+     * (tipo 1: offset e geração; tipo 2: /ObjStm e índice). Ver codificar() e entrada().
+     *
+     * @var array<int, int>
+     */
     private array $xref = [];
 
     private array $trailer = [];
@@ -124,9 +147,27 @@ final class LeitorPdf
     /** Geração do objeto pela tabela (revisão mais nova): 0 se comprimido em /ObjStm ou inexistente. */
     public function geracao(int $num): int
     {
-        $e = $this->xref[$num] ?? null;
+        $e = $this->entrada($num);
 
         return $e === null || $e[0] === 2 ? 0 : $e[2];
+    }
+
+    /** Entrada em uso → inteiro (ver $xref). Campo fora do limite só aparece em arquivo hostil. */
+    private static function codificar(int $tipo, int $campo1, int $campo2): int
+    {
+        if ($campo1 < 0 || $campo1 >= 1 << 40 || $campo2 < 0 || $campo2 >= 1 << 21) {
+            throw new PdfNaoSuportado('Entrada de referência fora do limite.');
+        }
+
+        return $tipo | ($campo1 << 2) | ($campo2 << 42);
+    }
+
+    /** @return array{0:int,1:int,2:int}|null [tipo 0|1|2, offset|stm, gen|índice]; null se o número não está na tabela */
+    private function entrada(int $num): ?array
+    {
+        $e = $this->xref[$num] ?? null;
+
+        return $e === null ? null : [$e & 3, ($e >> 2) & ((1 << 40) - 1), $e >> 42];
     }
 
     public function paginas(): int
@@ -170,17 +211,18 @@ final class LeitorPdf
     /**
      * Alguma assinatura proíbe alterações? true quando uma assinatura (achada em /Perms /DocMDP do
      * catálogo ou em campo /FT /Sig do /AcroForm com /V, /Kids percorridos e /FT herdado) tem
-     * /Reference com /TransformMethod /DocMDP ou /FieldMDP e /TransformParams /P 1, ou quando um campo
-     * de assinatura tem /Lock com /P 1.
+     * /Reference com /TransformMethod /DocMDP e /TransformParams /P 1 ou 2 (sem /P vale 2), ou
+     * /FieldMDP com /P 1, ou quando um campo de assinatura tem /Lock com /P 1 ou 2 (sem /P vale 2).
+     * 13/11/2026: P 2 também proíbe — só permite preencher formulário e assinar, não acrescentar anotação.
      * Não cobre: widgets de assinatura só nas /Annots das páginas (fora do /AcroForm) e objetos
      * /Type /Sig soltos (não se varre o arquivo para não decodificar imagens).
      */
     public function proibeAlteracoes(): bool
     {
-        return $this->protegido($this->buscarDocMdpP1(...));
+        return $this->protegido($this->buscarProibicao(...));
     }
 
-    private function buscarDocMdpP1(): bool
+    private function buscarProibicao(): bool
     {
         $catalogo = $this->resolver($this->trailer['Root'] ?? null);
         $assinaturas = [];
@@ -207,7 +249,7 @@ final class LeitorPdf
             if ($ft === '/Sig' && isset($campo['V'])) {
                 $assinaturas[] = $campo['V'];
             }
-            if ($ft === '/Sig' && self::ehP1($this->resolver($campo['Lock'] ?? null), $this)) {
+            if ($ft === '/Sig' && self::pProibe($this->resolver($campo['Lock'] ?? null), $this, 2)) {
                 return true;
             }
             foreach ($this->lista($campo['Kids'] ?? []) as $filho) {
@@ -219,10 +261,11 @@ final class LeitorPdf
             $sig = $this->resolver($sig);
             foreach ($this->lista(is_array($sig) ? ($sig['Reference'] ?? []) : []) as $r) {
                 $r = $this->resolver($r);
-                if (! is_array($r) || ! in_array($r['TransformMethod'] ?? null, ['/DocMDP', '/FieldMDP'], true)) {
+                $metodo = is_array($r) ? ($r['TransformMethod'] ?? null) : null;
+                if (! in_array($metodo, ['/DocMDP', '/FieldMDP'], true)) {
                     continue;
                 }
-                if (self::ehP1($this->resolver($r['TransformParams'] ?? null), $this)) {
+                if (self::pProibe($this->resolver($r['TransformParams'] ?? null), $this, $metodo === '/DocMDP' ? 2 : 1)) {
                     return true;
                 }
             }
@@ -231,15 +274,19 @@ final class LeitorPdf
         return false;
     }
 
-    /** Dicionário com /P 1 (sem /P vale 2, o padrão da norma)? */
-    private static function ehP1(mixed $dict, self $leitor): bool
+    /**
+     * O /P do dicionário fica entre 1 e $maximo? Sem /P (ou /P que não é número) vale 2, o padrão da
+     * norma. DocMDP e /Lock usam máximo 2 (P 2 não deixa acrescentar anotação); FieldMDP, máximo 1.
+     */
+    private static function pProibe(mixed $dict, self $leitor, int $maximo): bool
     {
-        if (! is_array($dict) || ! isset($dict['P'])) {
+        if (! is_array($dict) || array_is_list($dict)) {
             return false;
         }
-        $p = $leitor->resolver($dict['P']);
+        $p = isset($dict['P']) ? $leitor->resolver($dict['P']) : 2;
+        $p = is_int($p) || is_float($p) ? $p : 2;
 
-        return $p === 1 || $p === 1.0;
+        return $p >= 1 && $p <= $maximo;
     }
 
     /** Valor PHP (modelo acima) → texto PDF. Streams não são serializados. */
@@ -331,12 +378,12 @@ final class LeitorPdf
                 throw new PdfNaoSuportado('Cadeia /Prev em laço.');
             }
             $vistos[$offset] = true;
-            [$trailer, $comprimida] = $this->lerSecao($offset);
+            [$trailer, $comprimida, $livres] = $this->lerSecao($offset);
             if (isset($trailer['Encrypt'])) {
                 throw new PdfNaoSuportado('PDF criptografado.');
             }
-            if (isset($trailer['XRefStm'])) {
-                throw new PdfNaoSuportado('PDF híbrido (/XRefStm).');
+            if (! $comprimida && isset($trailer['XRefStm'])) {
+                $this->lerXrefStm($trailer['XRefStm'], $livres);
             }
             if ($primeira) {
                 $this->trailer = $trailer;
@@ -363,22 +410,47 @@ final class LeitorPdf
         }
     }
 
-    /** @return array{0: array, 1: bool} [trailer, é xref stream] */
+    /**
+     * @return array{0: array, 1: bool, 2: array<int, true>} [trailer, é xref stream, números que esta
+     *                                                       seção clássica marcou livres]
+     */
     private function lerSecao(int $offset): array
     {
         $t = new Tokenizador($this->b, $offset);
         if ($t->chave('xref')) {
-            return [$this->lerTabelaClassica($t), false];
+            $livres = [];
+            $trailer = $this->lerTabelaClassica($t, $livres);
+
+            return [$trailer, false, $livres];
         }
         [$num, , $valor] = $this->lerIndireto($offset);
         if (! isset($valor['__stream']) || ($valor['__stream']['Type'] ?? null) !== '/XRef') {
             throw new PdfNaoSuportado('startxref não aponta para tabela.');
         }
 
-        return [$this->lerXrefStream($valor), true];
+        return [$this->lerXrefStream($valor), true, []];
     }
 
-    private function lerTabelaClassica(Tokenizador $t): array
+    /**
+     * Seção clássica de PDF híbrido (13/11/2026): o /XRefStm completa as entradas desta revisão. Preenche
+     * as que faltam e as que esta seção marcou livres (o Word lista como livres os objetos em /ObjStm);
+     * entradas em uso da seção clássica e as de revisões mais novas vencem. O /Prev do xref stream é
+     * ignorado (a cadeia segue pelo /Prev do trailer clássico, como manda a norma).
+     */
+    private function lerXrefStm(mixed $offset, array $livres): void
+    {
+        if (! is_int($offset) || $offset < 0 || $offset >= strlen($this->b)) {
+            throw new PdfNaoSuportado('/XRefStm inválido.');
+        }
+        [, , $valor] = $this->lerIndireto($offset);
+        if (! isset($valor['__stream']) || ($valor['__stream']['Type'] ?? null) !== '/XRef') {
+            throw new PdfNaoSuportado('/XRefStm não aponta para xref stream.');
+        }
+        $this->lerXrefStream($valor, $livres);
+    }
+
+    /** @param  array<int, true>  $livres  saída: números que esta seção marcou livres (e que nenhuma revisão mais nova definiu) */
+    private function lerTabelaClassica(Tokenizador $t, array &$livres): array
     {
         while (true) {
             if ($t->chave('trailer')) {
@@ -391,9 +463,10 @@ final class LeitorPdf
             }
             $ini = $t->inteiro();
             $qtd = $t->inteiro();
-            if ($ini === null || $qtd === null) {
+            if ($ini === null || $qtd === null || $ini < 0 || $qtd < 0) {
                 throw new PdfNaoSuportado('Tabela xref ilegível.');
             }
+            $this->contarEntradas($qtd);
             for ($i = 0; $i < $qtd; $i++) {
                 $off = $t->inteiro();
                 $gen = $t->inteiro();
@@ -403,13 +476,26 @@ final class LeitorPdf
                 }
                 $num = $ini + $i;
                 if (! isset($this->xref[$num])) {
-                    $this->xref[$num] = $tipo === 'n' && $off > 0 ? [1, $off, $gen] : [0, 0, $gen];
+                    $this->xref[$num] = $tipo === 'n' && $off > 0 ? self::codificar(1, $off, $gen) : 0;
+                    if ($this->xref[$num] === 0) {
+                        $livres[$num] = true;
+                    }
                 }
             }
         }
     }
 
-    private function lerXrefStream(array $stream): array
+    /** Soma entradas de todas as seções (13/11/2026): tabela gigante em arquivo pequeno não esgota a memória. */
+    private function contarEntradas(int $qtd): void
+    {
+        $this->entradas += $qtd;
+        if ($this->entradas > self::MAX_ENTRADAS) {
+            throw new PdfNaoSuportado('Tabela de referências grande demais.');
+        }
+    }
+
+    /** @param  array<int, true>  $substituiveis  números já na tabela que este stream pode redefinir (livres do híbrido) */
+    private function lerXrefStream(array $stream, array $substituiveis = []): array
     {
         $dict = $stream['__stream'];
         if (! $stream['decodificado']) {
@@ -441,9 +527,10 @@ final class LeitorPdf
             }
             $total += $qtd;
         }
-        if ($total > $size || $total > self::MAX_ENTRADAS || $total > intdiv(strlen($dados), $largura)) {
+        if ($total > $size || $total > intdiv(strlen($dados), $largura)) {
             throw new PdfNaoSuportado('/Index maior que o xref stream.');
         }
+        $this->contarEntradas($total);
         $pos = 0;
         for ($k = 0; $k < count($index); $k += 2) {
             [$ini, $qtd] = [$index[$k], $index[$k + 1]];
@@ -461,13 +548,13 @@ final class LeitorPdf
                     $campos[] = $v;
                 }
                 $num = $ini + $i;
-                if (isset($this->xref[$num])) {
+                if (isset($this->xref[$num]) && ! isset($substituiveis[$num])) {
                     continue;
                 }
                 $this->xref[$num] = match ($campos[0]) {
-                    1 => $campos[1] > 0 ? [1, $campos[1], $campos[2]] : [0, 0, 0],
-                    2 => [2, $campos[1], $campos[2]],
-                    default => [0, 0, 0],
+                    1 => $campos[1] > 0 ? self::codificar(1, $campos[1], $campos[2]) : 0,
+                    2 => self::codificar(2, $campos[1], $campos[2]),
+                    default => 0,
                 };
             }
         }
@@ -482,7 +569,7 @@ final class LeitorPdf
         if (array_key_exists($num, $this->cache)) {
             return $this->cache[$num];
         }
-        $entrada = $this->xref[$num] ?? null;
+        $entrada = $this->entrada($num);
         if ($entrada === null || $entrada[0] === 0) {
             return null;
         }
@@ -569,10 +656,11 @@ final class LeitorPdf
         if (count($filtros) !== 1 || ! in_array($this->resolver($filtros[0]), ['/FlateDecode', '/Fl'], true)) {
             return [$dados, false];
         }
-        $saida = Filtros::inflar($dados);
+        $saida = Filtros::inflar($dados, $this->orcamento);
         if ($saida === null) {
             return [$dados, false];
         }
+        $this->orcamento -= strlen($saida);
         $parms = $this->resolver($dict['DecodeParms'] ?? null);
         if (is_array($parms) && array_is_list($parms)) {
             $parms = $this->resolver($parms[0] ?? null);
@@ -675,6 +763,9 @@ final class LeitorPdf
             }
             $kids = $this->resolver($no['Kids'] ?? null);
             if (($no['Type'] ?? null) === '/Page' || ! is_array($kids)) {
+                if (count($this->folhas) >= self::MAX_PAGINAS) {
+                    throw new PdfNaoSuportado('PDF com mais de '.self::MAX_PAGINAS.' páginas.');
+                }
                 $this->folhas[] = ['num' => $num, 'gen' => $this->geracao($num), 'herdado' => $herdado];
 
                 continue;
