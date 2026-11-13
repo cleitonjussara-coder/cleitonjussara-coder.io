@@ -3,6 +3,7 @@
 use App\Documentos\Http\AssinaturaController;
 use App\Documentos\Http\AvisoGeralController;
 use App\Documentos\Http\DocumentoController;
+use App\Documentos\Http\LiberadoParaGestao;
 use App\Http\Middleware\ExigeConfirmacao;
 use App\Http\Middleware\SomenteLeitura;
 use Illuminate\Support\Facades\Route;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 /* Download por link assinado: a assinatura é a autorização, então fica fora do login. */
 Route::get('/arquivo/{path}', [DocumentoController::class, 'baixar'])
     ->where('path', '.+')
-    ->withoutMiddleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::class])
+    ->withoutMiddleware(['auth:sanctum', ExigeConfirmacao::class, LiberadoParaGestao::class, SomenteLeitura::class])
     ->name('documentos.arquivo.baixar');
 
 /* Avisos gerais: declarados antes de /{id} (que de todo modo só aceita UUID). */

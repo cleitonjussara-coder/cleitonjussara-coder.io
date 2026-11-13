@@ -105,7 +105,9 @@ class AuthController extends Controller
             abort(401, 'Conta desativada');
         }
 
-        return response()->json($r->user());
+        return response()->json(array_merge($r->user()->toArray(), [
+            'documentos' => ['ativo' => (bool) config('documentos.ativo'), 'liberado_para' => config('documentos.liberado_para')],
+        ]));
     }
 
     public function updateMe(Request $r): JsonResponse

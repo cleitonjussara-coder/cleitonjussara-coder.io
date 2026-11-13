@@ -61,7 +61,7 @@ class AvisoGeralController extends Controller
         $d = $v->validate();
 
         $pessoas = $r->boolean('todos')
-            ? Colaborador::where('ativo', true)->where('role', '!=', 'contabilidade')->get()
+            ? Colaborador::where('ativo', true)->get()
             : Colaborador::whereIn('id', array_unique($d['destinatarios']))->get();
         $pessoas = $pessoas->filter(fn (Colaborador $c) => Permissoes::podeReceber($c))->values();
         if (! $r->boolean('todos') && $pessoas->count() !== count(array_unique($d['destinatarios']))) {

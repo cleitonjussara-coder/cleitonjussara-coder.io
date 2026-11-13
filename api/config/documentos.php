@@ -4,6 +4,9 @@
 return [
     'ativo' => (bool) env('DOCUMENTOS_ATIVO', false),
 
+    /* Piloto: 'gestao' (padrão) = só gestor e admin enxergam o módulo; 'todos' = todo o time. */
+    'liberado_para' => env('DOCUMENTOS_LIBERADO_PARA', 'gestao') === 'todos' ? 'todos' : 'gestao',
+
     'limites' => [
         'codigo_por_10min' => 3,
         'govbr_por_hora' => 10,

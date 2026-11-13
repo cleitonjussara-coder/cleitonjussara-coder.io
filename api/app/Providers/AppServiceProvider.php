@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use App\Documentos\Http\LiberadoParaGestao;
 use App\Http\Middleware\ExigeConfirmacao;
 use App\Http\Middleware\SomenteLeitura;
 use Illuminate\Support\Facades\RateLimiter;
@@ -42,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
         /* Documentos e Avisos: desligado, nenhuma rota existe (404). */
         if (config('documentos.ativo')) {
             Route::prefix('api/documentos')
-                ->middleware(['api', 'auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::class])
+                ->middleware(['api', 'auth:sanctum', ExigeConfirmacao::class, LiberadoParaGestao::class, SomenteLeitura::class])
                 ->group(base_path('routes/documentos.php'));
         }
     }
