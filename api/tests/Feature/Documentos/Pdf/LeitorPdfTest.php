@@ -1,0 +1,234 @@
+<?php
+
+namespace Tests\Feature\Documentos\Pdf;
+
+use App\Documentos\Pdf\LeitorPdf;
+use App\Documentos\Pdf\PdfNaoSuportado;
+use Dompdf\Dompdf;
+use PHPUnit\Framework\TestCase;
+use setasign\Fpdi\Fpdi;
+use setasign\Fpdi\PdfParser\StreamReader;
+use Tests\Support\PdfAssinadoFalso;
+
+/** Assinatura no local definido, Task 1: leitor de PDF em PHP puro. */
+class LeitorPdfTest extends TestCase
+{
+    public function test_le_tabela_classica(): void
+    {
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::classico(2));
+
+        $this->assertFalse($leitor->usaTabelaComprimida());
+        $this->assertSame(2, $leitor->paginas());
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(2)['mediaBox']);
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(2)['cropBox']);
+        $this->assertSame(0, $leitor->pagina(2)['rotacao']);
+        $this->assertSame(4, $leitor->pagina(2)['num']);
+        $this->assertSame(0, $leitor->pagina(2)['gen']);
+        $this->assertSame('/Page', $leitor->pagina(2)['dict']['Type']);
+        $this->assertSame(7, $leitor->tamanhoTabela());
+        $this->assertSame(['__ref' => [1, 0]], $leitor->trailer()['Root']);
+    }
+
+    public function test_gerador_classico_e_aceito_pelo_fpdi(): void
+    {
+        // Conferência independente do gerador: offsets corretos para outro parser.
+        $pdf = new Fpdi;
+        $this->assertSame(2, $pdf->setSourceFile(StreamReader::createByString(GeradorPdfTeste::classico(2))));
+    }
+
+    public function test_le_tabela_comprimida_com_object_stream(): void
+    {
+        $bytes = GeradorPdfTeste::comprimido(3);
+        $leitor = LeitorPdf::abrir($bytes);
+
+        $this->assertTrue($leitor->usaTabelaComprimida());
+        $this->assertSame(3, $leitor->paginas());
+        $this->assertSame(5, $leitor->pagina(3)['num']);
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(3)['mediaBox']);
+        $this->assertSame(11, $leitor->tamanhoTabela());   // 1..8 + ObjStm 9 + XRef 10
+        preg_match_all('/startxref\s+(\d+)/', $bytes, $m);
+        $this->assertSame((int) end($m[1]), $leitor->ultimaTabela());
+        $this->assertArrayNotHasKey('W', $leitor->trailer());
+        $conteudo = $leitor->objeto(6);
+        $this->assertSame('BT /F1 12 Tf 72 720 Td (Pagina 1) Tj ET', $conteudo['dados']);
+    }
+
+    public function test_tabela_classica_com_eol_de_um_espaco_e_comentarios(): void
+    {
+        foreach ([" \n", "\n", " \r"] as $eol) {
+            $bytes = GeradorPdfTeste::classico(2, ['eolXref' => $eol, 'extraPai' => "% comentário\r\n"]);
+            $this->assertSame(2, LeitorPdf::abrir($bytes)->paginas(), 'EOL '.json_encode($eol));
+        }
+    }
+
+    public function test_heranca_de_mediabox_e_rotacao(): void
+    {
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::classico(2, [
+            'extraPai' => '/Rotate 90 /CropBox [-10 -10 700 400]',
+            'extraPaginas' => [2 => '/Rotate -90 /MediaBox [0 0 300 500]'],
+        ]));
+
+        $p1 = $leitor->pagina(1);
+        $this->assertSame(90, $p1['rotacao']);
+        $this->assertSame([0.0, 0.0, 595.0, 842.0], $p1['mediaBox']);
+        $this->assertSame([0.0, 0.0, 595.0, 400.0], $p1['cropBox']);   // limitado ao mediaBox
+
+        $p2 = $leitor->pagina(2);
+        $this->assertSame(270, $p2['rotacao']);
+        $this->assertSame([0.0, 0.0, 300.0, 500.0], $p2['mediaBox']);
+        $this->assertSame([0.0, 0.0, 300.0, 400.0], $p2['cropBox']);
+    }
+
+    public function test_rotacao_invalida_vira_zero_e_pagina_inexistente_recusa(): void
+    {
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::classico(1, ['extraPaginas' => [1 => '/Rotate 45']]));
+        $this->assertSame(0, $leitor->pagina(1)['rotacao']);
+
+        $this->expectException(PdfNaoSuportado::class);
+        $leitor->pagina(2);
+    }
+
+    public function test_segue_revisoes_incrementais(): void
+    {
+        foreach (['classico', 'comprimido'] as $formato) {
+            $base = GeradorPdfTeste::$formato(2);
+            $novo = GeradorPdfTeste::incremento($base, [
+                4 => GeradorPdfTeste::corpoPagina(2, 2, '/MediaBox [0 0 300 300]'),
+                20 => '<< /Teste (nova) >>',
+            ]);
+            $this->assertStringStartsWith($base, $novo);
+
+            $leitor = LeitorPdf::abrir($novo);
+            $this->assertSame($formato === 'comprimido', $leitor->usaTabelaComprimida());
+            $this->assertSame([0.0, 0.0, 300.0, 300.0], $leitor->pagina(2)['mediaBox'], $formato);
+            $this->assertSame([0.0, 0.0, 595.0, 842.0], $leitor->pagina(1)['mediaBox'], $formato);
+            $this->assertSame(['Teste' => ['__str' => 'nova']], $leitor->objeto(20));
+            $this->assertGreaterThanOrEqual(21, $leitor->tamanhoTabela());
+            $this->assertGreaterThan(strlen($base) - 1, $leitor->ultimaTabela());
+        }
+    }
+
+    public function test_detecta_docmdp_p1(): void
+    {
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true))->proibeAlteracoes());
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::comprimido(3), true, 3))->proibeAlteracoes());
+    }
+
+    public function test_assinatura_comum_nao_proibe(): void
+    {
+        $bytes = GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2));
+        $leitor = LeitorPdf::abrir($bytes);
+        $this->assertFalse($leitor->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::classico(2))->proibeAlteracoes());
+
+        // A assinatura gerada é coerente: ByteRange cobre o arquivo todo menos o /Contents.
+        $sig = $leitor->objeto(7);
+        $this->assertSame('/Sig', $sig['Type']);
+        [$zero, $tam1, $ini2, $tam2] = $sig['ByteRange'];
+        $this->assertSame(0, $zero);
+        $this->assertSame('<', $bytes[$tam1]);
+        $this->assertSame('>', $bytes[$ini2 - 1]);
+        $this->assertSame(strlen($bytes), $ini2 + $tam2);
+        $this->assertSame(str_repeat("\0", 256), $sig['Contents']['__str']);
+        $this->assertTrue($sig['Contents']['__hex']);
+    }
+
+    public function test_criptografado_e_hibrido_nao_suportados(): void
+    {
+        foreach ([
+            'criptografado' => GeradorPdfTeste::criptografado(),
+            'hibrido' => GeradorPdfTeste::hibrido(),
+            'lixo' => 'isto não é um PDF',
+            'cortado' => substr(GeradorPdfTeste::classico(2), 0, 200),
+            'vazio' => '',
+        ] as $caso => $bytes) {
+            try {
+                LeitorPdf::abrir($bytes);
+                $this->fail("$caso deveria ser recusado");
+            } catch (PdfNaoSuportado) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_le_pdf_do_dompdf_e_recusa_revisao_sem_tabela(): void
+    {
+        $d = new Dompdf;
+        $d->loadHtml('<html><body><p>Página 1</p><div style="page-break-after: always"></div><p>Página 2</p></body></html>');
+        $d->setPaper('A4', 'landscape');
+        $d->render();
+        $original = $d->output();
+
+        $leitor = LeitorPdf::abrir($original);
+        $this->assertSame(2, $leitor->paginas());
+        $box = $leitor->pagina(1)['mediaBox'];
+        $this->assertEqualsWithDelta(841.89, $box[2], 0.01);
+
+        $ca = PdfAssinadoFalso::criarCadeia();
+        $assinado = PdfAssinadoFalso::assinar($original, PdfAssinadoFalso::certificado($ca, 'FULANO DE TAL', '12345678909'));
+        // O PdfAssinadoFalso grava a revisão sem tabela xref (startxref aponta para o objeto /Sig):
+        // estrutura inválida, então o leitor recusa e o carimbo cai na reserva.
+        $this->expectException(PdfNaoSuportado::class);
+        LeitorPdf::abrir($assinado);
+    }
+
+    public function test_arquivo_cortado_ou_corrompido_so_lanca_pdf_nao_suportado(): void
+    {
+        $bytes = GeradorPdfTeste::assinado(GeradorPdfTeste::comprimido(3), true, 3);
+        $tam = strlen($bytes);
+        // Como no Laravel: aviso do PHP vira exceção (e o leitor tem de convertê-la em PdfNaoSuportado).
+        set_error_handler(fn ($n, $msg) => throw new \ErrorException($msg, 0, $n));
+        try {
+            $this->percorrerVariantes($bytes, $tam);
+        } finally {
+            restore_error_handler();
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    private function percorrerVariantes(string $bytes, int $tam): void
+    {
+        for ($corte = 0; $corte < $tam; $corte += 37) {
+            foreach ([substr($bytes, 0, $corte), substr_replace($bytes, 'x', $corte, 1)] as $variante) {
+                try {
+                    $l = LeitorPdf::abrir($variante);
+                    for ($p = 1; $p <= $l->paginas(); $p++) {
+                        $l->pagina($p);
+                    }
+                    $l->proibeAlteracoes();
+                    for ($n = 0; $n < $l->tamanhoTabela(); $n++) {
+                        $l->objeto($n);
+                    }
+                } catch (PdfNaoSuportado) {
+                    // esperado
+                }
+            }
+        }
+    }
+
+    public function test_length_indireto_e_serializar_ida_e_volta(): void
+    {
+        $objetos = GeradorPdfTeste::paginasPadrao(1);
+        $objetos[5] = "<< /Length 6 0 R >>\nstream\nABC\nDEF\nendstream";
+        $objetos[6] = '7';
+        $objetos[7] = '<< /Nome /A#20B /Lista [1 -2.5 0 true false null 3 0 R /R] /Texto (a\\(b\\)\\\\c'."\r\n".'d) '
+            .'/Hex <00FF4> /Vazio << >> /VazioA [] /Sub << /X /Y >> /Real .5 >>';
+        $leitor = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']));
+
+        $this->assertSame("ABC\nDEF", $leitor->objeto(5)['dados']);
+
+        $v = $leitor->objeto(7);
+        $this->assertSame('/A B', $v['Nome']);
+        $this->assertSame([1, -2.5, 0, true, false, null, ['__ref' => [3, 0]], '/R'], $v['Lista']);
+        $this->assertSame("a(b)\\c\nd", $v['Texto']['__str']);
+        $this->assertSame("\x00\xFF\x40", $v['Hex']['__str']);
+        $this->assertSame(0.5, $v['Real']);
+
+        $serial = LeitorPdf::serializar($v);
+        $objetos[8] = $serial;
+        $outro = LeitorPdf::abrir(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']));
+        $this->assertEquals($v, $outro->objeto(8));
+        $this->assertSame('<< >>', LeitorPdf::serializar($v['Vazio']));
+        $this->assertSame('[]', LeitorPdf::serializar($v['VazioA']));
+    }
+}
