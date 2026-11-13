@@ -88,6 +88,21 @@ final class LeitorPdf
         return (int) $this->protegido(fn () => $this->resolver($this->trailer['Size'] ?? 0));
     }
 
+    /**
+     * Maior número de objeto listado em qualquer seção de referências (livres inclusive). Não confia
+     * no /Size do trailer, que pode vir subestimado: quem acrescenta objetos começa acima deste número.
+     */
+    public function maiorNumero(): int
+    {
+        return $this->xref ? max(array_keys($this->xref)) : 0;
+    }
+
+    /** Resolve uma referência (geração conferida com a tabela; diferente → null); outro valor volta igual. */
+    public function resolverValor(mixed $valor): mixed
+    {
+        return $this->protegido(fn () => $this->resolver($valor));
+    }
+
     /** Valor do objeto (versão mais nova); null se livre ou inexistente. */
     public function objeto(int $num): mixed
     {

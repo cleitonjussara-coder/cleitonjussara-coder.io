@@ -12,12 +12,14 @@ use Illuminate\Support\Str;
  *
  * A revisão acrescenta: imagem do desenho (RGB + /SMask do canal alfa), fonte Helvetica WinAnsi,
  * form XObject da aparência, anotação /Stamp (/F 4 = imprimir) e uma nova versão da página com
- * /Annots acrescido (ou, se /Annots é referência, nova versão do array). A seção de referências
+ * /Annots direto (entradas atuais + carimbo; um /Annots indireto, talvez compartilhado com outras
+ * páginas, não é reescrito). Números novos ficam acima do maior número de qualquer seção (o /Size
+ * pode vir subestimado). A seção de referências
  * sai no mesmo formato da última do original (tabela clássica ou xref stream), com /Prev.
  *
  * Local: frações 0..1 da página COMO APARECE NA TELA (CropBox girado por /Rotate), origem no canto
  * superior esquerdo, x/y = canto superior esquerdo do retângulo. Local nulo ou inválido (página
- * inexistente, fora da página) → rodapé direito da última página, 60 × 20 mm, margem 10 mm.
+ * inexistente, fora da página) → rodapé direito da última página, 60 × 30 mm, margem 10 mm.
  *
  * Rotação: o leitor de PDF gira a página inteira (anotações inclusive) pelo /Rotate no sentido
  * horário. A aparência é desenhada "em pé" numa /BBox do tamanho que o retângulo tem na tela e a
@@ -33,18 +35,23 @@ final class CarimboIncremental
 {
     private const PT_POR_MM = 72 / 25.4;
 
-    /** Rodapé padrão (mesmas medidas do PdfAssinado). */
+    /** Rodapé padrão (sem local): 60 × 30 mm, margem 10 mm; texto em ~35% da altura (fonte ≥ ~7 pt). */
     private const LARGURA_MM = 60;
 
-    private const ALTURA_MM = 20;
+    private const ALTURA_MM = 30;
 
     private const MARGEM_MM = 10;
 
     /** Lado máximo do desenho em pixels (maior que isso é reduzido). */
     private const MAX_LADO = 1200;
 
-    /** Fração da altura do carimbo reservada ao texto (embaixo). */
+    /** Fração da altura do carimbo reservada ao texto (embaixo): local marcado / rodapé padrão. */
     private const FAIXA_TEXTO = 0.3;
+
+    private const FAIXA_TEXTO_RODAPE = 0.35;
+
+    /** Desenho com mais pixels que isso é recusado antes de decodificar (memória). */
+    private const MAX_PIXELS = 4_000_000;
 
     private const FONTE_MAX = 9.0;
 
@@ -106,12 +113,14 @@ final class CarimboIncremental
 
     private function montar(string $png, array $dados, ?array $local): string
     {
-        [$n, $u, $v, $lu, $lv] = $this->local($local);
+        [$n, $u, $v, $lu, $lv, $faixa] = $this->local($local);
         $pg = $this->leitor->pagina($n);
         [$rect, $largura, $altura, $matriz] = self::geometria($pg['cropBox'], $pg['rotacao'], $u, $v, $lu, $lv);
         [$iw, $ih, $rgb, $alfa] = self::imagem($png);
 
-        $num = $this->leitor->tamanhoTabela();
+        // Novos números acima do maior que existe em QUALQUER seção: o /Size pode vir subestimado e
+        // reaproveitar um número existente apagaria aquele objeto.
+        $num = max($this->leitor->tamanhoTabela(), $this->leitor->maiorNumero() + 1);
         $nImg = $num++;
         $nMascara = $num++;
         $nFonte = $num++;
@@ -133,7 +142,7 @@ final class CarimboIncremental
                 'Font' => ['F1' => ['__ref' => [$nFonte, 0]]],
                 'ProcSet' => ['/PDF', '/Text', '/ImageC'],
             ],
-        ], self::aparencia($largura, $altura, $iw, $ih, $dados));
+        ], self::aparencia($largura, $altura, $iw, $ih, $dados, $faixa));
 
         $nome = (string) ($dados['nome'] ?? '');
         $this->objeto($nAnot, 0, [
@@ -147,19 +156,14 @@ final class CarimboIncremental
             'M' => ['__str' => 'D:'.gmdate('YmdHis').'Z'],
         ]);
 
-        // /Annots: array direto → nova versão da página; referência a array → nova versão do array.
+        // Nova versão da página com /Annots DIRETO = entradas atuais + carimbo. Se /Annots era uma
+        // referência, o array referenciado não é reescrito (pode ser compartilhado com outras páginas):
+        // a página passa a ter um array próprio com as mesmas entradas.
         $refAnot = ['__ref' => [$nAnot, 0]];
         $dict = $pg['dict'];
-        $annots = $dict['Annots'] ?? null;
-        $alvo = isset($annots['__ref']) ? $this->leitor->objeto((int) $annots['__ref'][0]) : null;
-        if (isset($annots['__ref']) && is_array($alvo) && array_is_list($alvo)) {
-            $numArray = (int) $annots['__ref'][0];
-            $alvo[] = $refAnot;
-            $this->objeto($numArray, $this->leitor->geracao($numArray), $alvo);
-        } else {
-            $dict['Annots'] = is_array($annots) && array_is_list($annots) ? [...$annots, $refAnot] : [$refAnot];
-            $this->objeto($pg['num'], $this->leitor->geracao($pg['num']), $dict);
-        }
+        $annots = $this->leitor->resolverValor($dict['Annots'] ?? null);   // geração conferida
+        $dict['Annots'] = is_array($annots) && array_is_list($annots) ? [...$annots, $refAnot] : [$refAnot];
+        $this->objeto($pg['num'], $this->leitor->geracao($pg['num']), $dict);
 
         $resultado = $this->leitor->usaTabelaComprimida() ? $this->tabelaComprimida($num) : $this->tabelaClassica($num);
         $this->conferir($resultado, $n, $nAnot);
@@ -169,7 +173,7 @@ final class CarimboIncremental
 
     // ------------------------------------------------------------------ local e geometria
 
-    /** [página, u, v, largura, altura] em frações da página na tela. */
+    /** [página, u, v, largura, altura, fração do texto] em frações da página na tela. */
     private function local(?array $local): array
     {
         $total = $this->leitor->paginas();
@@ -185,7 +189,7 @@ final class CarimboIncremental
             $eps = 1e-6;
             if (is_int($p) && $p >= 1 && $p <= $total && ! in_array(null, $valores, true)
                 && $x >= 0 && $y >= 0 && $l > 0 && $a > 0 && $x + $l <= 1 + $eps && $y + $a <= 1 + $eps) {
-                return [$p, $x, $y, min($l, 1 - $x), min($a, 1 - $y)];
+                return [$p, $x, $y, min($l, 1 - $x), min($a, 1 - $y), self::FAIXA_TEXTO];
             }
         }
 
@@ -197,7 +201,7 @@ final class CarimboIncremental
         $mx = min(self::MARGEM_MM * self::PT_POR_MM, ($w - $lw) / 2);
         $my = min(self::MARGEM_MM * self::PT_POR_MM, ($h - $lh) / 2);
 
-        return [$total, ($w - $mx - $lw) / $w, ($h - $my - $lh) / $h, $lw / $w, $lh / $h];
+        return [$total, ($w - $mx - $lw) / $w, ($h - $my - $lh) / $h, $lw / $w, $lh / $h, self::FAIXA_TEXTO_RODAPE];
     }
 
     /** [largura, altura] do CropBox como aparece na tela. */
@@ -245,9 +249,16 @@ final class CarimboIncremental
 
     // ------------------------------------------------------------------ aparência
 
-    /** [largura, altura, RGB 8 bits, alfa 8 bits] do desenho (GD). Sem alfa: branco ≥ 250 é transparente. */
+    /** [largura, altura, RGB 8 bits, alfa 8 bits] do desenho (GD). Sem alfa: opacidade = 255 − min(r,g,b). */
     private static function imagem(string $png): array
     {
+        $info = @getimagesizefromstring($png);
+        if ($info === false || $info[0] < 1 || $info[1] < 1) {
+            throw new \RuntimeException('Desenho da assinatura ilegível.');
+        }
+        if ($info[0] * $info[1] > self::MAX_PIXELS) {
+            throw new \RuntimeException('Desenho da assinatura grande demais ('.$info[0].'x'.$info[1].').');
+        }
         $im = @imagecreatefromstring($png);
         if ($im === false) {
             throw new \RuntimeException('Desenho da assinatura ilegível.');
@@ -283,19 +294,20 @@ final class CarimboIncremental
         }
         if (! $temAlfa) {
             $alfa = '';
+            // Canvas sem alfa (traço escuro em fundo branco): opacidade = 255 − min(r,g,b), assim o branco
+            // some e a borda suavizada do traço se mistura com o fundo da página.
             for ($i = 0, $t = strlen($rgb); $i < $t; $i += 3) {
-                $branco = ord($rgb[$i]) >= 250 && ord($rgb[$i + 1]) >= 250 && ord($rgb[$i + 2]) >= 250;
-                $alfa .= $branco ? "\x00" : "\xFF";
+                $alfa .= chr(255 - min(ord($rgb[$i]), ord($rgb[$i + 1]), ord($rgb[$i + 2])));
             }
         }
 
         return [$w, $h, $rgb, $alfa];
     }
 
-    /** Conteúdo do form XObject: desenho nos ~70% de cima, 3 linhas de texto nos ~30% de baixo. */
-    private static function aparencia(float $largura, float $altura, int $iw, int $ih, array $dados): string
+    /** Conteúdo do form XObject: desenho em cima, 3 linhas de texto na faixa de baixo ($fracaoTexto da altura). */
+    private static function aparencia(float $largura, float $altura, int $iw, int $ih, array $dados, float $fracaoTexto): string
     {
-        $faixa = $altura * self::FAIXA_TEXTO;
+        $faixa = $altura * $fracaoTexto;
         $folga = min(2.0, $largura * 0.03);
         $c = 'q 0 0 '.self::n($largura).' '.self::n($altura)." re W n\n";
 
@@ -378,6 +390,7 @@ final class CarimboIncremental
 
     private function objeto(int $num, int $gen, mixed $valor): void
     {
+        $this->reservar($num);
         $this->gravados[$num] = [strlen($this->saida), $gen];
         $this->saida .= "$num $gen obj\n".LeitorPdf::serializar($valor)."\nendobj\n";
     }
@@ -387,8 +400,17 @@ final class CarimboIncremental
         $comprimido = gzcompress($dados, 9);
         $dict['Filter'] = '/FlateDecode';
         $dict['Length'] = strlen($comprimido);
+        $this->reservar($num);
         $this->gravados[$num] = [strlen($this->saida), 0];
         $this->saida .= "$num 0 obj\n".LeitorPdf::serializar($dict)."\nstream\n".$comprimido."\nendstream\nendobj\n";
+    }
+
+    /** Um número só pode ser gravado uma vez por incremento (senão a tabela apontaria para um só). */
+    private function reservar(int $num): void
+    {
+        if (isset($this->gravados[$num])) {
+            throw new \LogicException("Objeto $num gravado duas vezes no incremento.");
+        }
     }
 
     /** Chaves do trailer anterior que seguem na nova seção. */
@@ -426,6 +448,7 @@ final class CarimboIncremental
     {
         $nXref = max($proximo, max(array_keys($this->gravados)) + 1);
         $inicio = strlen($this->saida);
+        $this->reservar($nXref);
         $this->gravados[$nXref] = [$inicio, 0];
         ksort($this->gravados);
         $linhas = '';

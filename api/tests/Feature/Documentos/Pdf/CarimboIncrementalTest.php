@@ -13,10 +13,10 @@ class CarimboIncrementalTest extends TestCase
 {
     private const DADOS = ['nome' => 'José Conceição', 'cpf' => '123.***.***-45', 'data' => '13/11/2026 14:30'];
 
-    /** 60 mm, 20 mm e 10 mm em pontos (rodapé padrão, como o PdfAssinado). */
+    /** 60 mm, 30 mm e 10 mm em pontos (rodapé padrão). */
     private const L = 60 * 72 / 25.4;
 
-    private const A = 20 * 72 / 25.4;
+    private const A = 30 * 72 / 25.4;
 
     private const M = 10 * 72 / 25.4;
 
@@ -189,20 +189,32 @@ class CarimboIncrementalTest extends TestCase
         $this->assertSame(['__ref' => [4, 0]], $dict['Contents']);
         $this->assertCount(1, $this->carimbos($leitor, 1));
 
-        // Referência indireta: novo objeto do array; a página não muda.
-        $objetos = GeradorPdfTeste::paginasPadrao(1, ['extraPaginas' => [1 => '/Annots 6 0 R']]);
+        // Referência indireta compartilhada por duas páginas: só a página carimbada ganha um array
+        // direto próprio (entradas antigas + carimbo); o array compartilhado e a outra página não mudam.
+        $objetos = GeradorPdfTeste::paginasPadrao(2, ['extraPaginas' => [1 => '/Annots 8 0 R', 2 => '/Annots 8 0 R']]);
+        $objetos[7] = $nota;
+        $objetos[8] = '[7 0 R]';
+        $orig = GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']);
+        $res = $this->carimbar($orig, ['pagina' => 1, 'x' => .1, 'y' => .1, 'largura' => .3, 'altura' => .1]);
+        $leitor = LeitorPdf::abrir($res);
+        $dict1 = $leitor->pagina(1)['dict'];
+        $this->assertCount(2, $dict1['Annots']);
+        $this->assertSame(['__ref' => [7, 0]], $dict1['Annots'][0]);
+        $this->assertCount(1, $this->carimbos($leitor, 1));
+        $this->assertSame(['__ref' => [8, 0]], $leitor->pagina(2)['dict']['Annots']);
+        $this->assertSame([['__ref' => [7, 0]]], $leitor->objeto(8));
+        $this->assertCount(0, $this->carimbos($leitor, 2));
+        $incremento = substr($res, strlen($orig));
+        $this->assertStringNotContainsString("\n8 0 obj", $incremento, 'array compartilhado não reescrito');
+        $this->assertStringNotContainsString("\n4 0 obj", $incremento, 'outra página não reescrita');
+
+        // Referência com geração errada não resolve: só o carimbo no array novo.
+        $objetos = GeradorPdfTeste::paginasPadrao(1, ['extraPaginas' => [1 => '/Annots 6 3 R']]);
         $objetos[5] = $nota;
         $objetos[6] = '[5 0 R]';
-        $orig = GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']);
-        $res = $this->carimbar($orig, null);
-        $leitor = LeitorPdf::abrir($res);
-        $this->assertSame(['__ref' => [6, 0]], $leitor->pagina(1)['dict']['Annots']);
-        $annots = $leitor->objeto(6);
-        $this->assertCount(2, $annots);
-        $this->assertSame(['__ref' => [5, 0]], $annots[0]);
+        $leitor = LeitorPdf::abrir($this->carimbar(GeradorPdfTeste::documento($objetos, ['Root' => '1 0 R']), null));
+        $this->assertCount(1, $leitor->pagina(1)['dict']['Annots']);
         $this->assertCount(1, $this->carimbos($leitor, 1));
-        $incremento = substr($res, strlen($orig));
-        $this->assertStringNotContainsString("\n3 0 obj", $incremento, 'página não reescrita');
     }
 
     public function test_geracao_atual_do_objeto_redefinido(): void
@@ -327,5 +339,83 @@ class CarimboIncrementalTest extends TestCase
             $this->assertSame($um, substr($dois, 0, strlen($um)));
             $this->assertCount(2, $this->carimbos(LeitorPdf::abrir($dois), 1));
         }
+    }
+
+    public function test_size_subestimado_nao_sobrescreve_objetos(): void
+    {
+        $orig0 = GeradorPdfTeste::classico(3);   // objetos 1..8, /Size 9
+        foreach (['/Size 6', '/Size 5'] as $size) {
+            $orig = str_replace('/Size 9', $size, $orig0);
+            $this->assertStringContainsString($size.' ', $orig);
+            $antes = LeitorPdf::abrir($orig);
+            $this->assertSame(8, $antes->maiorNumero());
+            $res = $this->carimbar($orig, ['pagina' => 2, 'x' => .1, 'y' => .1, 'largura' => .3, 'altura' => .1]);
+            // Recusar seria aceitável; sobrescrever nunca. Hoje carimba com números a partir de 9.
+            $this->assertNotNull($res, $size);
+            $depois = LeitorPdf::abrir($res);
+            for ($n = 1; $n <= 8; $n++) {
+                $a = $antes->objeto($n);
+                $b = $depois->objeto($n);
+                if ($n === 4) {   // página carimbada: tudo igual menos /Annots
+                    unset($b['Annots']);
+                }
+                $this->assertEquals($a, $b, "objeto $n com $size");
+            }
+            $this->assertCount(1, $this->carimbos($depois, 2));
+            preg_match_all('/\n(\d+) 0 obj/', substr($res, strlen($orig)), $m);
+            $novos = array_map('intval', $m[1]);
+            $this->assertSame($novos, array_unique($novos));
+            foreach ($novos as $num) {
+                $this->assertTrue($num === 4 || $num >= 9, "número $num reaproveitado com $size");
+            }
+        }
+    }
+
+    public function test_cropbox_diferente_da_mediabox_com_rotacao_90(): void
+    {
+        // CropBox [50 100 545 742] (495 x 642) girada 90: na tela 642 de largura por 495 de altura.
+        $orig = GeradorPdfTeste::classico(1, ['extraPaginas' => [1 => '/CropBox [50 100 545 742] /Rotate 90']]);
+        $leitor = LeitorPdf::abrir($this->carimbar($orig, ['pagina' => 1, 'x' => .1, 'y' => .2, 'largura' => .3, 'altura' => .2]));
+        $s = $this->carimbos($leitor, 1)[0];
+        $this->assertRect([149, 164.2, 248, 356.8], $s['Rect']);
+        $form = $leitor->objeto($s['AP']['N']['__ref'][0])['__stream'];
+        $this->assertRect([0, 0, 192.6, 99], $form['BBox']);
+        $this->assertSame([0, 1, -1, 0], array_slice($form['Matrix'], 0, 4));
+        $this->assertEqualsWithDelta(99, $form['Matrix'][4], 0.5);
+    }
+
+    public function test_rodape_padrao_tem_fonte_legivel(): void
+    {
+        $leitor = LeitorPdf::abrir($this->carimbar(GeradorPdfTeste::classico(1), null));
+        $form = $leitor->objeto($this->carimbos($leitor, 1)[0]['AP']['N']['__ref'][0]);
+        preg_match('/\/F1 ([\d.]+) Tf/', $form['dados'], $tf);
+        $this->assertGreaterThanOrEqual(7, (float) $tf[1]);
+    }
+
+    public function test_desenho_gigante_e_recusado(): void
+    {
+        // Só o cabeçalho de um PNG 2100 x 2000 (4,2 milhões de pixels): a guarda lê o tamanho antes de
+        // decodificar, então o teste não precisa alocar a imagem (a suíte roda perto do memory_limit).
+        $chunk = fn (string $tipo, string $dados) => pack('N', strlen($dados)).$tipo.$dados.pack('N', crc32($tipo.$dados));
+        $png = "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NN', 2100, 2000)."\x08\x06\x00\x00\x00")
+            .$chunk('IDAT', gzcompress("\x00\x00\x00\x00\x00")).$chunk('IEND', '');
+        $this->assertSame([2100, 2000], array_slice(getimagesizefromstring($png), 0, 2));
+        $this->assertNull(CarimboIncremental::carimbar(GeradorPdfTeste::classico(1), $png, self::DADOS, null));
+    }
+
+    public function test_canvas_sem_alfa_borda_suavizada(): void
+    {
+        $im = imagecreatetruecolor(4, 1);
+        foreach ([[255, 255, 255], [128, 128, 128], [0, 0, 0], [200, 220, 100]] as $x => [$r, $g, $b]) {
+            imagesetpixel($im, $x, 0, imagecolorallocate($im, $r, $g, $b));
+        }
+        ob_start();
+        imagepng($im);
+        $leitor = LeitorPdf::abrir(CarimboIncremental::carimbar(GeradorPdfTeste::classico(1), (string) ob_get_clean(), self::DADOS, null));
+        $form = $leitor->objeto($this->carimbos($leitor, 1)[0]['AP']['N']['__ref'][0]);
+        $img = $leitor->objeto($form['__stream']['Resources']['XObject']['Im0']['__ref'][0]);
+        $this->assertSame("\xFF\xFF\xFF\x80\x80\x80\x00\x00\x00\xC8\xDC\x64", $img['dados']);
+        $smask = $leitor->objeto($img['__stream']['SMask']['__ref'][0])['dados'];
+        $this->assertSame("\x00\x7F\xFF\x9B", $smask);   // 255 - min(r,g,b)
     }
 }
