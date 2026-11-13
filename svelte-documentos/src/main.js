@@ -4,8 +4,8 @@ import estilo from './estilo.css?inline';
 import { configurar } from './api.js';
 
 /* Tela do módulo Documentos e Avisos, montada dentro do app (rda-rdm-app/js/svelte-documentos.js). Uso:
-   SvelteDocumentos.montar(elemento, { token, papel, base, aoSair })
-   base: URL da API (ex.: 'https://host/api'); sem ela vale VITE_API_URL ou o padrão local. / SvelteDocumentos.desmontar()
+   SvelteDocumentos.montar(elemento, { token, papel, base, aoSair }) / SvelteDocumentos.desmontar()
+   base: URL da API (ex.: 'https://host/api'); sem ela vale VITE_API_URL ou o padrão local.
    papel: 'colaborador' | 'contabilidade' | 'gestor' | 'admin' (a tela confere de novo em /me). */
 let instancia = null;
 let tagEstilo = null;

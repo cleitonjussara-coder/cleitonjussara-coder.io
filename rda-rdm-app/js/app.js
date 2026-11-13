@@ -1187,7 +1187,7 @@ function _itensMenu() {
     itens.push({ g:'equipe', view:'rastreio', ico:'🛰️', lbl:'Rastreio da equipe', sub:'quem lançou e usou o app, e quando' });
     itens.push({ g:'controle', view:'historico', ico:'🕓', lbl:'Histórico', sub:'quem editou ou apagou o quê' });
   }
-  if (_veDocumentos()) itens.push({ g:'equipe', view:'documentos', ico:'📄', lbl:'Documentos', sub:'contratos, holerites e avisos' });
+  if (_veDocumentos()) itens.push({ g: _ehGestorOuAdmin() || _ehContabilidade() ? 'equipe' : 'dia', view:'documentos', ico:'📄', lbl:'Documentos', sub:'contratos, holerites e avisos' });
   if (!_ehContabilidade()) itens.push({ g: _ehGestorOuAdmin() ? 'controle' : 'dia', view:'lixeira', ico:'🗑', lbl:'Apagados', sub:'restaurar o que foi excluído' });
   if (_veFrota()) itens.push({ g:'dia', view:'frota', ico:'🚗', lbl:'Frota / KM', sub:'odômetro dos veículos' });
   if (_veCampo()) itens.push({ g: _registraCampo() ? 'dia' : 'equipe', view:'campo', ico:'📍', lbl:'Atividade em campo / Acompanhamento de trabalho solitário', sub: _registraCampo() ? 'início e fim no campo' : 'quem está em campo e onde' });
@@ -3637,7 +3637,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function switchView(v, voltando = false, avancando = false) {
   _limparPreEscolhas();
   /* Contador só consulta e baixa (14/10/2026): nada de Painel, Notas, Saldo, lixeira, Frota… */
-  if (_ehContabilidade() && !['inicio', 'equipe', 'arquivos', 'perfil'].includes(v)) v = 'inicio';
+  if (_ehContabilidade() && !['inicio', 'equipe', 'arquivos', 'documentos', 'perfil'].includes(v)) v = 'inicio';   // 13/11/2026: 'documentos' confere _veDocumentos() em renderDocumentos
   /* a tela que sai guarda o que estava aberto; só Voltar/Avançar devolve (07/11/2026) */
   if (viewAtual && viewAtual !== v) _guardarEstadoView(viewAtual);
   const guardado = (voltando || avancando) && v !== viewAtual ? _estadoViews[v] : null;
@@ -6125,7 +6125,16 @@ function renderDocumentos() {
   const el = $('app-content');
   if (!_veDocumentos()) { switchView('inicio'); return; }
   el.innerHTML = '';
-  window.SvelteDocumentos?.montar(el, { token: window.API?.auth?.token, papel: user.role, base: window.API?.BASE });
+  /* script do módulo não carregou (rede ruim, cache velho): avisa em vez de deixar a tela em branco */
+  if (!window.SvelteDocumentos) {
+    el.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">📄</div>
+      <p>Não foi possível abrir Documentos. Tente de novo.</p>
+      <button class="btn btn-primary" onclick="renderDocumentos()">Tentar de novo</button>
+    </div>`;
+    return;
+  }
+  window.SvelteDocumentos.montar(el, { token: window.API?.auth?.token, papel: user.role, base: window.API?.BASE });
 }
 
 /* 27/09/2026: terceira tela migrada pra componente (Svelte) — Arquivos.

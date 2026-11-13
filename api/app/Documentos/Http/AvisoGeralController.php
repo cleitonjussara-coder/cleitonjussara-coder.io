@@ -87,6 +87,7 @@ class AvisoGeralController extends Controller
         });
 
         \Illuminate\Support\defer(function () use ($aviso, $pessoas, $notificador) {
+            @set_time_limit(0); ignore_user_abort(true);   // 13/11/2026: a lista pode demorar mais que o limite do PHP
             foreach ($pessoas as $c) {
                 $notificador->avisoNovo($aviso, $c); // nunca lança
             }
@@ -153,21 +154,27 @@ class AvisoGeralController extends Controller
             $pendentes = AvisoGeralLeitura::where('aviso_id', $id)->whereNull('ciente_em')
                 ->whereIn('colaborador_id', Colaborador::where('ativo', true)->select('id'))
                 ->pluck('colaborador_id'); // inativo não recebe lembrete nem conta
+            /* 13/11/2026: quem perdeu o acesso ao módulo (rebaixado no piloto) também não é avisado nem contado */
+            $semAcesso = Colaborador::whereIn('id', $pendentes)->get()
+                ->reject(fn ($c) => Permissoes::podeVerModulo($c))->pluck('id');
+            $ignoradosAcesso = $semAcesso->count();
+            $pendentes = $pendentes->diff($semAcesso)->values();
             if ($aviso->ultimo_lembrete_em
                 && $aviso->ultimo_lembrete_em->format('Y-m-d H:i:s') > $agora->copy()->subHours(12)->format('Y-m-d H:i:s')) {
-                return [$aviso, collect(), $pendentes->count()];
+                return [$aviso, collect(), $pendentes->count() + $ignoradosAcesso];
             }
             if ($pendentes->isNotEmpty()) {
                 $aviso->forceFill(['ultimo_lembrete_em' => $agora])->save();
             }
 
-            return [$aviso, $pendentes, 0];
+            return [$aviso, $pendentes, $ignoradosAcesso];
         });
         [$aviso, $pendentes, $ignorados] = $alvos;
 
         $alvosEmail = Colaborador::whereIn('id', $pendentes)->get();
         $enviados = $alvosEmail->count();
         \Illuminate\Support\defer(function () use ($aviso, $alvosEmail, $notificador) {
+            @set_time_limit(0); ignore_user_abort(true);
             foreach ($alvosEmail as $c) {
                 $notificador->avisoLembrete($aviso, $c); // nunca lança
             }

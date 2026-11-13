@@ -93,6 +93,7 @@ class DocumentoController extends Controller
 
         /* depois da resposta (defer): a Locaweb não tem worker, e muita gente + Resend lento estouraria o proxy (504) */
         \Illuminate\Support\defer(function () use ($linhas, $notificador) {
+            @set_time_limit(0); ignore_user_abort(true);   // 13/11/2026: a lista pode demorar mais que o limite do PHP
             foreach ($linhas as $linha) {
                 $notificador->documentoNovo($linha); // nunca lança
             }
@@ -234,6 +235,13 @@ class DocumentoController extends Controller
         $ignorados = 0;
         $avisar = [];
         foreach ($q->get() as $linha) {
+            /* 13/11/2026: quem perdeu o acesso ao módulo (rebaixado no piloto) não é avisado nem contado */
+            $quem = Colaborador::find($linha->colaborador_id);
+            if (! $quem || ! Permissoes::podeVerModulo($quem)) {
+                $ignorados++;
+
+                continue;
+            }
             $agora = now('America/Sao_Paulo');
             $ok = DB::transaction(function () use ($linha, $agora, $r) {
                 $x = DocumentoDestinatario::lockForUpdate()->find($linha->id);
@@ -255,6 +263,7 @@ class DocumentoController extends Controller
         }
 
         \Illuminate\Support\defer(function () use ($avisar, $notificador) {
+            @set_time_limit(0); ignore_user_abort(true);
             foreach ($avisar as $ok) {
                 $notificador->lembrete($ok); // nunca lança
             }

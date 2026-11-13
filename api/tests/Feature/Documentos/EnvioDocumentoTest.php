@@ -81,6 +81,43 @@ class EnvioDocumentoTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_lembrete_volta_antes_dos_emails(): void
+    {
+        config(['resend.api_key' => 'chave-falsa']);
+        Http::preventStrayRequests();
+        Http::fake(['api.resend.com/*' => Http::response(['message' => 'fora do ar'], 500)]);
+        $fila = new class extends \Illuminate\Support\Defer\DeferredCallbackCollection
+        {
+            public bool $segurar = true;
+
+            public function invokeWhen(?\Closure $when = null): void
+            {
+                if (! $this->segurar) {
+                    parent::invokeWhen($when);
+                }
+            }
+        };
+        $this->swap(\Illuminate\Support\Defer\DeferredCallbackCollection::class, $fila);
+        $contab = $this->pessoa('contabilidade');
+        $a = $this->pessoa();
+        Sanctum::actingAs($contab);
+        $criado = $this->enviar(['arquivo' => $this->pdf(), 'tipo' => 'ciencia', 'titulo' => 'T', 'destinatarios' => [$a->id]])->assertCreated();
+        $fila->segurar = false;
+        $fila->invoke();   // descarrega o e-mail do envio: o que interessa aqui é o do lembrete
+        $fila->segurar = true;
+        Http::assertSentCount(1);
+
+        $r = $this->postJson('/api/documentos/'.$criado->json('documento.id').'/lembrar');
+
+        $r->assertOk()->assertJson(['enviados' => 1]);
+        Http::assertSentCount(1);   // o lembrete ainda não saiu: a resposta veio antes
+        $this->assertCount(1, $fila);
+
+        $fila->segurar = false;
+        $fila->invoke();
+        Http::assertSentCount(2);
+    }
+
     public function test_contabilidade_envia_e_cria_um_destinatario_por_pessoa(): void
     {
         $this->mock(Notificador::class, function (MockInterface $m) {

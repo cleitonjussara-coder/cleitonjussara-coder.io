@@ -26,6 +26,7 @@
   /* piloto: chave ausente (servidor antigo) vale 'gestao', o lado seguro */
   const liberadoPara = $derived(usuario?.documentos?.liberado_para ?? 'gestao');
   const papelAtual = $derived(usuario?.role ?? papel);
+  /* contabilidade só chega até aqui com liberado_para=todos: no piloto o servidor responde 404 e a tela nem abre (13/11/2026) */
   const gestao = $derived(['contabilidade', 'gestor', 'admin'].includes(papelAtual));
   const temAvisoNovo = $derived(listaAvisos.some((a) => 'ciente_em' in a && !a.ciente_em && !a.cancelado_em));
 
@@ -56,15 +57,20 @@
     await carregar();
   });
 
+  /* 13/11/2026: dentro do app quem rola é o #app-content, não a janela; fora dele (tela avulsa) vale window */
+  function rolarAoTopo() {
+    document.getElementById('app-content')?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }
   function ir(nome, params = {}) {
     aviso = '';
     pilha = [...pilha, { nome, ...params }];
-    window.scrollTo(0, 0);
+    rolarAoTopo();
   }
   function voltar(mensagem = '') {
     if (pilha.length > 1) pilha = pilha.slice(0, -1);
     aviso = mensagem;
-    window.scrollTo(0, 0);
+    rolarAoTopo();
     carregar();
   }
   /* depois de assinar/enviar: volta para a tela mais recente com esse nome (ou o início) */
@@ -72,13 +78,13 @@
     const i = pilha.findLastIndex((t) => t.nome === nome);
     pilha = i >= 0 ? pilha.slice(0, i + 1) : [{ nome: 'inicio' }];
     aviso = mensagem;
-    window.scrollTo(0, 0);
+    rolarAoTopo();
     carregar();
   }
   function substituir(nome, params = {}) {
     pilha = [...pilha.slice(0, -1), { nome, ...params }];
     aviso = '';
-    window.scrollTo(0, 0);
+    rolarAoTopo();
   }
 </script>
 

@@ -18,7 +18,8 @@
   let erro = $state('');
   let enviando = $state(false);
 
-  /* mesma regra do servidor (Permissoes::podeReceber): ativo, já confirmado na entrada e fora da contabilidade.
+  /* mesma regra do servidor (Permissoes::podeReceber): ativo, já confirmado na entrada, fora da contabilidade
+     e, no piloto (liberadoPara 'gestao'), só gestor e admin.
      Sem o campo confirmado_em (coluna ainda não migrada) ninguém conta como pendente, como no servidor. */
   const confirmado = (c) => !('confirmado_em' in c) || !!c.confirmado_em;
   const elegiveis = $derived(gente.filter((c) => c.ativo !== false && confirmado(c) && c.role !== 'contabilidade' && (liberadoPara !== 'gestao' || c.role === 'gestor' || c.role === 'admin')));
@@ -46,7 +47,7 @@
     if (modo === 'documento' && !arquivo) erro = 'Escolha o arquivo PDF.';
     else if (!titulo.trim()) erro = 'Informe o título.';
     else if (modo === 'aviso' && !texto.trim()) erro = 'Escreva o aviso.';
-    else if (!todos && qtdMarcados === 0) erro = 'Escolha quem vai receber, ou marque Todos.';
+    else if (!todos && qtdMarcados === 0) erro = `Escolha quem vai receber, ou marque ${liberadoPara === 'gestao' ? 'Toda a gestão' : 'Todos'}.`;
     if (erro) return;
 
     const f = new FormData();

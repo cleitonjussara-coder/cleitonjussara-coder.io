@@ -105,7 +105,13 @@ class AuthController extends Controller
             abort(401, 'Conta desativada');
         }
 
-        return response()->json(array_merge($r->user()->toArray(), [
+        return $this->usuarioComModulos($r->user());
+    }
+
+    /** O mesmo formato do /me (13/11/2026): quem devolve o usuário sem `documentos` faz o menu sumir no app. */
+    private function usuarioComModulos(\App\Models\Colaborador $u): JsonResponse
+    {
+        return response()->json(array_merge($u->toArray(), [
             'documentos' => ['ativo' => (bool) config('documentos.ativo'), 'liberado_para' => config('documentos.liberado_para')],
         ]));
     }
@@ -115,7 +121,7 @@ class AuthController extends Controller
         $d = $r->validate(['nome' => ['required', 'string', 'max:120']]);
         $r->user()->update(['nome' => trim($d['nome'])]);
 
-        return response()->json($r->user()->fresh());
+        return $this->usuarioComModulos($r->user()->fresh());
     }
 
     /** POST /me/foto (multipart file) — foto do perfil; DELETE /me/foto remove. */
@@ -126,7 +132,7 @@ class AuthController extends Controller
         $path = $fotos->salvarPara($u->id, 'perfil', $r->file('file'), $r->input('ext'));
         $u->forceFill(['foto_path' => $path])->save();
 
-        return response()->json($u->fresh());
+        return $this->usuarioComModulos($u->fresh());
     }
 
     public function removerFotoPerfil(Request $r, \App\Services\FotoStorage $fotos): JsonResponse
@@ -135,7 +141,7 @@ class AuthController extends Controller
         $fotos->apagarVersoesDe($u->id, 'perfil');
         $u->forceFill(['foto_path' => null])->save();
 
-        return response()->json($u->fresh());
+        return $this->usuarioComModulos($u->fresh());
     }
 
     /* ── recuperação de senha ───────────────────────────────── */
