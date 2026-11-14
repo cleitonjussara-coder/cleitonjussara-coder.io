@@ -352,11 +352,11 @@ class LeitorPdfTest extends TestCase
         // FieldMDP: só P 1 proíbe (13/11/2026).
         $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $fieldMdp('/P 2')))->proibeAlteracoes());
 
-        // /Lock: P 1 ou 2 proíbe; sem /P vale 2 (13/11/2026); P 3 permite anotação.
+        // /Lock: P 1 ou 2 explícito proíbe; sem /P só trava campos (o Acrobat grava assim) e não proíbe; P 3 permite anotação.
         $lock = fn (string $p) => ['extraCampo' => '/Lock << /Type /SigFieldLock /Action /All '.$p.' >>'];
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 1')))->proibeAlteracoes());
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 2')))->proibeAlteracoes());
-        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('')))->proibeAlteracoes());
+        $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('')))->proibeAlteracoes());
         $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), false, null, $lock('/P 3')))->proibeAlteracoes());
     }
 
@@ -370,6 +370,9 @@ class LeitorPdfTest extends TestCase
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $docMdp('')))->proibeAlteracoes());
         $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::comprimido(3), true, 3, $docMdp('/P 2')))->proibeAlteracoes());
         $this->assertFalse(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $docMdp('/P 3')))->proibeAlteracoes());
+        // DocMDP sem /TransformParams: a norma manda valer P 2, que proíbe.
+        $semParams = ['referencia' => ' /Reference [<< /Type /SigRef /TransformMethod /DocMDP >>]'];
+        $this->assertTrue(LeitorPdf::abrir(GeradorPdfTeste::assinado(GeradorPdfTeste::classico(2), true, null, $semParams))->proibeAlteracoes());
     }
 
     public function test_le_pdf_hibrido(): void

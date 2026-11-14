@@ -212,7 +212,8 @@ final class LeitorPdf
      * Alguma assinatura proíbe alterações? true quando uma assinatura (achada em /Perms /DocMDP do
      * catálogo ou em campo /FT /Sig do /AcroForm com /V, /Kids percorridos e /FT herdado) tem
      * /Reference com /TransformMethod /DocMDP e /TransformParams /P 1 ou 2 (sem /P vale 2), ou
-     * /FieldMDP com /P 1, ou quando um campo de assinatura tem /Lock com /P 1 ou 2 (sem /P vale 2).
+     * /FieldMDP com /P 1, ou quando um campo de assinatura tem /Lock com /P 1 ou 2 explícito (sem /P o
+     * /Lock só trava campos e não proíbe). DocMDP sem /TransformParams vale P 2 (proíbe).
      * 13/11/2026: P 2 também proíbe — só permite preencher formulário e assinar, não acrescentar anotação.
      * Não cobre: widgets de assinatura só nas /Annots das páginas (fora do /AcroForm) e objetos
      * /Type /Sig soltos (não se varre o arquivo para não decodificar imagens).
@@ -249,7 +250,9 @@ final class LeitorPdf
             if ($ft === '/Sig' && isset($campo['V'])) {
                 $assinaturas[] = $campo['V'];
             }
-            if ($ft === '/Sig' && self::pProibe($this->resolver($campo['Lock'] ?? null), $this, 2)) {
+            /* 13/11/2026: /Lock só proíbe com /P explícito; sem /P (o Acrobat grava /Action /All) ele só trava campos */
+            $lock = $this->resolver($campo['Lock'] ?? null);
+            if ($ft === '/Sig' && is_array($lock) && isset($lock['P']) && self::pProibe($lock, $this, 2)) {
                 return true;
             }
             foreach ($this->lista($campo['Kids'] ?? []) as $filho) {
@@ -265,7 +268,12 @@ final class LeitorPdf
                 if (! in_array($metodo, ['/DocMDP', '/FieldMDP'], true)) {
                     continue;
                 }
-                if (self::pProibe($this->resolver($r['TransformParams'] ?? null), $this, $metodo === '/DocMDP' ? 2 : 1)) {
+                $params = $this->resolver($r['TransformParams'] ?? null);
+                /* 13/11/2026: DocMDP sem /TransformParams vale P 2 pela norma, e P 2 proíbe acrescentar anotação */
+                if ($metodo === '/DocMDP' && ! is_array($params)) {
+                    return true;
+                }
+                if (self::pProibe($params, $this, $metodo === '/DocMDP' ? 2 : 1)) {
                     return true;
                 }
             }
