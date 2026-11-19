@@ -405,7 +405,10 @@ window.Gestor = (() => {
   let _filtroNotas = null;      // { chave, tipo: 'cartao' | 'carteira', tp: 'RDM' | 'RDA' | null }
   let _chaveFichaAtual = null;
   /* Idem para a lista de repasses (16/10/2026): Repasse recebido lista os repasses, Recarga do cartão lista as recargas. */
-  let _filtroReps = null;       // { chave, tipo: 'repasse' | 'recarga' }
+  let _filtroReps = null;       // { chave (= id da pessoa), dest, tp, sit }
+  /* 17/11/2026 (Lote 1): o filtro dos repasses é da PESSOA, não do mês — o gestor marca RDA + Pedidos pagos e vai passando os
+     meses sem perder a escolha. Só a primeira abertura da ficha da pessoa começa no padrão RDM + Recebidos. */
+  const _chaveRep = () => String(_chaveFichaAtual || '').split('|')[0];
   function mesRepasses(delta) {
     _rolarParaRepasses = true;
     if (delta === 0) irParaMesAtualEquipe(); else mudarMesEquipe(delta);
@@ -414,12 +417,16 @@ window.Gestor = (() => {
      cartão parecia botão e não fazia nada. */
   /* Cartões de gasto da ficha (Cartão, Carteira, Gasto no mês) descem até a lista de notas do mês. */
   const _ROT_FILTRO_REP = { repasse: 'Repasses', recarga: 'Recargas do cartão' };
-  const _ROT_SIT_REP = { fin: 'Finalizados', nao: 'Não finalizados' };
+  /* 17/11/2026 (áudio do Paulo): "o que for pedido fica no pedido, o que foi recebido fica no recebido". Desde o build 621
+     pagar o pedido já lança o repasse recebido, então o pedido pago e o recebido são o MESMO dinheiro — o antigo
+     "Finalizados" juntava os dois e a soma da faixa saía dobrada. Agora são três situações separadas. */
+  const _ROT_SIT_REP = { rec: 'Recebidos', pago: 'Pedidos pagos', pend: 'Pedidos pendentes' };
   /* Estado do filtro (28/10/2026): dest = 'repasse' | 'recarga' (cartões do C.V.), tp = 'RDM' | 'RDA' (sem as recargas,
-     que têm o chip próprio, como no resumo "Recebido em"), sit = 'fin' (recebido ou pedido já pago) | 'nao' (pendente).
-     Os três se combinam. */
+     que têm o chip próprio, como no resumo "Recebido em"), sit = 'rec' (recebido) | 'pago' (pedido já pago) | 'pend'
+     (pedido pendente). Os três se combinam. Filtro vazio continua guardado ({ chave }) para a ficha redesenhada não
+     voltar ao padrão RDM + Recebidos depois que a pessoa limpou. */
   function _aplicarFiltroReps() {
-    const f = _filtroReps && _filtroReps.chave === _chaveFichaAtual ? _filtroReps : {};
+    const f = _filtroReps && _filtroReps.chave === _chaveRep() ? _filtroReps : {};
     const itens = [...document.querySelectorAll('#cdet-replista .cdet-rep')];
     const passa = it => (!f.dest || it.dataset.dest === f.dest)
       && (!f.tp || (it.dataset.tp === f.tp && it.dataset.dest !== 'recarga'))
@@ -436,13 +443,26 @@ window.Gestor = (() => {
     const info = document.getElementById('cdet-filtro-reps');
     const visiveis = itens.filter(it => it.style.display !== 'none');
     if (info) {
-      info.style.display = ativo ? 'flex' : 'none';
-      if (ativo) {
-        const partes = [f.dest ? _ROT_FILTRO_REP[f.dest] : '', f.tp || '', f.sit ? _ROT_SIT_REP[f.sit] : ''].filter(Boolean);
-        const soma = visiveis.reduce((t, it) => t + (Number(it.dataset.val) || 0), 0);
-        info.querySelector('.txt').textContent = !visiveis.length
-          ? `Nenhum repasse com esse filtro neste mês (${partes.join(' · ')}).`
-          : `Só ${partes.join(' · ')}: ${visiveis.length} de ${itens.length} · ${brl(soma)}`;
+      /* a faixa aparece sempre (é a conta da conferência); "Limpar filtros" só quando há filtro */
+      info.style.display = itens.length ? 'flex' : 'none';
+      const btLimpar = info.querySelector('button'); if (btLimpar) btLimpar.style.display = ativo ? '' : 'none';
+      const partes = [f.dest ? _ROT_FILTRO_REP[f.dest] : '', f.tp || '', f.sit ? _ROT_SIT_REP[f.sit] : ''].filter(Boolean);
+      const soma = arr => arr.reduce((t, it) => t + (Number(it.dataset.val) || 0), 0);
+      const txt = info.querySelector('.txt');
+      if (!visiveis.length) {
+        txt.textContent = `Nenhum repasse com esse filtro neste mês (${partes.join(' · ')}).`;
+      } else if (f.sit) {
+        txt.textContent = `Só ${partes.join(' · ')}: ${visiveis.length} de ${itens.length} · ${brl(soma(visiveis))}${_confTxt(visiveis, false)}`;
+      } else {
+        /* Situação = Todos: a soma conta só o recebido. O pedido pago já virou recebido (seria dobrar) e o pendente
+           ainda não saiu do caixa. */
+        const rec = visiveis.filter(it => it.dataset.sit === 'rec');
+        const nPago = visiveis.filter(it => it.dataset.sit === 'pago').length;
+        const nPend = visiveis.filter(it => it.dataset.sit === 'pend').length;
+        const fora = [nPago ? `${nPago} pedido${nPago > 1 ? 's' : ''} pago${nPago > 1 ? 's' : ''} (já ${nPago > 1 ? 'estão' : 'está'} no recebido)` : '',
+          nPend ? `${nPend} pendente${nPend > 1 ? 's' : ''}` : ''].filter(Boolean);
+        txt.innerHTML = `${esc(partes.length ? partes.join(' · ') + ' · ' : '')}${visiveis.length} ite${visiveis.length === 1 ? 'm' : 'ns'} · recebido <b>${brl(soma(rec))}</b>${_confTxt(visiveis, false)}`
+          + (fora.length ? `<span style="display:block;font-size:12px;opacity:.85">Fora da soma: ${esc(fora.join(' e '))}</span>` : '');
       }
     }
     const n = document.getElementById('cdet-seltodos-n'); if (n) n.textContent = visiveis.length;
@@ -450,59 +470,128 @@ window.Gestor = (() => {
     [..._selRep].forEach(id => { if (ocultos.has(id)) _selRep.delete(id); });   // escondido não fica selecionado: nunca se exclui o que não se vê
     _selAtualizar();
   }
-  function _vazioReps(f) { return !(f.dest || f.tp || f.sit); }
   /* cartões Repasse recebido / Recarga do C.V.: tipo = 'repasse' | 'recarga'; tocar de novo (ou "Limpar filtros") volta à lista inteira */
   function filtrarRepasses(tipo) {
-    const atual = _filtroReps && _filtroReps.chave === _chaveFichaAtual ? _filtroReps : {};
-    if (!tipo || atual.dest === tipo) _filtroReps = null;
-    else _filtroReps = { chave: _chaveFichaAtual, dest: tipo, sit: atual.sit || null };
-    if (_filtroReps && _vazioReps(_filtroReps)) _filtroReps = null;
+    const atual = _filtroReps && _filtroReps.chave === _chaveRep() ? _filtroReps : {};
+    if (!tipo || atual.dest === tipo) _filtroReps = { chave: _chaveRep() };
+    else _filtroReps = { ...atual, chave: _chaveRep(), dest: tipo, tp: null };
     _aplicarFiltroReps();
-    if (_filtroReps) irParaRepasses();
+    if (_filtroReps.dest) irParaRepasses();
   }
-  /* chips da lista: grupo 'tp' (RDM | RDA | recarga) ou 'sit' (fin | nao); valor repetido ou 'todos' limpa o grupo */
+  /* chips da lista: grupo 'tp' (RDM | RDA | recarga) ou 'sit' (rec | pago | pend); valor repetido ou 'todos' limpa o grupo */
   function filtrarReps(grupo, valor) {
-    const f = { ...(_filtroReps && _filtroReps.chave === _chaveFichaAtual ? _filtroReps : {}), chave: _chaveFichaAtual };
+    const f = { ...(_filtroReps && _filtroReps.chave === _chaveRep() ? _filtroReps : {}), chave: _chaveRep() };
     if (grupo === 'sit') f.sit = (valor === 'todos' || f.sit === valor) ? null : valor;
     else if (valor === 'todos' || (valor === 'recarga' ? f.dest === 'recarga' : f.tp === valor)) { f.tp = null; f.dest = null; }
     else if (valor === 'recarga') { f.dest = 'recarga'; f.tp = null; }
     else { f.tp = valor; f.dest = null; }
-    _filtroReps = _vazioReps(f) ? null : f;
+    _filtroReps = f;
     _aplicarFiltroReps();
+  }
+  /* "✓ Conferido" (18/11/2026, Lote 3 da revisão do gestor): marca de nota e repasse conferidos, guardada no servidor
+     (tabela conferencias — não mexe no registro). _conf: 'nota:id' | 'repasse:id' → linha do servidor; _confReg: a mesma
+     chave → updated_at do registro, para "mudou depois de conferida" (o registro foi corrigido depois da marca). */
+  let _conf = new Map(), _confReg = new Map(), _confOk = false;
+  const _confChave = (tipo, id) => `${tipo}:${id}`;
+  function _confEstado(tipo, id) {
+    const c = _conf.get(_confChave(tipo, id));
+    if (!c || !c.conferido) return 'nao';
+    const mudou = Date.parse(_confReg.get(_confChave(tipo, id)) || '') - Date.parse(c.conferido_em || '');
+    return mudou > 5000 ? 'mudou' : 'sim';
+  }
+  const _confQuando = iso => { try { return new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+  function _confHTML(tipo, id) {
+    const est = _confEstado(tipo, id), c = _conf.get(_confChave(tipo, id));
+    const fem = tipo === 'nota';
+    const rot = est === 'sim' ? `✓ Conferid${fem ? 'a' : 'o'}` : est === 'mudou' ? '☐ Conferir de novo' : '☐ Conferir';
+    const quem = est === 'sim' ? `por ${esc(c.conferido_por_nome || 'gestor')} · ${_confQuando(c.conferido_em)}`
+      : est === 'mudou' ? `⚠️ mudou depois de conferid${fem ? 'a' : 'o'} (${esc(c.conferido_por_nome || 'gestor')} · ${_confQuando(c.conferido_em)})` : '';
+    return `<span class="conf-quem">${quem}</span><button type="button" class="conf-bt ${est === 'sim' ? 'ok' : ''}" aria-pressed="${est === 'sim'}" data-tipo="${tipo}" data-id="${_at(id)}" onclick="event.stopPropagation();Gestor.conferir(this.dataset.tipo,this.dataset.id,this)">${rot}</button>`;
+  }
+  /* põe (ou atualiza) a linha do conferido em cada nota e repasse da ficha e o atributo que as faixas contam */
+  function _pintarConferidos() {
+    if (!_confOk) return;
+    document.querySelectorAll('#notas-list .nota-card[data-nid], #cdet-replista .cdet-rep[data-rid]').forEach(card => {
+      const tipo = card.dataset.nid ? 'nota' : 'repasse', id = card.dataset.nid || card.dataset.rid;
+      const est = _confEstado(tipo, id);
+      card.dataset.conf = est === 'sim' ? '1' : '';
+      card.classList.toggle('conferido', est === 'sim');
+      let linha = card.querySelector(':scope > .conf-linha');
+      if (!linha) { linha = document.createElement('div'); linha.className = 'conf-linha'; card.appendChild(linha); }
+      linha.innerHTML = _confHTML(tipo, id);
+    });
+  }
+  const _confTxt = (vis, fem) => (_confOk && vis.length ? ` · ✓ ${vis.filter(c => c.dataset.conf === '1').length} de ${vis.length} conferid${fem ? 'as' : 'os'}` : '');
+  async function conferir(tipo, id, bt) {
+    if (typeof sb === 'undefined' || !sb?.conferencias || !navigator.onLine) { toast('Precisa de internet para marcar o conferido', 'err'); return; }
+    const marcar = _confEstado(tipo, id) !== 'sim';
+    if (!marcar && typeof pedirConfirmacao === 'function'
+      && !(await pedirConfirmacao({ mensagem: `Desmarcar ${tipo === 'nota' ? 'esta nota' : 'este repasse'} como conferid${tipo === 'nota' ? 'a' : 'o'}?`, confirmar: 'Desmarcar' }))) return;
+    if (bt) bt.disabled = true;
+    try {
+      const r = await sb.conferencias.salvar({ tipo, registro_id: id, conferido: marcar });
+      _conf.set(_confChave(tipo, id), r);
+      _pintarConferidos();
+      _aplicarFiltroNotas();
+      _aplicarFiltroReps();
+    } catch (e) {
+      toast('Não deu para marcar: ' + (e?.message || 'erro'), 'err');
+      if (bt) bt.disabled = false;
+    }
   }
   const _ROT_FILTRO = { cartao: 'Cartão corporativo', carteira: 'Carteira (do bolso)' };
   function _aplicarFiltroNotas() {
     const vale = _filtroNotas && _filtroNotas.chave === _chaveFichaAtual;
     const f = vale ? _filtroNotas.tipo : null;
     const tp = vale ? _filtroNotas.tp || null : null;
-    const ativo = !!(f || tp);   // regime RDM/RDA filtra só pelo grupo (tp), sem carteira nem cartão
+    const ativo = !!(f || tp || (vale && (_filtroNotas.pend || _filtroNotas.falta)));   // regime RDM/RDA filtra só pelo grupo (tp), sem carteira nem cartão
     const semEmp = !!(vale && _filtroNotas.semEmpresa);   // veio do gasto do mês no regime RDM/RDA: o valor não conta o Faturamento
-    const rot = f ? `${tp ? tp + ' ' : ''}${_ROT_FILTRO[f]}` : `${tp || ''}${semEmp ? ' sem Faturamento' : ''}`;
+    const pend = !!(vale && _filtroNotas.pend);   // cartão Pendências: só as notas sem foto ou sem valor (Lote 1, 17/11/2026)
+    const falta = !!(vale && _filtroNotas.falta);   // "☐ Falta conferir" (18/11/2026)
+    const rot = falta ? 'falta conferir' : pend ? 'pendências (sem foto ou sem valor)'
+      : f ? `${tp ? tp + ' ' : ''}${_ROT_FILTRO[f]}` : `${tp || ''}${semEmp ? ' sem Faturamento' : ''}`;
     const cards = [...document.querySelectorAll('#notas-list .nota-card')];
-    cards.forEach(c => { c.style.display = ((!f || c.dataset.pag === f) && (!tp || c.dataset.tipo === tp) && (!semEmp || c.dataset.pag !== 'empresa')) ? '' : 'none'; });
-    document.querySelectorAll('.cdet-kpi[data-filtro]').forEach(k => k.classList.toggle('ativo', !tp && k.dataset.filtro === f));
+    cards.forEach(c => { c.style.display = (falta ? c.dataset.conf !== '1' : pend ? c.dataset.pend === '1'
+      : ((!f || c.dataset.pag === f) && (!tp || c.dataset.tipo === tp) && (!semEmp || c.dataset.pag !== 'empresa'))) ? '' : 'none'; });
+    document.querySelectorAll('.cdet-kpi[data-filtro]').forEach(k => k.classList.toggle('ativo', pend ? k.dataset.filtro === 'pend' : (!tp && k.dataset.filtro === f)));
     document.querySelectorAll('#cdet-filtros-notas [data-fn]').forEach(c => {
-      const on = !semEmp && c.dataset.fn === (ativo ? `${f || ''}:${tp || ''}` : 'todas');
+      const on = !semEmp && c.dataset.fn === (falta ? 'falta' : pend ? '-' : ativo ? `${f || ''}:${tp || ''}` : 'todas');
       c.classList.toggle('btn-primary', on); c.classList.toggle('btn-outline', !on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     const info = document.getElementById('cdet-filtro-info');
     if (info) {
-      info.style.display = ativo ? 'flex' : 'none';
-      if (ativo) {
-        const n = cards.filter(c => c.style.display !== 'none').length;
-        info.querySelector('.txt').textContent = !cards.length ? 'Nenhuma nota neste mês.'
-          : !n ? `Nenhuma nota de ${rot} neste mês.`
-          : `Só ${rot}: ${n} de ${cards.length} nota${cards.length === 1 ? '' : 's'}`;
-      }
+      /* faixa sempre com a soma, como a dos repasses (Lote 1): com filtro, o que está na tela; sem filtro, o mês inteiro */
+      info.style.display = cards.length ? 'flex' : 'none';
+      const bt = info.querySelector('button'); if (bt) bt.style.display = ativo ? '' : 'none';
+      const vis = cards.filter(c => c.style.display !== 'none');
+      const somaN = arr => arr.reduce((t, c) => t + (Number(c.dataset.val) || 0), 0);
+      const qtd = k => `${k} nota${k === 1 ? '' : 's'}`;
+      info.querySelector('.txt').textContent = !cards.length ? 'Nenhuma nota neste mês.'
+        : !ativo ? `${qtd(cards.length)} no mês · ${brl(somaN(cards))}${_confTxt(cards, true)}`
+        : !vis.length ? (falta ? 'Todas as notas do mês já foram conferidas ✓' : `Nenhuma nota de ${rot} neste mês.`)
+        : `Só ${rot}: ${vis.length} de ${qtd(cards.length)} · ${brl(somaN(vis))}${_confTxt(vis, true)}`;
     }
+    const nFalta = document.querySelector('#cdet-filtros-notas .conf-falta-n');
+    if (nFalta) nFalta.textContent = cards.filter(c => c.dataset.conf !== '1').length;
     if (typeof _selNotasAtualizar === 'function') _selNotasAtualizar();   // o que o filtro escondeu sai da seleção
   }
   /* tipo = 'cartao' | 'carteira'; tp = 'RDM' | 'RDA' nos botões da lista (03/11/2026); tocar de novo no mesmo botão
      (ou "Mostrar todas") volta à lista inteira. Os botões já estão na lista: só os cartões do resumo rolam até ela. */
   function filtrarNotas(tipo, tp = null) {
     const atual = _filtroNotas && _filtroNotas.chave === _chaveFichaAtual ? _filtroNotas : null;
-    if ((!tipo && !tp) || (atual && !atual.semEmpresa && (atual.tipo || null) === (tipo || null) && (atual.tp || null) === tp)) _filtroNotas = null;
+    if (tipo === 'falta') {   // "☐ Falta conferir": tocar de novo volta à lista inteira
+      _filtroNotas = atual && atual.falta ? null : { chave: _chaveFichaAtual, falta: true };
+      _aplicarFiltroNotas();
+      return;
+    }
+    if (tipo === 'pend') {   // cartão Pendências: tocar de novo volta à lista inteira
+      _filtroNotas = atual && atual.pend ? null : { chave: _chaveFichaAtual, pend: true };
+      _aplicarFiltroNotas();
+      if (_filtroNotas) irParaNotas();
+      return;
+    }
+    if ((!tipo && !tp) || (atual && !atual.semEmpresa && !atual.pend && !atual.falta && (atual.tipo || null) === (tipo || null) && (atual.tp || null) === tp)) _filtroNotas = null;
     else _filtroNotas = { chave: _chaveFichaAtual, tipo, tp };
     _aplicarFiltroNotas();
     if (_filtroNotas && !tp) irParaNotas();
@@ -798,7 +887,7 @@ window.Gestor = (() => {
         + (semValor ? ` · <span class="alerta">${semValor} sem valor</span>` : '')
       : 'Nenhuma nota';
     return `
-      <div class="colab-card clicavel ${!ehContador && !pessoa.val ? 'eqp-zero' : ''}" data-busca="${_at(((m.nome||'')+' '+(m.email||'')).toLowerCase())}" data-uid="${_at(m.id)}" onclick="Gestor.abrir(this.dataset.uid)" title="Ver notas de ${_at(m.nome||m.email)}">
+      <div class="colab-card clicavel ${!ehContador && !pessoa.show ? 'eqp-zero' : ''}" data-busca="${_at(((m.nome||'')+' '+(m.email||'')).toLowerCase())}" data-uid="${_at(m.id)}" onclick="Gestor.abrir(this.dataset.uid)" title="Ver notas de ${_at(m.nome||m.email)}">
         <div class="colab-head">
           <div class="avatar ${m.foto_path ? 'clicavel' : ''}" data-foto="${_at(m.foto_path||'')}" data-nome="${_at(m.nome||m.email)}" data-sub="${_at(m.email)} · ${_at(m.role)}" title="Ver foto" onclick="if(this.dataset.foto){event.stopPropagation();Gestor.verFoto(this)}">${esc(ini(m.nome))}</div>
           <div class="colab-info">
@@ -811,8 +900,9 @@ window.Gestor = (() => {
           ${ehContador ? '' : `<button type="button" class="btn-icon-sm colab-mais ${previaAberta ? 'on' : ''}" aria-expanded="${previaAberta}" title="Prévia dos gastos" aria-label="Prévia dos gastos" data-uid="${_at(m.id)}" onclick="event.stopPropagation();Gestor.alternarPrevia(this,this.dataset.uid)">⋯</button>`}
           <span class="colab-seta">›</span>
         </div>
-        ${ehContador ? '' : `<div class="eqp-gasto"><span class="colab-resumo">${notasTxt}</span><b>${brl(pessoa.val)}</b></div>
-        <span class="eqp-track"><span style="width:${pessoa.val ? Math.max(3, Math.round(pessoa.val / maxVal * 100)) : 0}%;background:var(--primary-l)"></span></span>`}
+        ${ehContador ? '' : `<div class="eqp-gasto"><span class="colab-resumo">${notasTxt}</span><b>${brl(pessoa.show)}</b></div>
+        ${_eqF.pag === 'todos' && pessoa.empresa ? `<div class="eqp-empresa">gasto do colaborador · + pago pela empresa ${brl(pessoa.empresa)} · faturamento ${brl(pessoa.val)}</div>` : ''}
+        <span class="eqp-track"><span style="width:${pessoa.show ? Math.max(3, Math.round(pessoa.show / maxVal * 100)) : 0}%;background:var(--primary-l)"></span></span>`}
         <div class="colab-previa" style="display:${previaAberta ? 'block' : 'none'}">
         ${_eqF.modo === 'anual' && !ehContador ? `<div class="colab-resumo">Prévia até ${MESES_LONGO[mes-1]} de ${ano}:</div>` : ''}
         ${ehContador ? '' : cvM ? _balCvHTML(cvM, ano, acumOk) : `<div class="colab-bal">
@@ -843,12 +933,16 @@ window.Gestor = (() => {
     const lista = (_eqF.modo === 'anual' ? nsAno : ns).filter(_eqPassaTudo);
     const porPessoa = new Map();
     lista.forEach(n => { const id = n.user_id || null; if (!porPessoa.has(id)) porPessoa.set(id, []); porPessoa.get(id).push(n); });
-    const dados = id => { const notas = porPessoa.get(id) || []; return { notas, val: _eqSoma(notas) }; };
+    /* Lote 1 (17/11/2026): com "Todos" no pagamento, o número grande é o gasto do colaborador — o mesmo "Gasto no mês" da ficha —
+       e o pago direto pela empresa vem na linha de baixo. val (tudo) continua sendo a soma que fecha com o Resumo. */
+    const dados = id => { const notas = porPessoa.get(id) || []; const val = _eqSoma(notas);
+      const empresa = _eqSoma(notas.filter(n => n.pagamento === 'empresa'));
+      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(val - empresa) : val }; };
     const visivel = m => (_eqF.colab === 'todos' || m.id === _eqF.colab) && (_eqF.reg === 'todos' || _eqRegimeDe(m.id) === _eqF.reg);
     const pessoas = collabs.filter(visivel).map(m => ({ m, p: dados(m.id) }));
     const nome = x => String(x.m.nome || x.m.email);
-    pessoas.sort(_eqF.ord === 'nome' ? (a, b) => nome(a).localeCompare(nome(b)) : (a, b) => (b.p.val - a.p.val) || nome(a).localeCompare(nome(b)));
-    const maxVal = Math.max(1, ...pessoas.map(x => x.p.val));
+    pessoas.sort(_eqF.ord === 'nome' ? (a, b) => nome(a).localeCompare(nome(b)) : (a, b) => (b.p.show - a.p.show) || nome(a).localeCompare(nome(b)));
+    const maxVal = Math.max(1, ...pessoas.map(x => x.p.show));
     const ord = (k, t) => `<button class="seg-btn ${_eqF.ord === k ? 'active' : ''}" onclick="Gestor.eqFiltro('ord','${k}')">${t}</button>`;
     /* o que não tem cartão de pessoa ativa aparece numa linha própria: a soma da lista precisa fechar com o Resumo */
     const ativos = new Set(collabs.map(c => c.id)), desativados = new Set(inativos.map(c => c.id));
@@ -1051,7 +1145,7 @@ window.Gestor = (() => {
     const chaveFicha = `${id}|${ano}|${mes}`;
     _chaveFichaAtual = chaveFicha;
     if (_filtroNotas && _filtroNotas.chave !== chaveFicha) _filtroNotas = null;   // outro mês ou outra pessoa: lista inteira
-    if (_filtroReps && _filtroReps.chave !== chaveFicha) _filtroReps = null;
+    if (_filtroReps && _filtroReps.chave !== String(id)) _filtroReps = null;   // outra pessoa: volta ao padrão; outro mês mantém
     if (_planDono !== `${id}|${ano}`) { _planDono = `${id}|${ano}`; _planAberto = null; _planFiltros = {}; }
     const seq = ++_fichaSeq;
     const fichaAntes = el.querySelector('.cdet');
@@ -1067,10 +1161,13 @@ window.Gestor = (() => {
         sb.notas.list({ user_id: id, deleted: '0', fields: 'valor,mes,ano,tipo,pagamento,data,subtipo,razao_social' }).catch(() => null),
         sb.repasses.list({ user_id: id, deleted: '0' }).catch(() => null),
         window.Fechamento ? Fechamento.aguardando() : [],
-      ]);
+        (currentUser.role === 'admin' || currentUser.role === 'gestor') && sb.conferencias
+          ? sb.conferencias.list({ dono_id: id }).then(l => ({ ok: true, l })).catch(() => ({ ok: false, l: [] })) : { ok: false, l: [] },
+      ]).then(r => { _conf = new Map((r[7].l || []).map(c => [_confChave(c.tipo, c.registro_id), c])); _confOk = !!r[7].ok; return r; });
       if (seq !== _fichaSeq) return;   // chegou depois de outro redesenho (ou de a ficha ser fechada): não pinta por cima
       if (!colab) { _evoScroll = null; fechar(); return; }
       const notas = ns || [], reps = rs || [];
+      _confReg = new Map([...notas.map(n => [_confChave('nota', n.id), n.updated_at]), ...reps.map(x => [_confChave('repasse', x.id), x.updated_at])]);
       /* 24/09/2026: o app precisa achar o repasse pelo id para corrigir ou
          apagar — a ficha é quem tem a lista mais fresca. */
       window._repassesDaFicha = [...reps, ...(histReps || [])];   // o detalhe da faixa C.V. lista o ano inteiro, não só o mês aberto
@@ -1319,12 +1416,12 @@ window.Gestor = (() => {
         + `<div class="cdet-kpi-det-btns">${kpiLancar('recarga')}</div>`) : '';
       const sdMes = t => centavos(r(t) - g(t));
       const sdAcum = t => centavos((t === 'RDM' ? antRDM : antRDA) + r(t) - g(t));
-      const detSaldo = kpiDet('kpi-saldo', `Saldo RDM e RDA · ${MES_TXT}`,
+      const detSaldo = kpiDet('kpi-saldo', `Resultado do mês e saldo acumulado · ${MES_TXT}`,
         `<table class="cdet-plan-meses"><thead><tr><th></th><th>RDM</th><th>RDA</th></tr></thead><tbody>
           ${acumOk ? `<tr><td>Saldo anterior</td><td>${brl(centavos(antRDM))}</td><td>${brl(centavos(antRDA))}</td></tr>` : ''}
           <tr><td>+ Recebido no mês</td><td>${brl(r('RDM'))}</td><td>${brl(r('RDA'))}</td></tr>
           <tr><td>− Gasto no mês</td><td>${brl(g('RDM'))}</td><td>${brl(g('RDA'))}</td></tr>
-          <tr><td><b>= Saldo do mês</b></td><td><b>${brl(sdMes('RDM'))}</b></td><td><b>${brl(sdMes('RDA'))}</b></td></tr>
+          <tr><td><b>= Resultado do mês</b></td><td><b>${brl(sdMes('RDM'))}</b></td><td><b>${brl(sdMes('RDA'))}</b></td></tr>
           ${acumOk ? `<tr><td><b>= Saldo acumulado</b></td><td><b>${brl(sdAcum('RDM'))}</b></td><td><b>${brl(sdAcum('RDA'))}</b></td></tr>` : ''}
         </tbody></table>
         <div class="cdet-kpi-det-sub">${acumOk ? 'Saldo acumulado = saldo anterior + recebido − gasto. Negativo: a empresa ainda deve.' : 'Histórico indisponível: só o mês.'}</div>
@@ -1383,6 +1480,11 @@ window.Gestor = (() => {
           </div>
         </div>` : ''}
 
+        <!-- atalhos (Lote 1, 17/11/2026): descer direto às listas, sem rolar a ficha inteira -->
+        <div class="cdet-atalhos">
+          <button type="button" class="btn btn-sm btn-primary" onclick="Gestor.irParaNotas()">🧾 Notas ${notas.length} ↓</button>
+          ${ehContador ? '' : `<button type="button" class="btn btn-sm btn-primary" onclick="Gestor.irParaRepasses()">💸 Repasses ${reps.length} ↓</button>`}
+        </div>
         <!-- dashboard da ficha (05/11/2026): os indicadores vêm antes dos relatórios e ações -->
         ${ehContador || !ehCVcolab ? '' : `<div class="cdet-mais-wrap"><button type="button" class="btn btn-sm btn-outline cdet-mais ${_kpisAbertos ? 'on' : ''}" aria-expanded="${_kpisAbertos}" onclick="Gestor.alternarKpis(this)">📊 <span class="txt">${_kpisAbertos ? 'Esconder resumo do mês' : 'Abrir resumo do mês'}</span></button></div>`}
         ${ehContador ? '' : `<div class="cdet-kpis" ${ehCVcolab && !_kpisAbertos ? 'style="display:none"' : ''}>
@@ -1394,11 +1496,11 @@ window.Gestor = (() => {
             `<span class="cdet-kpi-ico">💰</span><span class="cdet-kpi-lbl">${ehCVcolab ? 'Repasse recebido' : 'Recebido'}</span><span class="cdet-kpi-val">${brl(rec)}</span><span class="cdet-kpi-sub">${pendReps ? pendReps + ' pedido' + (pendReps > 1 ? 's' : '') + ' pendente' + (pendReps > 1 ? 's' : '') : `repasses de ${MESES[mes - 1]}`}</span>${_splitRDMRDA(r('RDM'), r('RDA'))}`)}
           ${ehCVcolab ? kpiToque('kpi-recarga', 'Ver as recargas do cartão do mês',
             `<span class="cdet-kpi-ico">💳</span><span class="cdet-kpi-lbl">Recarga do cartão</span><span class="cdet-kpi-val">${brl(recargaTotal)}</span><span class="cdet-kpi-sub">${recargas.length ? recargas.length + ' recarga' + (recargas.length > 1 ? 's' : '') + ' no mês' : 'nenhuma no mês'}</span>${_splitRDMRDA(soma(recargas.filter(x => x.tipo === 'RDM')), soma(recargas.filter(x => x.tipo === 'RDA')))}`) : ''}
-          ${planilhaCV ? '' : kpiToque('kpi-saldo', 'Ver o saldo RDM e RDA separados',
-            `<span class="cdet-kpi-ico">📊</span><span class="cdet-kpi-lbl">Saldo do mês</span><span class="cdet-kpi-val">${brl(saldo)}</span><span class="cdet-kpi-sub">${acumOk ? `acumulado ${brl(acumTotal)}` : 'histórico indisponível'}</span>${_splitRDMRDA(sdMes('RDM'), sdMes('RDA'))}`, saldo < 0 ? 'neg' : '')}
+          ${planilhaCV ? '' : kpiToque('kpi-saldo', 'Ver o resultado do mês e o saldo acumulado, RDM e RDA separados',
+            `<span class="cdet-kpi-ico">📊</span><span class="cdet-kpi-lbl">Resultado do mês</span><span class="cdet-kpi-val">${brl(saldo)}</span><span class="cdet-kpi-sub">recebido − gasto em ${MESES[mes - 1]}${acumOk ? ` · saldo acumulado ${brl(acumTotal)}` : ''}</span>${_splitRDMRDA(sdMes('RDM'), sdMes('RDA'))}`, saldo < 0 ? 'neg' : '')}
           ${kpiToque('kpi-fat', 'Ver o faturamento do mês por categoria',
             `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · todas as despesas</span>${_splitRDMRDA(soma(notas.filter(n => n.tipo === 'RDM')), soma(notas.filter(n => n.tipo === 'RDA')))}`)}
-          <div class="cdet-kpi ${semFoto || semValor ? 'warn' : ''}"><span class="cdet-kpi-ico">${semFoto || semValor ? '⚠️' : '✅'}</span><span class="cdet-kpi-lbl">Pendências</span><span class="cdet-kpi-val">${semFoto + semValor}</span><span class="cdet-kpi-sub">${semFoto} sem foto · ${semValor} sem valor</span></div>
+          <div class="cdet-kpi ${semFoto || semValor ? 'warn link' : ''}" ${semFoto || semValor ? `role="button" tabindex="0" data-filtro="pend" title="Listar só as notas sem foto ou sem valor" onclick="Gestor.filtrarNotas('pend')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();Gestor.filtrarNotas('pend')}"` : ''}><span class="cdet-kpi-ico">${semFoto || semValor ? '⚠️' : '✅'}</span><span class="cdet-kpi-lbl">Pendências</span><span class="cdet-kpi-val">${semFoto + semValor}</span><span class="cdet-kpi-sub">${semFoto} sem foto · ${semValor} sem valor</span>${semFoto || semValor ? '<span class="cdet-kpi-ver">Ver quais ›</span>' : ''}</div>
         </div>
         <div class="cdet-kpis-det" ${ehCVcolab && !_kpisAbertos ? 'style="display:none"' : ''}>${detGasto}${detRec}${detRecarga}${planilhaCV ? '' : detSaldo}${detFat}</div>`}
 
@@ -1449,6 +1551,7 @@ window.Gestor = (() => {
           ${ehCVcolab
             ? `${_chipN('carteira', 'RDM', '💵 RDM Carteira')}${_chipN('carteira', 'RDA', '💵 RDA Carteira')}${_chipN('cartao', 'RDM', '💳 RDM Cartão')}${_chipN('cartao', 'RDA', '💳 RDA Cartão')}`
             : ['RDM', 'RDA'].map(t => `<button type="button" class="btn btn-sm btn-outline" data-fn=":${t}" aria-pressed="false" onclick="Gestor.filtrarNotas(null,'${t}')">${t} ${notas.filter(n => n.tipo === t).length}</button>`).join('')}
+          ${_confOk && podeEditar ? `<button type="button" class="btn btn-sm btn-outline" data-fn="falta" aria-pressed="false" onclick="Gestor.filtrarNotas('falta')">☐ Falta conferir <span class="conf-falta-n"></span></button>` : ''}
         </div>`;
       }
       html += '<div id="cdet-filtro-info" class="cdet-filtro-info" style="display:none"><span class="txt"></span><button class="btn btn-sm btn-outline" onclick="Gestor.filtrarNotas(null)">Mostrar todas</button></div>';
@@ -1457,7 +1560,8 @@ window.Gestor = (() => {
       } else if (typeof cardNotaHTML === 'function') {
         if (typeof garantirNotasNaLista === 'function') garantirNotasNaLista(notas);
         if (_podeSelNotas) html += selNotasBarraHTML();
-        html += `<div class="notas-list" id="notas-list">${notas.map(n => cardNotaHTML(n, 'eqthumb-', { semDono: true, cv: ehCVcolab })).join('')}</div>`;
+        html += `<div class="notas-list" id="notas-list">${notas.map(n => cardNotaHTML(n, 'eqthumb-', { semDono: true, cv: ehCVcolab })
+          .replace('<div class="nota-card ', `<div data-nid="${_at(n.id)}" data-val="${Number(n.valor) || 0}" data-pend="${!n.foto_path || Number(n.valor || 0) <= 0 ? '1' : ''}" class="nota-card `)).join('')}</div>`;
       }
 
       /* 01/10/2026: a lista de repasses mostra de QUE MÊS é e tem a própria
@@ -1490,15 +1594,19 @@ window.Gestor = (() => {
           ${recCartao ? `<span>💳 <b>Recarga do cartão</b> ${brl(recCartao)}</span>` : ''}
         </div>`;
       }
+      const _sit = x => recebido(x) ? 'rec' : x.atendido_em ? 'pago' : 'pend';   // situação do repasse: recebido, pedido pago ou pendente
       if (reps.length) {
-        const _fin = x => recebido(x) || !!x.atendido_em;
-        const _chip = (g, v, rot, n) => `<button type="button" class="btn btn-sm btn-outline" data-fr="${g}:${v}" onclick="Gestor.filtrarReps('${g}','${v}')">${rot} ${n}</button>`;
+        /* primeira vez na ficha desta pessoa: começa em RDM + Recebidos, a conta que o gestor confere (áudio do Paulo, 17/11/2026) */
+        if (!_filtroReps || _filtroReps.chave !== String(id)) {
+          _filtroReps = { chave: String(id), sit: 'rec', tp: reps.some(x => x.tipo === 'RDM' && !ehRecarga(x)) ? 'RDM' : null };
+        }
+        const _chip = (g, v, rot, n) => `<button type="button" class="btn btn-sm btn-outline" data-fr="${g}:${v}" onclick="Gestor.filtrarReps('${g}','${v}')">${rot}${n === '' ? '' : ' ' + n}</button>`;
         const _nRec = reps.filter(ehRecarga).length;
         html += `<div id="cdet-filtros-rep" style="display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:0 6px">
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;color:#cfe8d6;min-width:56px">Tipo</span>
             ${_chip('tp', 'todos', 'Todos', reps.length)}${_chip('tp', 'RDM', 'RDM', reps.filter(x => x.tipo === 'RDM' && !ehRecarga(x)).length)}${_chip('tp', 'RDA', 'RDA', reps.filter(x => x.tipo === 'RDA' && !ehRecarga(x)).length)}${_nRec ? _chip('tp', 'recarga', '💳 Recarga do cartão', _nRec) : ''}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;color:#cfe8d6;min-width:56px">Situação</span>
-            ${_chip('sit', 'todos', 'Todos', reps.length)}${_chip('sit', 'fin', '✅ Finalizados', reps.filter(_fin).length)}${_chip('sit', 'nao', '⏳ Não finalizados', reps.filter(x => !_fin(x)).length)}</div>
+            ${_chip('sit', 'rec', '✅ Recebidos', reps.filter(x => _sit(x) === 'rec').length)}${_chip('sit', 'pago', '💸 Pedidos pagos', reps.filter(x => _sit(x) === 'pago').length)}${_chip('sit', 'pend', '⏳ Pendentes', reps.filter(x => _sit(x) === 'pend').length)}${_chip('sit', 'todos', 'Todos', '')}</div>
         </div>`;
         html += '<div id="cdet-filtro-reps" class="cdet-filtro-info" style="display:none"><span class="txt"></span><button class="btn btn-sm btn-outline" onclick="Gestor.filtrarRepasses(null)">Limpar filtros</button></div>';
       }
@@ -1513,7 +1621,7 @@ window.Gestor = (() => {
           <button class="btn btn-sm btn-outline" onclick="Gestor.selecionarRepasses(false)">Cancelar</button>
         </div>`;
         html += `<div class="colab-list" id="cdet-replista">${reps.map(x => `
-          <div class="rep-item cdet-rep" data-dest="${ehRecarga(x) ? 'recarga' : 'repasse'}" data-tp="${_at(x.tipo)}" data-sit="${recebido(x) || x.atendido_em ? 'fin' : 'nao'}" data-val="${Number(x.valor) || 0}" onclick="if(event.target.closest('button,input'))return;const c=this.querySelector('.rep-chk');if(c&&c.offsetParent){c.checked=!c.checked;Gestor.marcarRepasse(c.value,c.checked)}">
+          <div class="rep-item cdet-rep" data-rid="${_at(x.id)}" data-dest="${ehRecarga(x) ? 'recarga' : 'repasse'}" data-tp="${_at(x.tipo)}" data-sit="${_sit(x)}" data-val="${Number(x.valor) || 0}" onclick="if(event.target.closest('button,input'))return;const c=this.querySelector('.rep-chk');if(c&&c.offsetParent){c.checked=!c.checked;Gestor.marcarRepasse(c.value,c.checked)}">
             ${podeEditar ? `<input type="checkbox" class="rep-chk" value="${_at(x.id)}" onchange="Gestor.marcarRepasse(this.value,this.checked)">` : ''}
             <span class="cdet-rep-ico">${recebido(x) ? '✅' : x.atendido_em ? '💸' : '⏳'}</span>
             <span class="tipo-badge tipo-${_at(x.tipo)}">${esc(x.tipo)}</span>
@@ -1535,6 +1643,7 @@ window.Gestor = (() => {
       _restaurarRolagem(el);
       _selRep.clear();   // ficha nova (outro mês/colaborador): começa sem seleção
       if (typeof _selNotas !== 'undefined') _selNotas.clear();   // idem para as notas (app.js)
+      if (podeEditar) _pintarConferidos(); else _confOk = false;   // a marca é só de gestor/admin
       _aplicarFiltroNotas();   // o filtro por Cartão/Carteira continua depois de corrigir ou excluir uma nota
       _aplicarFiltroReps();    // idem para Repasse/Recarga
       _aplicarPlanAberto();    // o detalhe da faixa C.V. continua aberto depois de corrigir um lançamento
@@ -1951,5 +2060,5 @@ window.Gestor = (() => {
     $('foto-viewer-overlay').style.display = 'flex';
   }
 
-  return { saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
+  return { conferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
 })();

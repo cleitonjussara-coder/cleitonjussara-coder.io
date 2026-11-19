@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 626;
+const APP_BUILD = 635;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -787,6 +787,21 @@ function pedirCampos({ titulo, dica = '', confirmar = 'OK', perigo = false, camp
         + 'border-radius:8px;padding:11px 12px;font-size:16px;margin:0 0 10px' + (c.linhas ? ';font-family:inherit;resize:vertical;line-height:1.4' : '');
       inputs.push(inp);
       caixa.appendChild(inp);
+      /* c.sugestoes (18/11/2026): botões de texto pronto que preenchem o campo (motivo da recusa do pedido) */
+      if (c.sugestoes?.length) {
+        const linha = document.createElement('div');
+        linha.className = 'jan-sugestoes';
+        linha.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px';
+        c.sugestoes.forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = s;
+          b.style.cssText = 'background:transparent;color:#eef9f0;border:1px solid #4d7a5a;border-radius:99px;padding:6px 12px;font-size:14px';
+          b.onclick = () => { inp.value = s; inp.focus(); };
+          linha.appendChild(b);
+        });
+        caixa.appendChild(linha);
+      }
     });
     const erro = document.createElement('div');
     erro.setAttribute('role', 'alert');
@@ -1205,7 +1220,7 @@ function _pendenciasMenu() {
   const conta = t => _notificacoes().filter(i => i.tipo === t).length;
   const lista = [{ n: _notasComPendencia().length, um: 'nota para corrigir', varios: 'notas para corrigir', acao: 'abrirPendencias()' }];
   if (_ehGestorOuAdmin()) {
-    lista.unshift({ n: conta('pedido'), um: 'pedido de repasse', varios: 'pedidos de repasse', acao: 'abrirNotificacoes()' });
+    lista.unshift({ n: conta('pedido'), um: 'pedido de repasse', varios: 'pedidos de repasse', acao: "abrirNotificacoes('pedido')" });
     lista.push({ n: conta('novo'), um: 'cadastro para liberar', varios: 'cadastros para liberar', acao: 'abrirNotificacoes()' });
   }
   if (_ehGestorOuAdmin()) {
@@ -2439,6 +2454,7 @@ function _instalarPuxarParaAtualizar() {
    O número aparece no sininho do topo e no ícone do app (Badging API:
    Android direto; iOS só com o app instalado na tela inicial).
 ═══════════════════════════════════════════════════════════ */
+let repassesRecusados = [];   // 18/11/2026: pedidos PRÓPRIOS recusados pela gestão (do store local), para o sino
 let repassesEquipe = [];   // gestor/admin/contabilidade: repasses de todos (do store local)
 const K_NOTIF_VISTOS = 'notif_vistos_v1';
 function _notifVistos() { try { return new Set(JSON.parse(localStorage.getItem(K_NOTIF_VISTOS) || '[]')); } catch (_) { return new Set(); } }
@@ -2606,6 +2622,19 @@ function _notificacoes() {
     });
   }
   const lim = Date.now() - 30 * 86400_000;
+  /* 18/11/2026: pedido recusado pela gestão. O push só chega a quem ligou o aviso no celular; aqui fica no sino até o
+     "OK, vi" ou 30 dias. A recusa vem na sincronização normal (deleted + recusado_em), então funciona sem internet. */
+  repassesRecusados.filter(r => r.user_id === user.id && r.recusado_em && !vistos.has('recusa:' + r.id)
+      && new Date(String(r.recusado_em).replace(' ', 'T')).getTime() > lim)
+    .sort((a, b) => String(b.recusado_em).localeCompare(String(a.recusado_em)))
+    .forEach(r => {
+      out.push({
+        id: 'recusa:' + r.id, tipo: 'recusado', rep: r,
+        titulo: `Seu pedido de ${brl(r.valor)} (${r.tipo}) foi recusado`,
+        sub: `Pedido de ${fmtDataBR(r.data)}${r.descricao ? ' · ' + r.descricao : ''} · recusado ${r.recusado_por_nome ? 'por ' + r.recusado_por_nome : 'pela gestão'} ${_quandoJust(String(r.recusado_em).replace(' ', 'T'))}`,
+        motivo: r.motivo_recusa || '',
+      });
+    });
   repasses.filter(r => _repasseEhPedido(r) && r.atendido_em && !vistos.has(r.id) && new Date(r.atendido_em).getTime() > lim)
     .forEach(r => out.push({
       id: r.id, tipo: 'atendido', rep: r,
@@ -2677,6 +2706,10 @@ async function atualizarNotificacoes({ esperarJust = false } = {}) {
   /* o sino só traz pedido de repasse, cadastro novo e cartão baixo: nada disso é do Contador */
   if (_ehContabilidade()) { const s = $('hdr-sino'); if (s) s.style.display = 'none'; return 0; }
   if (_veEquipe() && !DEMO_MODE) { try { repassesEquipe = await DB.getRepassesTodos(); } catch (_) { repassesEquipe = []; } }
+  if (user && !DEMO_MODE) {
+    try { repassesRecusados = (await DB.getRepassesUser(user.id, true)).filter(r => r.deleted && r.recusado_em && _repasseEhPedido(r)); }
+    catch (_) { repassesRecusados = []; }
+  }
   /* Justificativas (19/10/2026): vêm do servidor. Em segundo plano; quando chegam, o número do sino é repintado. */
   const busca = Promise.all([_buscarJustificativas(), _buscarAvisosCorrecao()]).then(r => r.some(Boolean));
   if (esperarJust) await busca;
@@ -2684,18 +2717,26 @@ async function atualizarNotificacoes({ esperarJust = false } = {}) {
   return _pintarSino();
 }
 
-function abrirNotificacoes() {
-  const itens = _notificacoes();
+/* filtro = 'pedido' (Lote 1, 17/11/2026): o atalho "N pedidos de repasse" do menu, a faixa da tela Repasses e recargas
+   abrem só os pedidos, com o total — sem cartão baixo, duplicadas etc. Depois de pagar, o sino volta no mesmo filtro. */
+let _sinoFiltro = null;
+function abrirNotificacoes(filtro) {
+  _sinoFiltro = typeof filtro === 'string' ? filtro : null;
+  const todos = _notificacoes();
+  const itens = _sinoFiltro ? todos.filter(it => it.tipo === _sinoFiltro) : todos;
   const ov = document.createElement('div');
   ov.className = 'modal-overlay open';
   ov.id = 'notif-overlay';
   const html = itens.length ? itens.map(it => `
     <div class="notif-item ${it.tipo}">
-      <div class="notif-ico">${it.tipo === 'justificativa' ? '📝' : it.tipo === 'correcao' ? '✏️' : it.tipo === 'justresp' ? '💬' : it.tipo === 'pedido' || it.tipo === 'recebido' ? '💸' : it.tipo === 'devedor' ? '⚠️' : it.tipo === 'novo' ? '🙋' : it.tipo === 'cartao' ? '💳' : it.tipo === 'fotobranca' ? '📷' : it.tipo === 'duplicada' ? '🔁' : '✅'}</div>
+      <div class="notif-ico">${it.tipo === 'recusado' ? '🚫' : it.tipo === 'justificativa' ? '📝' : it.tipo === 'correcao' ? '✏️' : it.tipo === 'justresp' ? '💬' : it.tipo === 'pedido' || it.tipo === 'recebido' ? '💸' : it.tipo === 'devedor' ? '⚠️' : it.tipo === 'novo' ? '🙋' : it.tipo === 'cartao' ? '💳' : it.tipo === 'fotobranca' ? '📷' : it.tipo === 'duplicada' ? '🔁' : '✅'}</div>
       <div class="notif-txt">
         <div class="notif-tit">${esc(it.titulo)}</div>
         <div class="notif-sub">${esc(it.sub)}</div>
-        ${it.tipo === 'correcao' ? `<div class="notif-acoes">
+        ${it.tipo === 'recusado' ? `${it.motivo ? `<div class="notif-sub notif-motivo">Motivo: “${esc(it.motivo)}”</div>` : ''}<div class="notif-acoes">
+          <button class="btn btn-sm btn-outline" onclick="document.getElementById('notif-overlay')?.remove(); abrirFormRepasse('requested', null, null, _usaCartao() ? 'carteira' : null)">💸 Pedir de novo</button>
+          <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">OK, vi</button>
+        </div>` : it.tipo === 'correcao' ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" data-nota="${_at(it.notaId)}" onclick="corrigirPeloAviso(this.dataset.nota)">✏️ Corrigir a nota</button>
           ${(() => { const nn = _notaPorId(it.notaId); return nn && (nn.foto_path || nn.foto_local) ? `<button class="btn btn-sm btn-outline" data-nota="${_at(it.notaId)}" onclick="document.getElementById('notif-overlay')?.remove(); verFoto(this.dataset.nota)">📎 Ver anexo</button>` : ''; })()}
           <button class="btn btn-sm btn-outline" data-aviso="${_at(it.aviso.id)}" onclick="dispensarAvisoCorrecao(this.dataset.aviso, this)">OK, vi</button>
@@ -2730,12 +2771,17 @@ function abrirNotificacoes() {
     </div>`).join('') : '<div class="empty-state" style="padding:24px 8px">Nenhuma notificação. 🎉</div>';
   ov.innerHTML = `
     <div class="modal-card" onclick="event.stopPropagation()">
-      <div class="modal-hd"><h3>🔔 Notificações${itens.length ? ` (${itens.length})` : ''}</h3><button class="btn-close-modal" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
-      <div class="modal-bd" style="max-height:72vh;overflow:auto"><div id="sino-push"></div>${_ehGestorOuAdmin() ? '<div id="sino-push-equipe"></div>' : ''}${html}</div>
+      <div class="modal-hd"><h3>${_sinoFiltro === 'pedido'
+        ? `💸 Pedidos de repasse (${itens.length})${itens.length ? ' · ' + esc(brl(itens.reduce((t, it) => t + (Number(it.rep?.valor) || 0), 0))) : ''}`
+        : `🔔 Notificações${itens.length ? ` (${itens.length})` : ''}`}</h3><button class="btn-close-modal" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+      <div class="modal-bd" style="max-height:72vh;overflow:auto">${_sinoFiltro
+        ? (todos.length > itens.length ? `<button type="button" class="btn btn-sm btn-outline" style="margin:0 0 10px" onclick="document.getElementById('notif-overlay')?.remove(); abrirNotificacoes()">🔔 Ver todas as notificações (${todos.length})</button>` : '')
+        : `<div id="sino-push"></div>${_ehGestorOuAdmin() ? '<div id="sino-push-equipe"></div>' : ''}`}${html}</div>
       ${itens.some(i => i.tipo === 'atendido') ? `<div class="modal-ft"><button class="btn btn-outline" onclick="dispensarTodasNotificacoes()">Marcar todas como vistas</button></div>` : ''}
     </div>`;
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
+  if (_sinoFiltro) return;
   _pintarSinoPush();
   if (_ehGestorOuAdmin()) _pintarSinoEquipe();
 }
@@ -3298,7 +3344,7 @@ function abrirSeletorColaborador(titulo, aoEscolher, opts = {}) {
    Cleiton — a lista já passa de 20 nomes e rolar pra achar alguém era
    ruim). Ignora acento pra "jose"/"José" acharem a mesma pessoa. */
 function _filtrarSeletorColab(termo) {
-  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const t = norm(termo);
   const botoes = document.querySelectorAll('#seletor-colab-overlay [data-busca]');
   let algumVisivel = false;
@@ -3482,7 +3528,8 @@ async function _confirmarAtenderPedido(id, btn) {
 }
 function _fecharPedidoRegistrado(doSino) {
   document.getElementById('pedido-overlay')?.remove();
-  if (doSino) abrirNotificacoes();
+  if (typeof viewAtual !== 'undefined' && viewAtual === 'repasses') window.RepassesEquipe?.atualizar?.();   // a faixa de pedidos abertos acompanha
+  if (doSino) abrirNotificacoes(_sinoFiltro);
 }
 
 async function _recusarPedido(id, btn) {
@@ -3490,16 +3537,25 @@ async function _recusarPedido(id, btn) {
   if (!sb || !navigator.onLine) { toast('Precisa de internet para recusar', 'err'); return; }
   const r = _repasseDaEquipe(id);
   const quem = equipePorId[r?.user_id]?.nome || 'o colaborador';
-  if (!(await pedirConfirmacao({ mensagem: `Recusar o pedido de ${brl(r?.valor || 0)} de ${quem}?\n\nO pedido some das pendências. Avise a pessoa por fora do app, se precisar.`, confirmar: 'Recusar', perigo: true }))) return;
+  /* 18/11/2026 (Lote 3): recusa com motivo — o colaborador recebe o aviso com ele, e o Histórico e os Apagados mostram quem recusou */
+  const resp = await pedirCampos({
+    titulo: `Recusar o pedido de ${brl(r?.valor || 0)} de ${quem}?`,
+    dica: `O pedido sai das pendências e ${quem} recebe um aviso com o motivo.`,
+    confirmar: 'Recusar', perigo: true,
+    campos: [{ id: 'motivo', rotulo: `Motivo (vai para ${quem})`, placeholder: 'Opcional', maxlength: 200,
+      sugestoes: ['Já foi pago', 'Pedido em dobro', 'Valor errado'] }],
+  });
+  if (!resp) return;
   if (btn) btn.disabled = true;
   try {
-    await sb.repasses.upsert({ ...r, deleted: true });
+    if (sb.repasses.recusar) await sb.repasses.recusar(id, resp.motivo || '');
+    else await sb.repasses.upsert({ ...r, deleted: true });
     toast(`Pedido de ${quem} recusado`);
     document.getElementById('pedido-overlay')?.remove();
     document.getElementById('notif-overlay')?.remove();
     await _recarregarEquipe();
     await atualizarNotificacoes();
-    abrirNotificacoes();
+    abrirNotificacoes(_sinoFiltro);
   } catch (e) { toast('Não deu: ' + (e.message || 'erro'), 'err'); if (btn) btn.disabled = false; }
 }
 function dispensarNotificacao(id) { _notifMarcarVistos([id]); document.getElementById('notif-overlay')?.remove(); atualizarNotificacoes(); abrirNotificacoes(); }
@@ -4147,8 +4203,16 @@ function _avisoEquipeDevedoraHTML() {
       : c.cv
       ? `<span>C.V. · ${aReceberCv}</span><span>Gasto do bolso: RDM <b>${brl(c.bolso.RDM)}</b> · RDA <b>${brl(c.bolso.RDA)}</b></span><span>Cartão ${filAno}: gasto <b>${brl(c.cartao.total)}</b> (RDM ${brl(c.cartao.gasto.RDM)} · RDA ${brl(c.cartao.gasto.RDA)}) − recargas <b>${brl(c.cartao.recarga)}</b></span><span>Saldo do ano anterior: <b>${Gestor.brlInteiro(c.cartao.anterior || 0)}</b>${_comSentido(c.cartao.anterior)}</span><span>Saldo do cartão: <b>${brl(c.cartao.saldo)}</b>${c.cartao.saldo < 0 ? ' (a empresa deve)' : ''}</span>`
       : `<span>RDM <b>${brl(c.valor)}</b> · RDA <b>${brl(c.rda)}</b> a receber</span>`;
-    const acoes = btn('💵 Repasse RDM', 'lancarRepasseDoAviso', ",'RDM'") + (c.rda > 0.004 ? btn('💵 Repasse RDA', 'lancarRepasseDoAviso', ",'RDA'") : '')
-      + (c.cv ? btn('💳 Recarga', 'lancarRecargaDoAviso') : '');
+    /* Lote 1 (17/11/2026): se a pessoa já pediu, o botão paga O PEDIDO ("✔ Pagar o pedido de R$ X") — lançar outro repasse
+       por cima do pedido aberto era o caminho do pagamento em dobro. Recarga segue a mesma regra. */
+    const abertos = typeof repassesEquipe !== 'undefined' && typeof _repassePendente === 'function'
+      ? (repassesEquipe || []).filter(r => _repassePendente(r) && r.user_id === c.id) : [];
+    const pedidoDe = (tipo, recarga) => abertos.find(r => (r.destino === 'recarga') === recarga && (recarga || r.tipo === tipo));
+    const pagar = r => `<button type="button" class="res-eq-btn res-eq-pagar" data-pedido="${_at(r.id)}" onclick="abrirModalAtenderPedido(this.dataset.pedido)">✔ Pagar o pedido de ${esc(brl(r.valor))}${r.destino === 'recarga' ? ' (recarga)' : ' (' + esc(r.tipo) + ')'}</button>`;
+    const ouPedido = (r, botao) => r ? pagar(r) : botao;
+    const acoes = ouPedido(pedidoDe('RDM', false), btn('💵 Repasse RDM', 'lancarRepasseDoAviso', ",'RDM'"))
+      + (c.rda > 0.004 || pedidoDe('RDA', false) ? ouPedido(pedidoDe('RDA', false), btn('💵 Repasse RDA', 'lancarRepasseDoAviso', ",'RDA'")) : '')
+      + (c.cv || pedidoDe(null, true) ? ouPedido(pedidoDe(null, true), c.cv ? btn('💳 Recarga', 'lancarRecargaDoAviso') : '') : '');
     return `
       <div class="res-eq-linha">
         <div class="res-eq-quem"><b>${esc(c.nome)}</b>${info}</div>
@@ -5845,6 +5909,17 @@ async function renderNotasApagadas() {
         .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
     } catch (_) { daEquipe = []; }
   }
+  /* 18/11/2026 (Lote 3): pedidos de repasse/recarga recusados nos últimos 60 dias, com quem recusou e o motivo. O gestor vê
+     os da equipe; o colaborador, os dele (o servidor filtra). Só leitura: pedido recusado não se restaura — faz-se outro. */
+  let recusados = [];
+  if (sb && navigator.onLine && !_ehContabilidade()) {
+    try {
+      const desde = Date.now() - 60 * 864e5;
+      recusados = (await sb.repasses.list({ deleted: '1' }) || [])
+        .filter(x => x && x.recusado_em && Date.parse(x.recusado_em) >= desde)
+        .sort((a, b) => String(b.recusado_em).localeCompare(String(a.recusado_em)));
+    } catch (_) { recusados = []; }
+  }
   const fmtHora = d => {
     try { return new Date(d).toLocaleString('pt-BR', { timeZone: FusoBR.TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
     catch (_) { return '—'; }
@@ -5853,26 +5928,33 @@ async function renderNotasApagadas() {
   let html = `
   <div class="page-hd">
     <div class="mes-nav">
-      <button class="btn-mes-nav" onclick="switchView('notas')">‹</button>
+      <button class="btn-mes-nav" aria-label="Voltar" onclick="voltarView()">‹</button>
       <span class="mes-label">Lançamentos apagados</span>
-      <button class="btn btn-sm btn-outline" onclick="switchView('notas')">Voltar</button>
+      <button class="btn btn-sm btn-outline" onclick="voltarView()">Voltar</button>
     </div>
   </div>`;
+  /* Lote 2 (17/11/2026): "Voltar" leva à tela de onde veio (o gestor entra pelo menu Controle, não por Notas); cada seção
+     mostra quantidade e soma; a busca acha por empresa, pessoa ou valor nas duas listas. */
+  const somaApag = arr => arr.reduce((t, n) => t + (Number(n.valor) || 0), 0);
+  const tituloApag = (rotulo, arr) => `<div class="lix-tit">${rotulo} <span>(${arr.length} · ${brl(somaApag(arr))})</span></div>`;
+  const buscaDe = (n, ...extra) => _at([n.razao_social, n.cnpj, n.subtipo, n.tipo, brl(Number(n.valor) || 0), ...extra].filter(Boolean).join(' ')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+  if (ns.length + daEquipe.length > 3) html += `<div class="lix-busca"><input class="inp" type="search" placeholder="🔍 Buscar empresa, pessoa ou valor" autocomplete="off" aria-label="Buscar nos apagados" oninput="filtrarApagados(this.value)"></div>`;
 
-  if (!ns.length && !daEquipe.length) {
+  if (!ns.length && !daEquipe.length && !recusados.length) {
     html += `<div class="empty-state">
       <div class="empty-icon">🗑️</div>
       <p>Nenhum lançamento apagado por aqui.</p>
       <button class="btn btn-primary" onclick="switchView('notas')">Voltar para as notas</button>
     </div>`;
   } else if (ns.length) {
-    html += `<div style="display:flex;justify-content:flex-end;padding:0 14px 8px">
+    html += `${daEquipe.length ? tituloApag('📱 Apagadas por você', ns) : `<div class="lix-tit"><span>${ns.length} · ${brl(somaApag(ns))}</span></div>`}<div style="display:flex;justify-content:flex-end;padding:0 14px 8px">
       <button class="btn btn-sm btn-outline" id="nota-selbtn" onclick="selecionarNotas(!this.classList.contains('on'))">☑️ Selecionar</button>
     </div>${selNotasBarraHTML('lixeira')}`;
     html += `<div class="notas-list" id="notas-list">`;
     ns.forEach(n => {
       html += `
-      <div class="nota-card" data-tipo="${_at(n.tipo)}">
+      <div class="nota-card" data-tipo="${_at(n.tipo)}" data-busca="${buscaDe(n, n.user_id && n.user_id !== user.id ? (equipePorId[n.user_id]?.nome || '') : '')}">
         ${n._orfa ? '' : `<input type="checkbox" class="nota-chk" value="${_at(n.id)}" onchange="marcarNota(this.value,this.checked)" aria-label="Selecionar este lançamento">`}
         <div class="nota-head">
           <span class="tipo-badge tipo-${_at(n.tipo)}">${esc(n.tipo)}</span>
@@ -5883,6 +5965,7 @@ async function renderNotasApagadas() {
         <div class="nota-body">
           <div class="nota-empresa">${esc(n.razao_social || (n.cnpj ? BrasilAPI.formatar(n.cnpj) : 'Sem empresa'))}</div>
           ${n.observacao ? `<div class="nota-obs">${esc(n.observacao)}</div>` : ''}
+          ${n.user_id && n.user_id !== user.id ? `<div class="nota-obs">👤 Nota de <b>${esc(equipePorId[n.user_id]?.nome || 'colaborador')}</b></div>` : ''}
         </div>
         ${(() => {
           const d = _dupNaLixeira(n);
@@ -5911,7 +5994,7 @@ async function renderNotasApagadas() {
     const nomeDe = uid => uid ? (equipePorId[uid]?.nome || equipePorId[uid]?.email || (uid === user.id ? (user.nome || user.email) : 'colaborador removido')) : 'Faturamento geral (sem colaborador)';
     const doFaturamento = daEquipe.filter(n => n.pagamento === 'empresa');
     const dosColaboradores = daEquipe.filter(n => n.pagamento !== 'empresa');
-    const tituloSecao = (rotulo, qtd) => `<div style="font-weight:700;font-size:16px;padding:14px 14px 6px">${rotulo} <span style="opacity:.7;font-weight:600">(${qtd})</span></div>`;
+    const tituloSecao = (rotulo, arr) => tituloApag(rotulo, arr);
     html += `<div style="display:flex;justify-content:flex-end;padding:14px 14px 0">
       <button class="btn btn-sm btn-outline" id="eq-selbtn" onclick="selecionarEquipe(!this.classList.contains('on'))">☑️ Selecionar</button>
     </div>
@@ -5926,7 +6009,7 @@ async function renderNotasApagadas() {
     const cartaoEquipe = n => {
       const quem = n.updated_by ? nomeDe(n.updated_by) : 'não registrado';
       return `
-      <div class="nota-card" data-tipo="${_at(n.tipo)}">
+      <div class="nota-card" data-tipo="${_at(n.tipo)}" data-busca="${buscaDe(n, nomeDe(n.user_id), quem)}">
         <input type="checkbox" class="nota-chk" value="${_at(n.id)}" onchange="marcarEquipe(this.value,this.checked)" aria-label="Selecionar este lançamento">
         <div class="nota-head">
           <span class="tipo-badge tipo-${_at(n.tipo)}">${esc(n.tipo)}</span>
@@ -5948,16 +6031,39 @@ async function renderNotasApagadas() {
         </div>
       </div>`;
     };
-    if (doFaturamento.length) html += `${tituloSecao('🏢 Apagadas do Faturamento', doFaturamento.length)}
+    if (doFaturamento.length) html += `${tituloSecao('🏢 Apagadas do Faturamento', doFaturamento)}
       <div class="notas-list notas-eq-lista" id="notas-faturamento-apagadas">${doFaturamento.map(cartaoEquipe).join('')}</div>`;
-    if (dosColaboradores.length) html += `${tituloSecao('👥 Apagadas pela equipe', dosColaboradores.length)}
+    if (dosColaboradores.length) html += `${tituloSecao('👥 Apagadas pela equipe', dosColaboradores)}
       <div class="notas-list notas-eq-lista" id="notas-equipe-apagadas">${dosColaboradores.map(cartaoEquipe).join('')}</div>`;
+  }
+
+  if (recusados.length) {
+    const nomeR = uid => equipePorId[uid]?.nome || (uid === user.id ? (user.nome || 'você') : 'gestão');
+    html += `${tituloApag('🚫 Pedidos recusados', recusados)}
+      <div class="notas-list" id="pedidos-recusados">${recusados.map(x => `
+      <div class="nota-card" data-tipo="${_at(x.tipo)}" data-busca="${_at([nomeR(x.user_id), nomeR(x.recusado_por), x.motivo_recusa, x.tipo, brl(Number(x.valor) || 0)].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())}">
+        <div class="nota-head">
+          <span class="tipo-badge tipo-${_at(x.tipo)}">${esc(x.tipo)}</span>
+          <span class="subtipo-tag">${x.destino === 'recarga' ? '💳 Pedido de recarga' : '💰 Pedido de repasse'}</span>
+          <span class="nota-data">${fmtHora(x.recusado_em)}</span>
+        </div>
+        <div class="nota-body">
+          <div class="nota-obs">${x.user_id !== user.id ? `👤 Pedido de <b>${esc(nomeR(x.user_id))}</b><br>` : ''}🚫 Recusado por <b>${esc(nomeR(x.recusado_por))}</b>${x.motivo_recusa ? `<br>💬 ${esc(x.motivo_recusa)}` : ''}</div>
+        </div>
+        <div class="nota-foot"><span class="nota-valor">${brl(x.valor)}</span></div>
+      </div>`).join('')}</div>`;
   }
 
   _selNotas.clear();
   _selEq.clear();
   _equipeApagadasCache = daEquipe;
   el.innerHTML = html;
+}
+
+/* Busca dos Apagados (Lote 2, 17/11/2026): esconde o cartão que não tem o texto; sem acento e sem caixa. */
+function filtrarApagados(txt) {
+  const t = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  document.querySelectorAll('#app-content .nota-card[data-busca]').forEach(c => { c.style.display = !t || c.dataset.busca.includes(t) ? '' : 'none'; });
 }
 
 /* Seleção em lote das apagadas pela equipe (01/11/2026, pedido do Cleiton): mesma ideia da lixeira própria, mas com conjunto
@@ -6117,6 +6223,7 @@ function renderHistorico() {
   window.SvelteHistorico?.montar(el, {
     sb, user, equipePorId, brl, esc,
     formatarCnpj: cnpj => window.BrasilAPI?.formatar?.(cnpj) || cnpj,
+    abrirHistoricoNota,   // Lote 2 (17/11/2026): tocar numa nota do Histórico mostra o que mudou nela
   });
 }
 
@@ -6163,7 +6270,35 @@ function _montarArquivos() {
     carregarAvatares: () => window.Gestor?.carregarAvatares?.(),
     verFotoCompartilhado: _verArquivoCompartilhado,
     podeExcluir: _ehGestorOuAdmin, moverNotaFat: faturadaMoverNota, excluirNotaFat: faturadaExcluirNota,
+    verNotaSemAnexo: _verNotaSemAnexo,
   });
+}
+
+/* Lote 2 (17/11/2026): em Arquivos, a nota sem anexo também abre. Mostra os dados que a lista tem, o histórico da nota e,
+   para quem vê a equipe, o atalho para a ficha da pessoa (pasta de colaborador; o Faturamento não tem ficha). */
+function _verNotaSemAnexo(n, pasta) {
+  document.getElementById('nota-sem-anexo-overlay')?.remove();
+  const uid = pasta && !pasta.faturamento ? pasta.user_id : null;
+  const ov = document.createElement('div');
+  ov.className = 'modal-overlay open';
+  ov.id = 'nota-sem-anexo-overlay';
+  ov.innerHTML = `
+    <div class="modal-card" style="max-width:440px" onclick="event.stopPropagation()">
+      <div class="modal-hd"><h3>🧾 ${esc(n.razao_social || 'Sem fornecedor')}</h3>
+        <button class="btn-close-modal" aria-label="Fechar" onclick="this.closest('.modal-overlay').remove()">✕</button></div>
+      <div class="modal-bd">
+        <p style="font-size:22px;font-weight:800;margin:0 0 6px">${Number(n.valor) > 0 ? brl(n.valor) : '<span style="color:var(--danger)">⚠️ sem valor</span>'}</p>
+        <p style="margin:0 0 4px">${esc(fmtData(n.data))}${n.grupo ? ' · ' + esc(n.grupo) : ''}</p>
+        <p style="margin:0 0 10px;color:var(--text2)">${pasta?.faturamento ? '🏢 Faturamento' : '👤 ' + esc(pasta?.nome || pasta?.email || 'Colaborador')}</p>
+        <p style="margin:0 0 14px;padding:8px 10px;border-radius:10px;background:rgba(251,191,36,.14);color:#fde68a">📎 Esta nota está sem anexo no servidor.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn btn-outline" data-nota="${_at(n.id)}" onclick="abrirHistoricoNota(this.dataset.nota)">🕘 Histórico</button>
+          ${uid && _veEquipe() ? `<button class="btn btn-primary" data-uid="${_at(uid)}" onclick="const u=this.dataset.uid; document.getElementById('nota-sem-anexo-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Abrir a ficha</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
 }
 
 /* Abre a foto/PDF/XML de uma nota (antes vivia dentro do arquivos.js

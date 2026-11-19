@@ -33,6 +33,8 @@ w.eval(`
   var _veEquipe = () => _ehGestorOuAdmin() || _ehContabilidade();
   var _veFrota = () => !_ehContabilidade();
   var _usaCartao = () => cartaoUsa;
+  var _veCampo = () => !!(user && user.atividade_campo) && !_ehContabilidade(), _registraCampo = () => _veCampo();   // Atividade em campo (build 583+)
+  var _veDocumentos = () => !!(user && user.documentos && user.documentos.ativo) && _ehGestorOuAdmin();   // Documentos (piloto da gestão)
   var _naoEhFaturamento = n => n.pagamento !== 'empresa';
   var _notaDoCartao = n => n.pagamento !== 'carteira' && n.pagamento !== 'empresa';
   var _notasComPendencia = () => pend, _notificacoes = () => avisos, _recalcularDuplicatas = () => {};

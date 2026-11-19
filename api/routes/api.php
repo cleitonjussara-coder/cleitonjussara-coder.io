@@ -102,6 +102,7 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::get('/repasses', [RepasseController::class, 'index']);
     Route::put('/repasses/{id}', [RepasseController::class, 'upsert']);
     Route::patch('/repasses/{id}/atendido', [RepasseController::class, 'atendido']);     // 1ª etapa: gestor marca o pedido como pago (21/09/2026)
+    Route::patch('/repasses/{id}/recusar', [RepasseController::class, 'recusar']);       // gestor recusa o pedido com motivo; o colaborador é avisado (18/11/2026)
     Route::patch('/repasses/{id}/recebi', [RepasseController::class, 'recebi']);         // CV: o próprio colaborador confirma que o pedido caiu, podendo mudar o valor (24/10/2026)
     Route::patch('/repasses/{id}/confirmar', [RepasseController::class, 'confirmar']);   // 2ª etapa: colaborador confirma o recebimento (23/09/2026)
 
@@ -200,6 +201,10 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::get('/avisos-correcao/sino', [AvisoCorrecaoController::class, 'sino']);
     Route::post('/avisos-correcao', [AvisoCorrecaoController::class, 'store'])->middleware('throttle:30,1,aviso-correcao');
     Route::patch('/avisos-correcao/{id}/visto', [AvisoCorrecaoController::class, 'visto']);
+
+    /* "✓ conferido" (18/11/2026): gestor/admin marca nota e repasse já conferidos na ficha da Equipe */
+    Route::get('/conferencias', [\App\Http\Controllers\ConferenciaController::class, 'index']);
+    Route::put('/conferencias', [\App\Http\Controllers\ConferenciaController::class, 'salvar'])->middleware('throttle:120,1,conferencia');
 
     Route::get('/cnpj/{cnpj}', [CnpjController::class, 'show']);
     Route::put('/cnpj/{cnpj}', [CnpjController::class, 'upsert']);
