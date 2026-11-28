@@ -8,8 +8,8 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
- * Variante da varredura do ContadorSoLeituraTest com o módulo LIGADO: toda escrita de /api/documentos fora das 6 liberadas
- * (as da ESCRITA_LIVRE do SomenteLeitura) responde 403 do middleware para a contabilidade; as 6 liberadas passam do middleware.
+ * Variante da varredura do ContadorSoLeituraTest com o módulo LIGADO: toda escrita de /api/documentos fora das 7 liberadas
+ * (as da ESCRITA_LIVRE do SomenteLeitura) responde 403 do middleware para a contabilidade; as 7 liberadas passam do middleware.
  */
 class DocumentosContadorSoLeituraTest extends TestCase
 {
@@ -17,7 +17,7 @@ class DocumentosContadorSoLeituraTest extends TestCase
     use RefreshDatabase;
 
     private const LIBERADAS = [
-        'POST documentos', 'POST documentos/{id}/lembrar', 'POST documentos/{id}/cancelar',
+        'POST documentos', 'POST documentos/folha', 'POST documentos/{id}/lembrar', 'POST documentos/{id}/cancelar',
         'POST documentos/avisos', 'POST documentos/avisos/{id}/lembrar', 'POST documentos/avisos/{id}/cancelar',
     ];
 
@@ -61,7 +61,7 @@ class DocumentosContadorSoLeituraTest extends TestCase
                 }
             }
         }
-        $this->assertSame(6, $liberadas, 'as 6 escritas liberadas precisam existir como rota');
+        $this->assertSame(7, $liberadas, 'as 7 escritas liberadas precisam existir como rota');
         $this->assertGreaterThanOrEqual(5, $bloqueadas);
     }
 }
