@@ -3,6 +3,7 @@
 use App\Documentos\Http\AssinaturaController;
 use App\Documentos\Http\AvisoGeralController;
 use App\Documentos\Http\DocumentoController;
+use App\Documentos\Http\FolhaController;
 use App\Documentos\Http\LiberadoParaGestao;
 use App\Http\Middleware\ExigeConfirmacao;
 use App\Http\Middleware\SomenteLeitura;
@@ -24,6 +25,12 @@ Route::get('/avisos/{id}', [AvisoGeralController::class, 'show'])->whereUuid('id
 Route::post('/avisos/{id}/ciente', [AvisoGeralController::class, 'ciente'])->whereUuid('id');
 Route::post('/avisos/{id}/lembrar', [AvisoGeralController::class, 'lembrar'])->whereUuid('id');
 Route::post('/avisos/{id}/cancelar', [AvisoGeralController::class, 'cancelar'])->whereUuid('id');
+
+/* Folha de pagamento por colaborador (28/11/2026): a pasta dentro de Arquivos. */
+Route::get('/folha', [FolhaController::class, 'index']);
+Route::post('/folha', [FolhaController::class, 'store']);
+Route::get('/folha/zip', [FolhaController::class, 'zip']);
+Route::post('/folha/{id}/restaurar', [FolhaController::class, 'restaurar'])->whereUuid('id');
 
 Route::get('/', [DocumentoController::class, 'index']);
 Route::post('/', [DocumentoController::class, 'store']);

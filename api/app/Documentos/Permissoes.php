@@ -29,6 +29,18 @@ class Permissoes
         return in_array($u->role, $papeis, true);
     }
 
+    /** Apaga e restaura documento da folha de pagamento: só gestor e admin (o contador envia, não apaga). */
+    public static function podeApagarDaFolha(Colaborador $u): bool
+    {
+        return in_array($u->role, ['gestor', 'admin'], true);
+    }
+
+    /** Documento da folha apagado: para quem não pode apagar, é como se não existisse. */
+    public static function escondido(Colaborador $u, Documento $d): bool
+    {
+        return $d->categoria && $d->cancelado_em && ! self::podeApagarDaFolha($u);
+    }
+
     /** A linha deste colaborador no documento, ou null (documento de outra pessoa). */
     public static function destinatario(Colaborador $u, Documento $d): ?DocumentoDestinatario
     {

@@ -22,6 +22,7 @@ let ano = null;
 let colab = null;
 const FAT = { faturamento: true, nome: 'Faturamento' };   // "colaborador" de mentira: a pasta Faturamento (empresa pagou direto)
 let mes = null;
+let folha = false;   // dentro da pasta Folha de pagamento do colaborador (28/11/2026)
 let resumo = null;
 let lista = null;
 /* Busca do ano inteiro, abaixo dos meses de cada pasta (05/11/2026): notas do ano e os filtros de cada tela. Os filtros
@@ -69,6 +70,8 @@ function mostrar(nivel, dados) {
       onFiltro: guardarFiltro, onCarregarAno: carregarAno, brl: dep.brl,
       onAbertas: a => { abertasMes = a; }, onBaixarRelatorio: baixarRelatorioFat, onMesesAbertos: v => { mesesAbertos = v; },
       mesesCurtos: dep.MESES, onGraficosAbertos: v => { graficosAbertos = v; },
+      onAbrirFolha: abrirFolha, onContarFolha: contarFolha,
+      folhaAcoes: { onEnviar: enviarFolha, onAbrir: abrirDocFolha, onApagar: apagarFolha, onRestaurar: restaurarFolha, onBaixarZip: baixarZipFolha },
     },
   });
   dep.carregarAvatares?.();
@@ -80,7 +83,8 @@ async function render() {
   if (!dep.veEquipe() && !colab) colab = { user_id: dep.user.id, nome: dep.user.nome || dep.user.email };
   const s = ++seq;
   try {
-    if (colab && mes) await renderMes(s);
+    if (colab && folha && dep.veFolha?.()) await renderFolha(s);
+    else if (colab && mes) await renderMes(s);
     else if (colab) await renderMeses(s);
     else await renderColabs(s);
   } catch (e) {
@@ -177,6 +181,7 @@ async function renderMeses(s) {
     });
   }
   mostrar('meses', {
+    veFolha: !c.faturamento && c.role !== 'contabilidade' && !!dep.veFolha?.(),
     cabecalhoTitulo: `📁 ${esc(c.nome || c.email)}`,
     cabecalhoSub: c.qtd ? '' : `0 notas em ${ano}`,
     temNotas: !!c.qtd,
@@ -293,11 +298,77 @@ async function renderMes(s) {
 
 function limparBuscas() { listaAno = null; filtroMes = null; filtroAno = null; abertasMes = {}; }
 function mudarAno(d) { ano += d; resumo = null; lista = null; if (mes) mes = null; limparBuscas(); render(); }
-function abrirFaturamento() { colab = FAT; mes = null; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
-function abrirColab(id) { colab = (resumo?.colaboradores || []).find(c => c.user_id === id) || { user_id: id }; mes = null; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
+function abrirFaturamento() { colab = FAT; mes = null; folha = false; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
+function abrirColab(id) { colab = (resumo?.colaboradores || []).find(c => c.user_id === id) || { user_id: id }; mes = null; folha = false; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
 function abrirMes(m) { mes = m; filtroMes = null; abertasMes = {}; render(); }
-function voltarMeses() { mes = null; lista = null; filtroMes = null; abertasMes = {}; render(); }
-function voltarColabs() { colab = null; mes = null; lista = null; limparBuscas(); render(); }
+function voltarMeses() { folha = false; mes = null; lista = null; filtroMes = null; abertasMes = {}; render(); }
+function voltarColabs() { colab = null; mes = null; folha = false; lista = null; limparBuscas(); render(); }
+
+/* ── Folha de pagamento (28/11/2026) ─────────────────────────── */
+function abrirFolha() { folha = true; mes = null; render(); }
+const contarFolha = () => dep.sb.folha.listar(colab.user_id, ano).then(r => r.itens.length);
+
+async function renderFolha(s) {
+  dep.voltarRodape('Arquivos.voltarMeses()', `‹ ${(colab.nome || 'Pasta').split(' ')[0]}`);
+  mostrar('carregando', null);
+  if (!colab.nome) {   // chegou direto pela ficha ou pela volta de outra tela
+    resumo = resumo && resumo.ano === ano ? resumo : await dep.sb.arquivos.resumo(ano);
+    colab = (resumo.colaboradores || []).find(c => c.user_id === colab.user_id) || colab;
+  }
+  const r = await dep.sb.folha.listar(colab.user_id, ano);
+  if (s !== seq) return;
+  const hoje = globalThis.FusoBR.hojeISO();
+  mostrar('folha', {
+    cabecalhoSub: `${dep.esc(colab.nome || colab.email || '')} · <span class="arq-folha-cad">🔒 Só gestor e contador</span>`,
+    itens: r.itens, apagados: r.apagados, podeApagar: r.pode_apagar, podePedirAssinatura: r.pode_pedir_assinatura, temCpf: r.tem_cpf,
+    competenciaPadrao: String(ano) === hoje.slice(0, 4) ? hoje.slice(0, 7) : `${ano}-12`,
+  });
+}
+
+async function enviarFolha(form, assinatura) {
+  if (!navigator.onLine) throw new Error('Precisa de internet para enviar.');
+  form.append('colaborador_id', colab.user_id);
+  const r = await dep.sb.folha.enviar(form);
+  const a = Number(r.item.competencia.slice(0, 4));
+  if (a !== ano) { ano = a; resumo = null; limparBuscas(); }   // mostra o ano onde o documento foi parar
+  dep.toast(assinatura ? 'Enviado para assinatura ✅' : 'Salvo na pasta ✅');
+  render();
+}
+
+async function apagarFolha(id, motivo) {
+  await dep.sb.folha.apagar(id, motivo);
+  dep.toast('Foi para Apagados');
+  render();
+}
+
+async function restaurarFolha(id) {
+  try { await dep.sb.folha.restaurar(id); dep.toast('Documento restaurado ✅'); render(); }
+  catch (e) { dep.toast('Não foi possível restaurar: ' + (e.message || 'erro'), 'err'); }
+}
+
+/* A aba é aberta já no toque (senão o iPhone bloqueia) e recebe o endereço temporário depois */
+async function abrirDocFolha(d, qual) {
+  const aba = window.open('', '_blank');
+  try {
+    const url = qual === 'comprovante' ? await dep.sb.folha.comprovante(d.id, d.colaborador_id) : await dep.sb.folha.link(d.id, qual, d.colaborador_id);
+    if (aba) aba.location.href = url; else window.location.href = url;
+  } catch (e) {
+    aba?.close();
+    dep.toast('Não foi possível abrir: ' + (e.message || 'erro'), 'err');
+  }
+}
+
+async function baixarZipFolha() {
+  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  dep.setLoading(true, `Montando o ZIP da folha de ${ano}…`);
+  try {
+    const blob = await dep.sb.folha.zip(colab.user_id, ano);
+    _salvarBlob(blob, `Folha_${(colab.nome || 'colaborador').replace(/[^A-Za-z0-9_-]+/g, '_')}_${ano}.zip`);
+    dep.toast('ZIP pronto ✅');
+  } catch (e) {
+    dep.toast('Não foi possível montar o ZIP: ' + (e.message || 'erro'), 'err');
+  } finally { dep.setLoading(false); }
+}
 
 /* A nota pode vir do mês aberto ou da busca do ano, abaixo dos meses */
 const _notaDaLista = id => (lista?.notas || []).find(x => x.id === id) || (listaAno?.notas || []).find(x => x.id === id);
@@ -398,14 +469,14 @@ async function baixarRelatorioFat(formato) {
   } finally { dep.setLoading(false); }
 }
 
-function reset() { colab = null; mes = null; lista = null; mesesAbertos = false; graficosAbertos = false; limparBuscas(); }
+function reset() { folha = false; colab = null; mes = null; lista = null; mesesAbertos = false; graficosAbertos = false; limparBuscas(); }
 
 /* Voltar para Arquivos reabre a pasta e o mês onde a pessoa estava (07/11/2026, pedido do Cleiton: "voltando para início da
    aba"). switchView() guarda isto ao sair e devolve ao voltar, antes de montar. */
-function estado() { return { colab, mes, ano, mesesAbertos, graficosAbertos }; }
+function estado() { return { colab, mes, folha, ano, mesesAbertos, graficosAbertos }; }
 function restaurar(e) {
   if (!e) return;
-  colab = e.colab || null; mes = e.mes || null; lista = null;
+  colab = e.colab || null; mes = e.mes || null; folha = !!e.folha; lista = null;
   if (e.ano) ano = e.ano;
   mesesAbertos = !!e.mesesAbertos; graficosAbertos = !!e.graficosAbertos;
 }

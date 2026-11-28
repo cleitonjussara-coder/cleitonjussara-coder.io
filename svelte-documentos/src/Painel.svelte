@@ -93,7 +93,7 @@
 {#if doc}
   <div class="cartao">
     <h3>{doc.titulo}</h3>
-    <div class="meta">{doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · enviado em {soData(doc.enviado_em)}</div>
+    <div class="meta">{doc.categoria ? 'Folha de pagamento' : doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · enviado em {soData(doc.enviado_em)}</div>
     {#if doc.cancelado_em}<div class="meta"><span class="selo cinza peq">Cancelado</span> {doc.cancelado_motivo}</div>{/if}
     <div class="meta" style="margin-top:6px"><button class="link verde" style="width:auto;min-height:44px;font-size:14px" onclick={() => abrir(() => docs.arquivo(id, 'original'))}>Ver o PDF enviado</button></div>
   </div>

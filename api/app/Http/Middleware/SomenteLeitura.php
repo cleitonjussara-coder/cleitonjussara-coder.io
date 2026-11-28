@@ -41,6 +41,7 @@ class SomenteLeitura
         /* Documentos e Avisos (10/11/2026): a contabilidade é quem ENVIA e acompanha. Quem pode o quê dentro
            do módulo é do DocumentoController (colaborador não envia: 403). */
         'POST documentos',
+        'POST documentos/folha', // folha de pagamento: o contador envia (apagar e restaurar, não)
         'POST documentos/{id}/lembrar',
         'POST documentos/{id}/cancelar',
         'POST documentos/avisos',

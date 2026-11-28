@@ -503,6 +503,18 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     zip: (userId, ano, mes, fat) => req('GET', '/arquivos/zip', { query: { user_id: userId || undefined, ano, mes: mes || undefined, faturamento: fat ? 1 : undefined }, blob: true, timeout: 300_000 }),
   };
 
+  /* Folha de pagamento por colaborador (28/11/2026): sempre direto no servidor, nada fica no aparelho.
+     O link original vai SEM colaborador_id quando é a própria pessoa: o servidor trata como abertura do dono. */
+  const folha = {
+    listar: (colaboradorId, ano) => req('GET', '/documentos/folha', { query: { colaborador_id: colaboradorId, ano } }),
+    enviar: form => req('POST', '/documentos/folha', { form, timeout: 120_000 }),
+    apagar: (id, motivo) => req('POST', `/documentos/${id}/cancelar`, { body: { motivo } }),
+    restaurar: id => req('POST', `/documentos/folha/${id}/restaurar`),
+    link: async (id, qual, colaboradorId) => (await req('GET', `/documentos/${id}/arquivo`, { query: { qual, colaborador_id: qual === 'assinado' ? colaboradorId : undefined } })).url,
+    comprovante: async (id, colaboradorId) => (await req('GET', `/documentos/${id}/comprovante`, { query: { colaborador_id: colaboradorId } })).url,
+    zip: (colaboradorId, ano) => req('GET', '/documentos/folha/zip', { query: { colaborador_id: colaboradorId, ano }, blob: true, timeout: 300_000 }),
+  };
+
   /* Pedido de justificativa (19/10/2026): o gestor pede pelo Rastreio, o colaborador responde pelo sino.
      Sempre direto no servidor (não passa pela fila offline: é conversa entre duas pessoas). */
   const justificativas = {
@@ -563,5 +575,5 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     set: (c, data) => req('PUT', `/cnpj/${c}`, { body: data }),
   };
 
-  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, convites, justificativas, avisosCorrecao, conferencias, fechamento };
+  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, convites, justificativas, avisosCorrecao, conferencias, fechamento };
 })();

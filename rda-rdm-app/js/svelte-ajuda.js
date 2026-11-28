@@ -280,6 +280,19 @@
       <p><b>⬇️ Baixar ZIP</b> monta, na hora, a pasta do mês (ou do ano) já com os nomes do modelo — <i>Colaborador/Ano/RDM DESPESAS CORPORATIVAS/ABASTECIMENTO/09 set/2026-09-03 POSTO X R$120,00.jpg</i> — e a <b>planilha do ano</b> dentro — <b>Planilha CV</b> para quem é C.V. e <b>Planilha RDM/RDA</b> para quem é RDM/RDA. Notas sem anexo entram numa lista <i>SEM ANEXO.txt</i>.</p>\r
     </div>\r
 \r
+    <div class="ajuda-sec ajuda-gestor ajuda-contador">\r
+      <h4>💼 Folha de pagamento do colaborador</h4>\r
+      <p>Em <b>Início → Arquivos</b>, toque no colaborador: no topo da pasta fica <b>💼 Folha de pagamento</b>, vista só pelo gestor, pelo admin e pelo contador. Os documentos aparecem separados por mês do ano escolhido.</p>\r
+      <p><b>Enviar:</b> toque em <b>＋ Enviar documento</b>, escolha o <b>mês de referência</b>, o <b>tipo</b> (holerite, comprovante de pagamento, férias, 13º salário, rescisão ou outro) e o arquivo (PDF ou foto, até 10 MB). Sem marcar a assinatura, o documento fica só na pasta e o colaborador não vê.</p>\r
+      <p><b>Pedir assinatura:</b> marque <b>Pedir assinatura do colaborador</b> (só PDF). A pessoa recebe o aviso, abre em <b>📄 Documentos</b>, vê só os próprios documentos e assina pelo app ou pelo gov.br. A pasta mostra se ainda não abriu, se abriu, se assinou ou recusou; depois de assinado, toque na linha para o PDF assinado e em <b>📜</b> para o comprovante. Para assinar, o CPF precisa estar no cadastro.</p>\r
+      <p><b>Apagar e baixar:</b> só o gestor e o admin apagam (<b>🗑</b>, com o motivo); o documento vai para <b>Apagados</b>, no fim da pasta, e pode ser restaurado. <b>⬇️ Baixar tudo</b> traz o ano em ZIP.</p>\r
+    </div>\r
+\r
+    <div class="ajuda-sec">\r
+      <h4>✍️ Documentos para assinar</h4>\r
+      <p>Quando houver um documento para você, como o holerite, chega um aviso. Abra <b>📄 Documentos</b> no menu, toque no documento, em <b>Abrir o PDF</b> e depois em <b>Assinar pelo app</b> (assinatura com o dedo, selfie e código enviado ao seu e-mail) ou <b>Assinar pelo gov.br</b>. Se discordar, use <b>Recusar</b> e escreva o motivo. Você vê só os seus documentos.</p>\r
+    </div>\r
+\r
     <div class="ajuda-sec ajuda-frota">\r
       <h4>🚗 Frota / KM dos veículos</h4>\r
       <p>No menu <b>☰ → Frota / KM</b> (disponível para todos os colaboradores, o gestor e o admin — só o Contador não vê), toque em <b>Registrar KM</b>: se o gestor deixou um veículo em seu nome (<b>Responsável habitual</b>, na aba Veículos), ele já vem preenchido e travado. Sem isso, no <b>primeiro registro</b> toque no campo <b>Veículo</b>: a lista vem pelo <b>nome da pessoa</b> e a busca acha por nome, carro ou placa. Dali em diante o último veículo que você registrou <b>fica fixado</b>. Para trocar, toque em <b>Usar outro veículo</b>. Ao salvar, o app sempre pergunta a placa. Depois escolha a data, digite o <b>odômetro</b> (o número do painel) e descreva o <b>Local visitado</b>, que é obrigatório: o campo, a fazenda ou a cidade aonde você foi. A foto do painel é opcional e <b>ajuda a preencher</b>: toque em <b>📷 Fotografar o odômetro</b>, ajuste a caixa só em volta do número do odômetro (não o parcial/trip) e toque em <b>Ler número</b>. O app escreve o valor no campo com o aviso <b>"Lido da foto. Confira o número."</b> — ele só sugere, quem salva é você. Se a leitura sair menor que a última do veículo, ou com salto grande, o app avisa; com internet, o app lê o número com uma <b>IA de visão</b> (leva poucos segundos); sem internet, ou se a IA não conseguir, ele tenta o leitor do próprio aparelho, que é mais lento; se nenhum ler, digite normalmente. <b>Pular leitura</b> anexa a foto sem preencher. Registre ao <b>pegar</b> e ao <b>devolver</b> o veículo e nos abastecimentos.</p>\r

@@ -85,13 +85,13 @@
 {#if doc}
   <div class="cartao">
     <h3>{doc.titulo}</h3>
-    <div class="meta">{doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · Petermann &amp; Morais</div>
+    <div class="meta">{doc.categoria ? 'Folha de pagamento' : doc.tipo === 'contrato' ? 'Contrato' : 'Ciência'} · Petermann &amp; Morais</div>
     <div class="meta">Enviado em {doc.enviado_em}</div>
     {#if doc.descricao}<div class="meta forte" style="margin-top:6px">{doc.descricao}</div>{/if}
   </div>
 
   <div class="pdf">
-    <span class="rot">{doc.tipo === 'contrato' ? 'Leia o contrato antes de assinar.' : 'Abra o PDF para conferir.'}</span>
+    <span class="rot">{doc.categoria ? 'Leia o documento antes de assinar.' : doc.tipo === 'contrato' ? 'Leia o contrato antes de assinar.' : 'Abra o PDF para conferir.'}</span>
     <button class="btn sec peq" style="width:auto;padding:0 18px" onclick={abrirPdf}>Abrir o PDF</button>
   </div>
 

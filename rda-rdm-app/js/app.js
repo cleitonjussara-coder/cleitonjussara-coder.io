@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 673;
+const APP_BUILD = 675;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1638,6 +1638,10 @@ function _ehGestorOuAdmin() {
 }
 /* Petermann Documentos (13/11/2026): piloto só da gestão. user.documentos vem do /me (ativo + liberado_para);
    sem a chave (login/cadastro ainda não passaram pelo /me) é false. */
+/* Pasta Folha de pagamento em Arquivos (28/11/2026): gestor e admin; o contador quando Documentos está liberado para todos. */
+function _veFolha() {
+  return !!(user?.documentos?.ativo && (_ehGestorOuAdmin() || (_ehContabilidade() && user.documentos.liberado_para === 'todos')));
+}
 function _veDocumentos() {
   return !!(user?.documentos?.ativo && (user.documentos.liberado_para === 'todos' || _ehGestorOuAdmin()));
 }
@@ -6472,7 +6476,7 @@ function _montarArquivos() {
   window.Arquivos?.montar(el, {
     sb, user, esc, brl, fmtData, filAno,
     MESES, MESES_LONGO: MESES_LONGO_ARQUIVOS,
-    veEquipe: _veEquipe, toast, setLoading,
+    veEquipe: _veEquipe, veFolha: _veFolha, toast, setLoading,
     voltarRodape: _voltarRodape,
     carregarAvatares: () => window.Gestor?.carregarAvatares?.(),
     verFotoCompartilhado: _verArquivoCompartilhado,

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS">
-  <link rel="manifest" href="manifest.json?v=673">
+  <link rel="manifest" href="manifest.json?v=675">
   <link rel="apple-touch-icon" href="icon-192.png?v=160">
   <link rel="icon" type="image/png" href="icon-192.png?v=160">
   <title>PETERMANN - DESPESAS</title>
@@ -1809,6 +1809,30 @@ button.cdet-bal:hover,button.cdet-bal.on{border-color:#c9ea62}
 #cdet-selbtn.on{background:#8fcf2e;color:#0b3d1a}
 @media (min-width:640px){.cdet-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* ── Arquivos no servidor (19/09/2026) ─────────────────────── */
+/* Folha de pagamento (28/11/2026) */
+.arq-colab.arq-folha-card{border-color:#e3c85a}
+.arq-folha-ico{font-size:30px;flex:none}
+.arq-folha-cad{display:inline-block;margin-top:5px;font-size:12.5px;font-weight:700;color:#f6df84;border:1px solid #e3c85a;border-radius:99px;padding:1px 9px}
+.arq-folha-form{display:flex;flex-direction:column;gap:10px}
+.arq-folha-form .arq-grupo-hd{margin-bottom:0}
+.arq-folha-arq{display:block;border:2px dashed rgba(185,226,74,.6);border-radius:14px;padding:16px;text-align:center;color:#eef9f0;font-weight:700;font-size:16px;cursor:pointer;overflow-wrap:anywhere}
+.arq-folha-arq small{display:block;font-weight:500;color:rgba(234,247,238,.75);margin-top:4px}
+.arq-folha-arq input{position:absolute;width:1px;height:1px;opacity:0}
+.arq-folha-marca{display:flex;gap:10px;align-items:flex-start;color:#eef9f0;font-size:16px;cursor:pointer}
+.arq-folha-marca input{width:26px;height:26px;flex:none;margin:0;accent-color:#b9e24a}
+.arq-folha-marca small{display:block;font-size:13.5px;color:rgba(234,247,238,.8)}
+.arq-folha-alerta{font-size:14px;font-weight:700;color:#ffd166}
+.arq-folha-erro{background:#FBDADA;color:#7b1414;border:1.5px solid #D62828;border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600}
+.arq-lin-abrir.arq-folha-lin{display:flex;flex-direction:column;align-items:flex-start;gap:2px;overflow-wrap:anywhere}
+.arq-folha-lin b{font-size:15.5px;line-height:1.25}
+.arq-folha-lin small{font-size:13.5px;color:rgba(234,247,238,.75)}
+.arq-folha-sit{font-style:normal;font-size:13.5px;font-weight:700}
+.arq-folha-sit.espera{color:#ffd166}
+.arq-folha-sit.ok{color:#c9ea62}
+.arq-folha-sit.ruim{color:#ffb4ac}
+.arq-folha-bts{display:flex;gap:6px;flex:none}
+.arq-acao.arq-folha-rest{width:auto;padding:0 10px}
+.arq-folha-apagar{display:flex;flex-direction:column;gap:8px;padding:8px 0}
 .arq-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .arq-hd .mes-label{color:#fff}
 .arq-titulo{font-size:21.5px;font-weight:800;color:#fff;line-height:1.2}
@@ -2631,7 +2655,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
     <!-- 20/09/2026: cabeçalho = logomarca da empresa (topo.png). O "‹ Início"
          saiu daqui (fica o botão fixo no rodapé); tocar na logo também volta. -->
     <header id="app-header">
-      <img class="hdr-banner" src="topo.png?v=673" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
+      <img class="hdr-banner" src="topo.png?v=675" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
       <div class="sync-indicator hdr-sync">
         <div class="sync-dot online" id="sync-dot"></div>
         <span id="sync-txt">online</span>
@@ -3386,46 +3410,46 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <!-- Supabase e jsQR carregados no boot (essenciais) -->
 <script defer src="js/vendor/jsQR-1.4.0.js"></script>  <!-- 27/11/2026: era da CDN e, com sinal fraco, segurava a abertura do app (os scripts seguintes esperam este) -->
 <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-<script defer src="js/api.js?v=673"></script>
-<script defer src="js/db.js?v=673"></script>
-<script defer src="js/nfce.js?v=673"></script>
-<script defer src="js/sefaz.js?v=673"></script>
-<script defer src="js/brasilapi.js?v=673"></script>
-<script defer src="js/ocr.js?v=673"></script>
-<script defer src="js/scanner.js?v=673"></script>
-<script defer src="js/foto-branca.js?v=673"></script>
-<script defer src="js/recorte.js?v=673"></script>
-<script defer src="js/editor-foto.js?v=673"></script>
-<script defer src="js/lote-notas.js?v=673"></script>
-<script defer src="js/excel.js?v=673"></script>
-<script defer src="js/gestor.js?v=673"></script>
-<script defer src="js/frota.js?v=673"></script>
-<script defer src="js/frota-painel.js?v=673"></script>
-<script defer src="js/frota-planilha.js?v=673"></script>
-<script defer src="js/ponto.js?v=673"></script>
-<script defer src="js/campo.js?v=673"></script>
-<script defer src="js/rastreio.js?v=673"></script>
-<script defer src="js/repasses-equipe.js?v=673"></script>
-<script defer src="js/fechamento.js?v=673"></script>
-<script defer src="js/busca.js?v=673"></script>
-<script defer src="js/gdrive.js?v=673"></script>
+<script defer src="js/api.js?v=675"></script>
+<script defer src="js/db.js?v=675"></script>
+<script defer src="js/nfce.js?v=675"></script>
+<script defer src="js/sefaz.js?v=675"></script>
+<script defer src="js/brasilapi.js?v=675"></script>
+<script defer src="js/ocr.js?v=675"></script>
+<script defer src="js/scanner.js?v=675"></script>
+<script defer src="js/foto-branca.js?v=675"></script>
+<script defer src="js/recorte.js?v=675"></script>
+<script defer src="js/editor-foto.js?v=675"></script>
+<script defer src="js/lote-notas.js?v=675"></script>
+<script defer src="js/excel.js?v=675"></script>
+<script defer src="js/gestor.js?v=675"></script>
+<script defer src="js/frota.js?v=675"></script>
+<script defer src="js/frota-painel.js?v=675"></script>
+<script defer src="js/frota-planilha.js?v=675"></script>
+<script defer src="js/ponto.js?v=675"></script>
+<script defer src="js/campo.js?v=675"></script>
+<script defer src="js/rastreio.js?v=675"></script>
+<script defer src="js/repasses-equipe.js?v=675"></script>
+<script defer src="js/fechamento.js?v=675"></script>
+<script defer src="js/busca.js?v=675"></script>
+<script defer src="js/gdrive.js?v=675"></script>
 <!-- 26/09/2026: primeira tela migrada pra componente (Svelte) — Como usar o app -->
-<script defer src="js/svelte-ajuda.js?v=673"></script>
+<script defer src="js/svelte-ajuda.js?v=675"></script>
 <!-- 27/09/2026: segunda tela migrada — Histórico -->
-<script defer src="js/svelte-historico.js?v=673"></script>
+<script defer src="js/svelte-historico.js?v=675"></script>
 <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-<script defer src="js/svelte-arquivos.js?v=673"></script>
+<script defer src="js/svelte-arquivos.js?v=675"></script>
 <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-<script defer src="js/svelte-perfil.js?v=673"></script>
+<script defer src="js/svelte-perfil.js?v=675"></script>
 <!-- 13/11/2026: Petermann Documentos -->
-<script defer src="js/svelte-documentos.js?v=673"></script>
-<script defer src="js/app.js?v=673"></script>
-<script defer src="js/instalar.js?v=673"></script>
+<script defer src="js/svelte-documentos.js?v=675"></script>
+<script defer src="js/app.js?v=675"></script>
+<script defer src="js/instalar.js?v=675"></script>
 
 <!-- Service Worker — com auto-atualização -->
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js?v=673').then(reg => {
+    navigator.serviceWorker.register('sw.js?v=675').then(reg => {
       // procura atualização assim que carrega e quando volta o foco
       reg.update().catch(() => {});
       // quando um SW novo assume o controle, recarrega a página uma vez

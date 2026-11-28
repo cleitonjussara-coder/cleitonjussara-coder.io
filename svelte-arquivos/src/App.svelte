@@ -1,5 +1,6 @@
 <script>
   import Graficos from './Graficos.svelte';
+  import Folha from './Folha.svelte';
 
   /* Puramente apresentacional: recebe `nivel` + `dados` já prontos do
      main.js (que faz toda a busca/formatação, igual ao arquivos.js
@@ -12,6 +13,7 @@
     onVer, onMoverNota = () => {}, onExcluirNota = () => {}, onEditarNota = () => {}, onBaixarZip, onTentarDeNovo, onBaixarEquipe, onBaixarPlanilhas, onBaixarPlanilhaFat, meses = [],
     onFiltro = () => {}, onCarregarAno = null, brl = v => v, onAbertas = () => {}, onBaixarRelatorio = () => {}, onMesesAbertos = () => {},
     mesesCurtos = [], onGraficosAbertos = () => {},
+    onAbrirFolha = () => {}, onContarFolha = null, folhaAcoes = {},
   } = $props();
   let mesEquipe = $state('');
   let busca = $state('');
@@ -28,6 +30,12 @@
   let gruposAno = $state(null);
   let erroAno = $state(false);
   const qtdTxt = q => `${q} nota${q === 1 ? '' : 's'}`;
+  /* Folha de pagamento (28/11/2026): a quantidade chega depois da tela; sem resposta o cartão abre assim mesmo */
+  let folhaSub = $state('');
+  $effect(() => {
+    if (nivel !== 'meses' || !dados?.veFolha || !onContarFolha) return;
+    onContarFolha().then(q => { folhaSub = q ? `${q} documento${q === 1 ? '' : 's'} em ${ano}` : `sem documentos em ${ano}`; }).catch(() => { folhaSub = 'toque para abrir'; });
+  });
   const soma = itens => itens.reduce((s, n) => s + n.valor, 0);
   const fTermo = $derived(norm(filtro.busca));
   const filtrando = $derived(!!fTermo || !!filtro.cat || filtro.de !== padrao.de || filtro.ate !== padrao.ate);
@@ -275,6 +283,17 @@
 {:else if nivel === 'meses'}
   <div class="db-container">
     {@render cabecalho(dados.cabecalhoTitulo, dados.cabecalhoSub)}
+    {#if dados.veFolha}
+      <button class="arq-colab arq-folha-card" onclick={onAbrirFolha}>
+        <div class="arq-folha-ico">💼</div>
+        <div class="arq-colab-txt">
+          <div class="arq-colab-nome">Folha de pagamento</div>
+          <div class="arq-colab-sub">{folhaSub || 'carregando…'}</div>
+          <span class="arq-folha-cad">🔒 Só gestor e contador</span>
+        </div>
+        <span class="arq-seta">›</span>
+      </button>
+    {/if}
     {#if dados.resumoAno}
       <div class="arq-kpis">
         <div class="arq-kpi arq-kpi-total"><small>Total do ano</small><b>{dados.resumoAno.totalTxt}</b></div>
@@ -321,6 +340,12 @@
         {@render lista(gruposVis)}
       {/if}
     {/if}
+  </div>
+
+{:else if nivel === 'folha'}
+  <div class="db-container">
+    {@render cabecalho('💼 Folha de pagamento', dados.cabecalhoSub)}
+    <Folha {dados} {ano} {meses} {...folhaAcoes} />
   </div>
 
 {:else if nivel === 'mes'}

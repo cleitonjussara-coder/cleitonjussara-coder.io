@@ -191,6 +191,11 @@ class DocumentoController extends Controller
         $q = Documento::query()->orderByDesc('enviado_em');
 
         if (Permissoes::podeEnviar($u)) {
+            /* folha de pagamento (28/11/2026): o que não pede assinatura vive só na pasta; apagado some para o contador */
+            $q->where('tipo', '!=', 'arquivo');
+            if (! Permissoes::podeApagarDaFolha($u)) {
+                $q->where(fn ($x) => $x->whereNull('categoria')->orWhereNull('cancelado_em'));
+            }
             if ($r->filled('tipo')) {
                 $q->where('tipo', $r->query('tipo'));
             }
@@ -227,7 +232,7 @@ class DocumentoController extends Controller
     {
         $u = $r->user();
         $doc = Documento::with('destinatarios')->find($id);
-        abort_unless($doc, 404, 'Documento não encontrado.');
+        abort_unless($doc && ! Permissoes::escondido($u, $doc), 404, 'Documento não encontrado.');
         if (! Permissoes::podeEnviar($u)) {
             abort_unless(Permissoes::destinatario($u, $doc) && ! $doc->cancelado_em, 404, 'Documento não encontrado.');
         }
@@ -243,7 +248,7 @@ class DocumentoController extends Controller
     {
         $u = $r->user();
         $doc = Documento::find($id);
-        abort_unless($doc, 404, 'Documento não encontrado.');
+        abort_unless($doc && ! Permissoes::escondido($u, $doc), 404, 'Documento não encontrado.');
         $qual = $r->query('qual', 'original');
         abort_unless(in_array($qual, ['original', 'assinado'], true), 422, 'Escolha original ou assinado.');
 
@@ -267,7 +272,7 @@ class DocumentoController extends Controller
     {
         $u = $r->user();
         $doc = Documento::find($id);
-        abort_unless($doc, 404, 'Documento não encontrado.');
+        abort_unless($doc && ! Permissoes::escondido($u, $doc), 404, 'Documento não encontrado.');
 
         [$linha] = $this->linhaPedida($r, $doc);
         abort_unless($linha, 404, 'Destinatário não encontrado.');
@@ -364,6 +369,7 @@ class DocumentoController extends Controller
         DB::transaction(function () use ($id, $u, $motivo, $r) {
             $doc = Documento::lockForUpdate()->find($id);
             abort_unless($doc, 404, 'Documento não encontrado.');
+            abort_if($doc->categoria && ! Permissoes::podeApagarDaFolha($u), 403, 'Só a gestão apaga documentos da folha de pagamento.');
             if ($doc->cancelado_em) {
                 throw new ConflitoException('Este documento já foi cancelado.');
             }
@@ -439,6 +445,7 @@ class DocumentoController extends Controller
         $dest = $d->destinatarios;
         $out = [
             'id' => $d->id, 'tipo' => $d->tipo, 'titulo' => $d->titulo, 'descricao' => $d->descricao,
+            'categoria' => $d->categoria, // folha de pagamento (28/11/2026)
             'competencia' => $d->competencia, 'hash_original' => $d->hash_original,
             'enviado_por' => $d->enviado_por, 'enviado_em' => $d->enviado_em?->format('d/m/Y H:i'),
             'cancelado_em' => $d->cancelado_em?->format('d/m/Y H:i'), 'cancelado_motivo' => $d->cancelado_motivo,
