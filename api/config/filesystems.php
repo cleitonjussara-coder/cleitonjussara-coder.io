@@ -49,6 +49,16 @@ return [
             'report' => false,
         ],
 
+        /* Documentos para assinar/conferir (PDF original, assinado, selfie, comprovante). Privado, fora do web root. */
+        'documentos' => [
+            'driver' => 'local',
+            'root' => env('DOCUMENTOS_PATH') ?: storage_path('app/documentos'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

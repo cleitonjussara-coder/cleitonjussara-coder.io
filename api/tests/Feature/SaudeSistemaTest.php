@@ -52,6 +52,7 @@ class SaudeSistemaTest extends TestCase
         Artisan::call('migrate', ['--force' => true]);
 
         Storage::fake('fotos');
+        Storage::fake('documentos');   // o backup diário agora lê este disco também (13/11/2026)
         Http::preventStrayRequests();   // qualquer chamada ao Google derruba o teste
         $this->travelTo(Carbon::parse(self::AGORA_UTC, 'UTC'));
     }

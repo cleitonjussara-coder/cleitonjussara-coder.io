@@ -102,7 +102,7 @@ class BackupGerar extends Command
                 return self::SUCCESS;
             }
             $msg = sprintf('backup ok: %s (%.1f MB, %s, %.1fs)',
-                basename($r['arquivo']), $r['bytes'] / 1048576, $soBanco ? 'só banco' : $r['fotos'].' fotos', microtime(true) - $t);
+                basename($r['arquivo']), $r['bytes'] / 1048576, $soBanco ? 'só banco' : $r['fotos'].' fotos'.(($r['documentos'] ?? 0) > 0 ? ', '.$r['documentos'].' documentos' : ''), microtime(true) - $t);
             $this->info($msg);
             Log::info($msg);
         } catch (\Throwable $e) {

@@ -49,6 +49,7 @@ const SHELL   = [
   './js/svelte-ajuda.js',
   './js/svelte-historico.js',
   './js/svelte-arquivos.js',
+  './js/svelte-documentos.js',
   './js/svelte-perfil.js',
   './js/instalar.js',
   './js/vendor/jsQR-1.4.0.js',   // 27/11/2026: antes vinha da CDN

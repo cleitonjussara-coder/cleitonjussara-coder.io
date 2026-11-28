@@ -31,6 +31,7 @@ w.eval(`
   var _veFrota = () => !_ehContabilidade();
   var _usaCartao = () => false, _ehCV = () => false;
   var _veCampo = () => !!(user && user.atividade_campo) && !_ehContabilidade(), _registraCampo = () => _veCampo();   // Atividade em campo (build 583+)
+  var _veDocumentos = () => !!(user && user.documentos && user.documentos.ativo) && _ehGestorOuAdmin();   // Documentos (piloto da gestão)
   var LIMITE_DEVEDOR = 1500, _equipeDevedora = () => [], _avisoEquipeDevedoraHTML = () => '', toast = () => {};
   var _notasComPendencia = () => pendentes;
   var _notificacoes = () => avisos;

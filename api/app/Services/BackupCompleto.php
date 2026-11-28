@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use ZipArchive;
 
@@ -30,6 +31,10 @@ use ZipArchive;
  * guardou, porque nota nova ficava até 7 dias sem cópia do anexo. Cada zip é
  * autossuficiente, sem corrente de incrementais: restaurar = último completo +
  * último fotos.
+ *
+ * Documentos (13/11/2026): contratos, selfies e comprovantes do disco 'documentos'
+ * seguem a mesma regra e entram no fotos-*.zip sob documentos/; o nome do zip não
+ * muda. O banco-*.zip continua só com o banco.
  */
 class BackupCompleto
 {
@@ -113,11 +118,18 @@ class BackupCompleto
             $this->guardarFoto($zip, $caminho, $rel);
             $fotos++;
         }
-        $zip->addFromString('LEIA-ME.txt', $this->leiaMe($fotos));
+        // Contratos, selfies e comprovantes do módulo Documentos: só o completo leva (disco privado 'documentos').
+        $documentos = 0;
+        foreach ($this->documentosDoDisco() as $rel => $caminho) {
+            $zip->addFile($caminho, 'documentos/'.$rel);
+            $zip->setCompressionName('documentos/'.$rel, ZipArchive::CM_STORE);
+            $documentos++;
+        }
+        $zip->addFromString('LEIA-ME.txt', $this->leiaMe($fotos, $documentos));
         $zip->close();
         @unlink($tmpDb);
 
-        return ['arquivo' => $destino, 'fotos' => $fotos, 'bytes' => filesize($destino) ?: 0];
+        return ['arquivo' => $destino, 'fotos' => $fotos, 'documentos' => $documentos, 'bytes' => filesize($destino) ?: 0];
     }
 
     /**
@@ -191,10 +203,13 @@ class BackupCompleto
         for ($tentativa = 1; $tentativa <= self::TENTATIVAS_FOTOS; $tentativa++) {
             $novas = $this->fotosNovas($corte, $noCompleto);
             if ($novas === []) {
-                return ['arquivo' => null, 'fotos' => 0, 'bytes' => 0, 'base' => $base];
+                return ['arquivo' => null, 'fotos' => 0, 'documentos' => 0, 'bytes' => 0, 'base' => $base];
             }
             if ($this->gravarFotos($destino, $novas, $base)) {
-                return ['arquivo' => $destino, 'fotos' => count($novas), 'bytes' => filesize($destino) ?: 0, 'base' => $base];
+                /* documentos (13/11/2026): mesma regra das fotos, sob documentos/ */
+                $docs = count(array_filter(array_keys($novas), fn ($e) => str_starts_with($e, 'documentos/')));
+
+                return ['arquivo' => $destino, 'fotos' => count($novas) - $docs, 'documentos' => $docs, 'bytes' => filesize($destino) ?: 0, 'base' => $base];
             }
             @unlink($destino);
         }
@@ -213,7 +228,7 @@ class BackupCompleto
     private function fotosNovas(int $corte, ?array $noCompleto): array
     {
         $novas = [];
-        foreach ($this->fotosDoDisco() as $rel => $caminho) {
+        foreach ($this->anexosEDocumentos() as $rel => $caminho) {   // $rel = nome da entrada no zip (fotos/… ou documentos/…)
             /* .tmp- é gravação em andamento: não é anexo, e sumir antes do close() derrubaria o zip inteiro */
             if (str_starts_with(basename($rel), self::TMP_PREFIXO)) {
                 continue;
@@ -254,8 +269,19 @@ class BackupCompleto
         return $maisAntigo;
     }
 
+    /** Fotos e documentos juntos, com o nome que a entrada tem no zip (13/11/2026). */
+    private function anexosEDocumentos(): \Generator
+    {
+        foreach ($this->fotosDoDisco() as $rel => $caminho) {
+            yield 'fotos/'.$rel => $caminho;
+        }
+        foreach ($this->documentosDoDisco() as $rel => $caminho) {
+            yield 'documentos/'.$rel => $caminho;
+        }
+    }
+
     /**
-     * Índice do completo, caminho dentro de fotos/ => size e mtime. Lê só o diretório
+     * Índice do completo, nome da entrada (fotos/… ou documentos/…) => size e mtime. Lê só o diretório
      * central do zip, então não pesa mesmo com vários GB. Completo que não abre não para
      * o backup do dia, que ainda protege o que é novo: fica a data e o motivo vai para o log.
      */
@@ -270,8 +296,8 @@ class BackupCompleto
         $out = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $st = $zip->statIndex($i);
-            if ($st !== false && str_starts_with($st['name'], 'fotos/')) {
-                $out[substr($st['name'], strlen('fotos/'))] = ['size' => $st['size'], 'mtime' => $st['mtime']];
+            if ($st !== false && (str_starts_with($st['name'], 'fotos/') || str_starts_with($st['name'], 'documentos/'))) {
+                $out[$st['name']] = ['size' => $st['size'], 'mtime' => $st['mtime']];
             }
         }
         $zip->close();
@@ -293,8 +319,9 @@ class BackupCompleto
         if ($zip->open($destino, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('Não consegui criar o zip das fotos novas');
         }
-        foreach ($novas as $rel => $caminho) {
-            $this->guardarFoto($zip, $caminho, (string) $rel);
+        foreach ($novas as $entrada => $caminho) {
+            $zip->addFile($caminho, (string) $entrada);
+            $zip->setCompressionName((string) $entrada, ZipArchive::CM_STORE);
         }
         $zip->addFromString('LEIA-ME.txt', $this->leiaMeFotos(count($novas), $base));
 
@@ -315,8 +342,8 @@ class BackupCompleto
         }
         clearstatcache();
         $ok = true;
-        foreach ($novas as $rel => $caminho) {
-            $st = $zip->statName('fotos/'.$rel);
+        foreach ($novas as $entrada => $caminho) {
+            $st = $zip->statName((string) $entrada);
             if ($st === false || $st['size'] !== @filesize($caminho)) {
                 $ok = false;
                 break;
@@ -345,6 +372,22 @@ class BackupCompleto
                 continue;
             }
             yield $rel => $f->getPathname();
+        }
+    }
+
+    /** Arquivos do disco 'documentos': caminho dentro de documentos/ => caminho real. Sem pasta, não rende nada. */
+    private function documentosDoDisco(): \Generator
+    {
+        $raiz = rtrim(Storage::disk('documentos')->path(''), '/\\');
+        if (! is_dir($raiz)) {
+            return;
+        }
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($raiz, \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            /** @var \SplFileInfo $f */
+            if ($f->isFile()) {
+                yield str_replace('\\', '/', substr($f->getPathname(), strlen($raiz) + 1)) => $f->getPathname();
+            }
         }
     }
 
@@ -471,13 +514,15 @@ class BackupCompleto
         return is_file($p) ? $p : null;
     }
 
-    private function leiaMe(int $fotos): string
+    private function leiaMe(int $fotos, int $documentos = 0): string
     {
         return "Backup do Petermann App — ".now(PontoCalculo::TZ)->format('d/m/Y H:i')."\n\n"
             ."database.sqlite : o banco inteiro (notas, repasses, colaboradores, frota, ponto)\n"
-            ."fotos/          : {$fotos} anexos, na mesma estrutura do servidor (<colaborador>/<nota>.ext)\n\n"
+            ."fotos/          : {$fotos} anexos, na mesma estrutura do servidor (<colaborador>/<nota>.ext)\n"
+            ."documentos/     : {$documentos} arquivos do módulo Documentos (contratos, selfies, comprovantes)\n\n"
             ."Para restaurar: copiar database.sqlite para api-petermann/database/ e a pasta fotos/\n"
-            ."para api-petermann/storage/app/fotos/ (as miniaturas são refeitas sozinhas).\n";
+            ."para api-petermann/storage/app/fotos/ (as miniaturas são refeitas sozinhas).\n"
+            ."Copiar também a pasta documentos/ para api-petermann/storage/app/documentos/.\n";
     }
 
     private function leiaMeBanco(): string
@@ -492,10 +537,12 @@ class BackupCompleto
     {
         return "Backup diário das fotos do Petermann App — ".now(PontoCalculo::TZ)->format('d/m/Y H:i')."\n\n"
             ."fotos/ : {$fotos} anexos novos ou alterados desde o completo {$base}\n"
+            ."documentos/ (se existir): arquivos novos ou alterados do módulo Documentos, pela mesma regra\n"
             ."O banco e as fotos mais antigas NÃO estão aqui, e as miniaturas são refeitas sozinhas.\n\n"
             ."Para restaurar, nesta ordem:\n"
-            ."1. Copiar o conteúdo de fotos/ do completo {$base} para api-petermann/storage/app/fotos/.\n"
-            ."2. Copiar por cima o conteúdo de fotos/ deste zip. Use só o fotos-*.zip mais novo: ele já\n"
+            ."1. Copiar o conteúdo de fotos/ do completo {$base} para api-petermann/storage/app/fotos/\n"
+            ."   (e o de documentos/ para api-petermann/storage/app/documentos/).\n"
+            ."2. Copiar por cima o conteúdo de fotos/ e de documentos/ deste zip. Use só o fotos-*.zip mais novo: ele já\n"
             ."   traz o que os dos dias anteriores trouxeram. Se existir um completo mais novo que este\n"
             ."   zip, use o completo e ignore este.\n"
             ."3. Copiar database.sqlite do banco-*.zip mais novo para api-petermann/database/.\n";

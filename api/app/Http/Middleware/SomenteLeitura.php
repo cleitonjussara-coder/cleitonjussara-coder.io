@@ -38,6 +38,14 @@ class SomenteLeitura
         'POST notas/ler-foto',       // leitura do anexo trocado
         'POST assistente/perguntar', // só consulta a ajuda do app (01/11/2026)
         'POST relatorio/cv-equipe/pedido', // pedir a planilha é só baixar, pela fila (06/11/2026)
+        /* Documentos e Avisos (10/11/2026): a contabilidade é quem ENVIA e acompanha. Quem pode o quê dentro
+           do módulo é do DocumentoController (colaborador não envia: 403). */
+        'POST documentos',
+        'POST documentos/{id}/lembrar',
+        'POST documentos/{id}/cancelar',
+        'POST documentos/avisos',
+        'POST documentos/avisos/{id}/cancelar',
+        'POST documentos/avisos/{id}/lembrar',
     ];
 
     /** Módulos que ele não usa: nem a leitura (ponto, quilometragem, frota). */

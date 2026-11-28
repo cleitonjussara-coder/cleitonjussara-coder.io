@@ -57,6 +57,7 @@ class BackupFotosDiarioTest extends TestCase
         Artisan::call('migrate', ['--force' => true]);
 
         Storage::fake('fotos');
+        Storage::fake('documentos');   // sem isso o disco real (cacheado por outros testes) vaza para dentro do zip
         $this->travelTo(Carbon::parse('2026-11-05 05:45:00', 'UTC'));   // 02:45 em Brasília
     }
 
@@ -941,6 +942,88 @@ class BackupFotosDiarioTest extends TestCase
         $this->assertSame('velha', $this->lerDoZip($r['arquivo'], 'fotos/a/velha.jpg'));
         $this->assertStringStartsWith('SQLite format 3', $this->lerDoZip($r['arquivo'], 'database.sqlite'));
         $this->assertStringContainsString('fotos/          : 4 anexos', $this->lerDoZip($r['arquivo'], 'LEIA-ME.txt'));
+    }
+
+    /* ── disco documentos (contratos, selfies, comprovantes) ─── */
+
+    public function test_backup_completo_leva_documentos(): void
+    {
+        Storage::fake('documentos');
+        Storage::disk('documentos')->put('originais/x.pdf', 'contrato');
+        $this->foto('a/nova.jpg', '2026-11-04 12:00:00', 'nova');
+
+        $r = app(BackupCompleto::class)->gerar($this->pasta().'/petermann-2026-11-05-0330.zip');
+
+        $entradas = $this->entradasDoZip($r['arquivo']);
+        $this->assertContains('documentos/originais/x.pdf', $entradas);
+        $this->assertContains('fotos/a/nova.jpg', $entradas);
+        $this->assertSame('contrato', $this->lerDoZip($r['arquivo'], 'documentos/originais/x.pdf'));
+        $this->assertSame(1, $r['fotos'], 'o contador de fotos não conta documentos');
+        $this->assertSame(1, $r['documentos']);
+        $this->assertStringContainsString('documentos/', $this->lerDoZip($r['arquivo'], 'LEIA-ME.txt'));
+    }
+
+    public function test_backup_completo_sem_documentos_segue_sem_a_pasta(): void
+    {
+        Storage::fake('documentos');   // disco existe e está vazio
+        $this->foto('a/nova.jpg', '2026-11-04 12:00:00', 'nova');
+
+        $r = app(BackupCompleto::class)->gerar($this->pasta().'/petermann-2026-11-05-0330.zip');
+
+        $this->assertSame(['LEIA-ME.txt', 'database.sqlite', 'fotos/a/nova.jpg'], $this->entradasDoZip($r['arquivo']));
+        $this->assertSame(0, $r['documentos']);
+    }
+
+    private function documento(string $rel, string $quando, string $conteudo = 'doc'): void
+    {
+        Storage::disk('documentos')->put($rel, $conteudo);
+        touch(Storage::disk('documentos')->path($rel), Carbon::parse($quando, 'UTC')->getTimestamp());
+    }
+
+    public function test_documentos_nao_entram_no_zip_so_banco(): void
+    {
+        Storage::disk('documentos')->put('originais/x.pdf', 'contrato');
+        $this->completoNaPasta();
+
+        $banco = app(BackupCompleto::class)->gerarBanco($this->pasta().'/banco-2026-11-05-0245.zip');
+
+        $this->assertSame(['LEIA-ME.txt', 'database.sqlite'], $this->entradasDoZip($banco['arquivo']));
+    }
+
+    public function test_documento_novo_entra_no_zip_diario_e_o_antigo_ja_no_completo_nao(): void
+    {
+        $this->documento('originais/antigo.pdf', '2026-10-20 12:00:00', 'antigo');
+        $this->gerarCompletoDeVerdade();
+        $this->documento('originais/novo.pdf', '2026-11-03 12:00:00', 'novo');
+
+        $this->assertSame(0, $this->rodar());
+
+        $zip = $this->pasta().'/'.self::ZIP_DO_DIA;
+        $this->assertSame(['LEIA-ME.txt', 'documentos/originais/novo.pdf'], $this->entradasDoZip($zip));
+        $this->assertSame('novo', $this->lerDoZip($zip, 'documentos/originais/novo.pdf'));
+        $this->assertSame(ZipArchive::CM_STORE, $this->metodoDeCompressao($zip, 'documentos/originais/novo.pdf'));
+    }
+
+    public function test_documento_alterado_depois_do_completo_entra_de_novo(): void
+    {
+        $this->documento('originais/x.pdf', '2026-10-20 12:00:00', 'versao 1');
+        $this->gerarCompletoDeVerdade();
+        $this->documento('originais/x.pdf', '2026-10-20 12:00:00', 'versao 2 maior');   // mesma data, tamanho diferente
+
+        $this->assertSame(0, $this->rodar());
+
+        $zip = $this->pasta().'/'.self::ZIP_DO_DIA;
+        $this->assertSame('versao 2 maior', $this->lerDoZip($zip, 'documentos/originais/x.pdf'));
+    }
+
+    public function test_so_documento_antigo_e_igual_ao_do_completo_nao_gera_zip(): void
+    {
+        $this->documento('originais/antigo.pdf', '2026-10-20 12:00:00', 'antigo');
+        $this->gerarCompletoDeVerdade();
+
+        $this->assertSame(0, $this->rodar());
+
+        $this->assertSame([], $this->naPasta('fotos'));
     }
 
     /* ── avisos ──────────────────────────────────────────────── */
