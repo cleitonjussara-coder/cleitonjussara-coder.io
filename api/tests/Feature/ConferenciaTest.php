@@ -20,6 +20,12 @@ class ConferenciaTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.conferido' => true]);
+    }
+
     private function pessoa(string $nome, string $role = 'colaborador'): Colaborador
     {
         $c = new Colaborador([
@@ -57,6 +63,20 @@ class ConferenciaTest extends TestCase
         Carbon::setTestNow();
         Conferencia::esquecerTabela();
         parent::tearDown();
+    }
+
+    public function test_desligado_nao_lista_nem_marca(): void
+    {
+        config(['app.conferido' => false]);
+        $gestor = $this->pessoa('Paulo Gestor', 'gestor');
+        $dono = $this->pessoa('Romario');
+        $nota = $this->nota($dono);
+        Sanctum::actingAs($gestor);
+
+        $this->getJson('/api/conferencias?dono_id='.$dono->id)->assertOk()->assertExactJson([]);
+        $this->getJson('/api/conferencias/faltam')->assertOk()->assertExactJson([]);
+        $this->putJson('/api/conferencias', ['tipo' => 'nota', 'registro_id' => $nota->id, 'conferido' => true])->assertStatus(409);
+        $this->putJson('/api/conferencias/lote', ['registro_ids' => [$nota->id]])->assertStatus(409);
     }
 
     public function test_gestor_marca_e_desmarca_nota_sem_mexer_na_nota(): void

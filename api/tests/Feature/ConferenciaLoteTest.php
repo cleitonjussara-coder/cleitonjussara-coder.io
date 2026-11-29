@@ -18,6 +18,12 @@ class ConferenciaLoteTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.conferido' => true]);
+    }
+
     private function pessoa(string $nome, string $role = 'colaborador'): Colaborador
     {
         $c = new Colaborador([

@@ -47,6 +47,12 @@ class Conferencia extends Model
         self::$existe = null;
     }
 
+    /** Recurso ligado e com a tabela criada. Desligado em 29/11/2026 (config app.conferido). */
+    public static function ativa(): bool
+    {
+        return (bool) config('app.conferido') && self::tabelaExiste();
+    }
+
     public function conferida(): bool
     {
         return $this->conferido_em !== null && $this->desmarcado_em === null;

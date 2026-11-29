@@ -86,8 +86,10 @@ class FechamentoController extends Controller
         abort_unless($r->user()->gerencia(), 403, 'Só gestor ou admin veem o resumo do fechamento');
         $d = $this->periodo($r);
         $notas = Nota::where('deleted', false)->where('ano', $d['ano'])->where('mes', $d['mes'])->get();
-        $conferidas = Conferencia::tabelaExiste()
-            ? Conferencia::where('tipo', 'nota')->whereIn('registro_id', $notas->pluck('id'))->get()->filter->conferida()->count()
+        $conferidas = Conferencia::ativa()
+            ? $notas->pluck('id')->chunk(500)
+                ->flatMap(fn ($ids) => Conferencia::where('tipo', 'nota')->whereIn('registro_id', $ids->values())->get())
+                ->filter->conferida()->count()
             : null;
         $duplicatas = 0;
         foreach ($notas as $n) {

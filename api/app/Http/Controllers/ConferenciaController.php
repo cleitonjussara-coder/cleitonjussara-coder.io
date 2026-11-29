@@ -26,7 +26,7 @@ class ConferenciaController extends Controller
     public function index(Request $r): JsonResponse
     {
         abort_unless($r->user()->gerencia(), 403, 'Só gestor ou administrador vê as conferências');
-        if (! Conferencia::tabelaExiste()) {
+        if (! Conferencia::ativa()) {
             return response()->json([]);   // API publicada antes da migração: a ficha segue sem a marca
         }
         $dono = trim((string) $r->query('dono_id', ''));
@@ -53,7 +53,7 @@ class ConferenciaController extends Controller
     {
         $u = $r->user();
         abort_unless($u->gerencia(), 403, 'Só gestor ou administrador marca o conferido');
-        abort_unless(Conferencia::tabelaExiste(), 409, 'O servidor ainda não tem a estrutura do conferido. Peça ao admin para atualizar o banco.');
+        abort_unless(Conferencia::ativa(), 409, 'O conferido está desligado no servidor.');
         $d = $r->validate([
             'tipo' => ['required', 'in:nota,repasse'],
             'registro_id' => ['required', 'string', 'max:64'],
@@ -85,7 +85,7 @@ class ConferenciaController extends Controller
     public function faltam(Request $r): JsonResponse
     {
         abort_unless($r->user()->gerencia(), 403, 'Só gestor ou administrador vê as conferências');
-        if (! Conferencia::tabelaExiste()) {
+        if (! Conferencia::ativa()) {
             return response()->json([]);
         }
         $hoje = now('America/Sao_Paulo');
@@ -94,7 +94,8 @@ class ConferenciaController extends Controller
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('ano', $ini->year)->where('mes', $ini->month))
                 ->orWhere(fn ($q) => $q->where('ano', $hoje->year)->where('mes', $hoje->month)))
             ->get(['id', 'user_id', 'ano', 'mes', 'valor', 'foto_path', 'created_at']);
-        $ok = Conferencia::where('tipo', 'nota')->whereIn('registro_id', $notas->pluck('id'))->get()
+        $ok = $notas->pluck('id')->chunk(500)
+            ->flatMap(fn ($ids) => Conferencia::where('tipo', 'nota')->whereIn('registro_id', $ids->values())->get())
             ->filter->conferida()->pluck('registro_id')->flip();
         $nomes = Colaborador::whereIn('id', $notas->pluck('user_id')->unique())->pluck('nome', 'id');
         $grupos = $notas->reject(fn ($n) => $ok->has($n->id))->groupBy(fn ($n) => $n->user_id.'|'.$n->ano.'|'.$n->mes);
@@ -120,7 +121,7 @@ class ConferenciaController extends Controller
     {
         $u = $r->user();
         abort_unless($u->gerencia(), 403, 'Só gestor ou administrador marca o conferido');
-        abort_unless(Conferencia::tabelaExiste(), 409, 'O servidor ainda não tem a estrutura do conferido. Peça ao admin para atualizar o banco.');
+        abort_unless(Conferencia::ativa(), 409, 'O conferido está desligado no servidor.');
         $d = $r->validate([
             'registro_ids' => ['required', 'array', 'min:1', 'max:500'],
             'registro_ids.*' => ['required', 'string', 'max:64'],

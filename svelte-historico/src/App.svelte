@@ -15,7 +15,7 @@
      nota abre o histórico daquela nota (o que mudou, antes → depois). */
   const GRUPO = { 'lançou': 'lancou', 'editou': 'editou', 'apagou': 'apagou', 'apagou em definitivo': 'apagou', 'excluiu o colaborador': 'apagou', 'recusou': 'apagou',
     'pediu justificativa': 'just', 'respondeu a justificativa': 'just', 'cancelou o pedido de justificativa': 'just', 'trocou o papel': 'papel', 'trocou o regime': 'papel', 'conferiu': 'conf', 'desmarcou o conferido de': 'conf' };
-  const CHIPS = [['todos', 'Todos'], ['lancou', 'Lançou'], ['editou', 'Editou'], ['apagou', 'Apagou'], ['just', 'Justificativa'], ['conf', 'Conferido'], ['papel', 'Papel/regime']];
+  const CHIPS = [['todos', 'Todos'], ['lancou', 'Lançou'], ['editou', 'Editou'], ['apagou', 'Apagou'], ['just', 'Justificativa'], ...(sb?.conferencias ? [['conf', 'Conferido']] : []), ['papel', 'Papel/regime']];
   const PASSO = 200;
   let fAcao = $state('todos');
   let fPessoa = $state('');

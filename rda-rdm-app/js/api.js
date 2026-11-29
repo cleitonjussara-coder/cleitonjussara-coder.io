@@ -542,6 +542,10 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
   };
 
   /* "✓ conferido" (18/11/2026): marcas de nota e repasse conferidos pelo gestor/admin, numa tabela própria do servidor */
+  /* desligado em 29/11/2026 a pedido do Cleiton ("não se necessita por agora"): sem sb.conferencias a ficha, a fila de
+     decisões e o Histórico ficam sem o recurso. Para religar: aqui e CONFERIDO_LIGADO=true no .env do servidor. As marcas
+     já feitas continuam no banco. */
+  const CONFERIDO_LIGADO = false;
   const conferencias = {
     list: ({ dono_id, since } = {}) => req('GET', '/conferencias', { query: { dono_id: dono_id || undefined, since: since || undefined }, timeout: 8_000 }),
     salvar: ({ tipo, registro_id, conferido }) => req('PUT', '/conferencias', { body: { tipo, registro_id, conferido: !!conferido } }),
@@ -581,5 +585,5 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     set: (c, data) => req('PUT', `/cnpj/${c}`, { body: data }),
   };
 
-  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, convites, justificativas, avisosCorrecao, conferencias, fechamento };
+  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, convites, justificativas, avisosCorrecao, conferencias: CONFERIDO_LIGADO ? conferencias : null, fechamento };
 })();

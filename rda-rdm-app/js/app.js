@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 680;
+const APP_BUILD = 681;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1334,7 +1334,7 @@ function _decPintar() {
   ov.querySelector('.dec-tit').textContent = `📋 Fila de decisões · ${todos.length} ${todos.length === 1 ? 'item' : 'itens'}`;
   ov.querySelector('.dec-chips').innerHTML = _DEC_GRUPOS.filter(([g]) => g === 'tudo' || conta(g))
     .map(([g, rot]) => `<button type="button" class="chip ${_decFiltro === g ? 'active' : ''}" onclick="_decFiltro='${g}';_decPintar()">${rot} ${conta(g)}</button>`).join('');
-  const aviso = _decFaltam === null ? `<div class="dec-aviso">${navigator.onLine ? 'Buscando as notas a conferir…' : 'Sem internet: as notas a conferir aparecem quando a conexão voltar.'}</div>` : '';
+  const aviso = _decFaltam === null && sb?.conferencias ? `<div class="dec-aviso">${navigator.onLine ? 'Buscando as notas a conferir…' : 'Sem internet: as notas a conferir aparecem quando a conexão voltar.'}</div>` : '';
   ov.querySelector('.dec-lista').innerHTML = aviso + (_decLista.length ? _decLista.map((x, i) => `
     <div class="dec-item">
       <div class="dec-ico" aria-hidden="true">${_DEC_ICO[x.tipo] || '•'}</div>

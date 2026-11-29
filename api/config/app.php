@@ -15,6 +15,9 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    /* "✓ Conferido" de nota e repasse: desligado em 29/11/2026. O app tem a chave dele em rda-rdm-app/js/api.js. */
+    'conferido' => (bool) env('CONFERIDO_LIGADO', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment
