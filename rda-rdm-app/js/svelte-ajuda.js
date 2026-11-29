@@ -282,7 +282,7 @@
 \r
     <div class="ajuda-sec ajuda-gestor ajuda-contador">\r
       <h4>💼 Custo da folha no faturamento</h4>\r
-      <p>Em <b>Equipe → Resumo</b>, toque em <b>💼 Custo da folha do mês</b>. Digite, para cada pessoa, o <b>custo total para a empresa</b> naquele mês (salário e encargos) e toque em <b>Salvar</b>. Troque de mês pelas setas; o que foi digitado e ainda não salvo continua na tela enquanto o app estiver aberto.</p>\r
+      <p>No menu <b>☰</b>, toque em <b>💼 Custo da folha</b> (ou, em <b>Equipe → Resumo</b>, em <b>💼 Custo da folha do mês</b>). Digite, para cada pessoa, o <b>custo total para a empresa</b> naquele mês (salário e encargos) e toque em <b>Salvar</b>. Troque de mês pelas setas; o que foi digitado e ainda não salvo continua na tela enquanto o app estiver aberto.</p>\r
       <p><b>📋 Repetir os valores do mês anterior</b> preenche só os campos vazios; nada é gravado antes de <b>Salvar</b>. Apagar um campo e salvar remove o valor daquele mês.</p>\r
       <p><b>Onde soma:</b> no <b>Total de despesas</b> do Resumo, em <b>Por categoria</b>, no gráfico do ano, em cada cartão de <b>Pessoas</b> e no <b>Faturamento do mês</b> da ficha. Com o filtro em <b>Colaboradores</b>, em <b>Empresa pagou</b> ou em uma categoria de nota, a folha fica de fora. A comparação com o mês anterior olha só as notas.</p>\r
       <p><b>Não muda</b> saldo, Resultado do mês, planilhas, relatórios em PDF nem a pasta Faturamento. Só gestor, admin e contador veem o valor; precisa de internet.</p>\r

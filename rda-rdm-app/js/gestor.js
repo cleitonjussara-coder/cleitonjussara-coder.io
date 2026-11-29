@@ -1160,6 +1160,8 @@ Dá para desmarcar uma por uma depois.`,
     el.scrollTop = topo ? 0 : y;
   }
   function abrirCustoFolha() { if (_eq && !_eq.offline) { _custoAberto = true; _pintarEquipe({ topo: true }); } }
+  /* atalho do menu: fecha a ficha que estiver aberta e deixa a lista pedida; ela aparece quando a Equipe terminar de carregar */
+  function pedirCustoFolha() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _custoAberto = true; }
   function fecharCustoFolha() { _custoAberto = false; _pintarEquipe({ topo: true }); }
 
   /* Tocar de novo no mesmo filtro desliga: categoria e quem pagou funcionam como interruptor. */
@@ -2198,5 +2200,5 @@ Dá para desmarcar uma por uma depois.`,
     $('foto-viewer-overlay').style.display = 'flex';
   }
 
-  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, fecharCustoFolha, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
+  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, pedirCustoFolha, fecharCustoFolha, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
 })();

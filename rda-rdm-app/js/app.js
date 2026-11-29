@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 679;
+const APP_BUILD = 680;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1210,6 +1210,7 @@ function _itensMenu() {
   }
   if (_veEquipe()) {
     itens.push({ g:'equipe', view:'equipe', ico:'👥', lbl:'Equipe', sub:'gastos, pessoas e relatórios', fixaSub:true });
+    itens.push({ g:'equipe', acao:'abrirCustoFolhaPeloMenu()', ico:'💼', lbl:'Custo da folha', sub:'lançar o valor do mês de cada pessoa' });
   }
   if (_ehGestorOuAdmin()) {
     itens.push({ g:'equipe', acao:'abrirDecisoes()', ico:'📋', lbl:'Fila de decisões', sub:'tudo o que espera por você, do mais antigo ao mais novo' });
@@ -1413,6 +1414,13 @@ async function _pendFechamentoInicio(base) {
 function abrirFechamentoPeloMenu() {
   window.Fechamento?.abrirQuadro(true);
   window.Gestor?.definirAba('rel');
+  switchView('equipe');
+}
+
+/* Atalho do menu (29/11/2026): cai direto na lista do mês, no mês que a Equipe está mostrando. O pedido vai antes do
+   switchView, que já desenha a Equipe. */
+function abrirCustoFolhaPeloMenu() {
+  window.Gestor?.pedirCustoFolha();
   switchView('equipe');
 }
 
