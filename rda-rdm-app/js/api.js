@@ -515,6 +515,12 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     zip: (colaboradorId, ano) => req('GET', '/documentos/folha/zip', { query: { colaborador_id: colaboradorId, ano }, blob: true, timeout: 300_000 }),
   };
 
+  /* Custo da folha por pessoa e mês (29/11/2026): direto no servidor, sem fila offline. */
+  const custoFolha = {
+    ano: ano => req('GET', '/custo-folha', { query: { ano } }),   // prazo comum: curto demais, a Equipe abria sem a folha em rede lenta
+    salvar: body => req('PUT', '/custo-folha', { body }),
+  };
+
   /* Pedido de justificativa (19/10/2026): o gestor pede pelo Rastreio, o colaborador responde pelo sino.
      Sempre direto no servidor (não passa pela fila offline: é conversa entre duas pessoas). */
   const justificativas = {
@@ -575,5 +581,5 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     set: (c, data) => req('PUT', `/cnpj/${c}`, { body: data }),
   };
 
-  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, convites, justificativas, avisosCorrecao, conferencias, fechamento };
+  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, convites, justificativas, avisosCorrecao, conferencias, fechamento };
 })();

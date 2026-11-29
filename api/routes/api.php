@@ -114,6 +114,10 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::post('/fechamento/reabrir', [FechamentoController::class, 'reabrir']);
     Route::post('/fechamento/fora/{id}/conferir', [FechamentoController::class, 'conferir']);
 
+    /* custo da folha por pessoa e mês (29/11/2026): gestor, admin e contador */
+    Route::get('/custo-folha', [\App\Http\Controllers\CustoFolhaController::class, 'index']);
+    Route::put('/custo-folha', [\App\Http\Controllers\CustoFolhaController::class, 'salvar']);
+
     Route::post('/fotos/urls', [FotoController::class, 'urls']);
 
     Route::get('/relatorio/cv', [RelatorioController::class, 'cv']);
