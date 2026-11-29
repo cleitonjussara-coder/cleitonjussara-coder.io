@@ -74,6 +74,15 @@ window.SEFAZ = (() => {
     '29': { url: 'http://nfe.sefaz.ba.gov.br/servicos/nfce/Modulos/Geral/NFCEC_consulta_chave_acesso.aspx' },
   };
 
+  /* NF-e (modelo 55) com página da própria UF. Sem ela, portal nacional.
+       42 SC  conferida em 29/11/2026: "Consultar NF-e por chave de acesso" do
+              site da SEF-SC; abre sem login e ?chaveAcesso= preenche o campo.
+              A NFC-e de SC fica de fora: a página para numa validação de
+              segurança e o campo da chave não foi conferido. */
+  const CONSULTA_NFE_UF = {
+    '42': { url: 'https://sat.sef.sc.gov.br/tax.NET/Sat.NFe.Web/Consultas/ConsultaPublicaNFe.aspx', param: 'chaveAcesso' },
+  };
+
   function digits(s) { return String(s||'').replace(/\D/g,''); }
 
   /* ── Dados que a própria chave carrega ──────────────────────
@@ -143,12 +152,13 @@ window.SEFAZ = (() => {
     return `${PORTAL_NACIONAL}?tipoConsulta=resumo&nfe=${c}`;
   }
 
-  /* NFC-e (modelo 65) de UF com página conferida → essa página (a chave vai
-     colada pelo usuário). Qualquer outro caso → portal nacional. */
+  /* NFC-e (65) ou NF-e (55) de UF com página conferida → essa página (a chave
+     vai na URL ou colada pelo usuário). Qualquer outro caso → portal nacional. */
   function destinoConsulta(chave) {
     const c = digits(chave);
     if (c.length !== 44) return null;
-    const pagUf = c.slice(20, 22) === '65' ? CONSULTA_NFCE_UF[c.slice(0, 2)] : null;
+    const porModelo = { '65': CONSULTA_NFCE_UF, '55': CONSULTA_NFE_UF }[c.slice(20, 22)];
+    const pagUf = porModelo?.[c.slice(0, 2)];
     if (pagUf) {
       const url = pagUf.param ? `${pagUf.url}?${pagUf.param}=${c}` : pagUf.url;
       return { url, colarChave: true, preenchida: !!pagUf.param, login: !!pagUf.login, uf: UF_MAP[c.slice(0, 2)] || '' };

@@ -26,6 +26,15 @@ confere('avisa que a chave já vai preenchida', rs.preenchida, true);
 confere('copia a chave por garantia', rs.colarChave, true);
 confere('mostra a UF', rs.uf, 'RS');
 
+console.log('NF-e de SC');
+const sc = S.destinoConsulta(chave('42', '55'));
+confere('abre a consulta da SEFAZ-SC com a chave', sc.url, 'https://sat.sef.sc.gov.br/tax.NET/Sat.NFe.Web/Consultas/ConsultaPublicaNFe.aspx?chaveAcesso=' + chave('42', '55'));
+confere('avisa que a chave já vai preenchida', sc.preenchida, true);
+confere('copia a chave por garantia', sc.colarChave, true);
+confere('não fala em login', sc.login, false);
+confere('mostra a UF', sc.uf, 'SC');
+confere('NFC-e (65) de SC, sem página conferida, segue no portal nacional', S.destinoConsulta(chave('42', '65')).url.startsWith('https://www.nfe.fazenda.gov.br/'), true);
+
 console.log('O que não muda');
 confere('NF-e (55) do RS segue no portal nacional', S.destinoConsulta(chave('43', '55')).url.startsWith('https://www.nfe.fazenda.gov.br/'), true);
 confere('NFC-e de GO segue preenchida', S.destinoConsulta(chave('52', '65')).url.includes('?chaveAcesso=' + chave('52', '65')), true);
@@ -64,6 +73,8 @@ const aviso = async (c, copia) => {
   confere('RS sem cópia não manda colar', semCopia, 'SEFAZ-RS: o login gov.br apaga a chave. Depois de entrar, digite os 44 dígitos.');
   confere('RS fica tempo de ler', tempo >= 8000, true);
   confere('GO não fala em login', (await aviso(chave('52', '65'), true)), 'Abrindo a consulta da SEFAZ-GO com a chave preenchida — é só pesquisar');
+
+  confere('NF-e de SC manda só pesquisar', (await aviso(chave('42', '55'), true)), 'Abrindo a consulta da SEFAZ-SC com a chave preenchida — é só pesquisar');
 
   console.log(falhas ? `\n${falhas} caso(s) falharam.` : '\nTudo certo.');
   process.exit(falhas ? 1 : 0);
