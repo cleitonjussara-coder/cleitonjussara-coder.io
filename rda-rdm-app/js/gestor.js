@@ -1694,6 +1694,8 @@ Dá para desmarcar uma por uma depois.`,
       } else if (typeof cardNotaHTML === 'function') {
         if (typeof garantirNotasNaLista === 'function') garantirNotasNaLista(notas);
         if (_podeSelNotas) html += selNotasBarraHTML();
+        /* 30/11/2026: o selo "duplicada?" dos cartões da ficha confere as notas dela (do servidor) contra a equipe */
+        if (typeof window._recalcularDuplicatas === 'function') window._recalcularDuplicatas(null, notas);
         /* data-lote (27/11/2026): pode entrar no "Conferir em lote" — com foto, com valor, sem duplicata e sem foto em branco.
            Duplicata pela mesma regra do sino, contra as notas da equipe inteira. */
         const _dups = typeof window._mapaDuplicatas === 'function'

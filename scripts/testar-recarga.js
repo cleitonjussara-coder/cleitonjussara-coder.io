@@ -23,7 +23,7 @@ const w = dom.window;
 let escondido = false;
 Object.defineProperty(w.document, 'hidden', { get: () => escondido });
 w.eval(`
-  var _salvandoRepasse = false, _salvandoNota = false, _formEsperandoLeitura = false;
+  var _salvandoRepasse = false, _salvandoNota = false, _formEsperandoLeitura = false, viewAtual = 'inicio';
   var _solta, _durante;
   var onFotoNota = () => new Promise(r => { _solta = r; });
   var onFotoNotaChange = async () => { _durante = !_momentoBomParaRecarregar(); };

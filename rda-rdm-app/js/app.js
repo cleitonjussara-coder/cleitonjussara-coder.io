@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 681;
+const APP_BUILD = 682;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1316,7 +1316,7 @@ function _decItens() {
     if (q && (!g.quando || String(q) < String(g.quando))) g.quando = q;
     porPessoa.set(k, g);
   });
-  porPessoa.forEach((g, k) => out.push({ tipo: 'corrigir', quando: g.quando, valor: g.valor,
+  porPessoa.forEach((g, k) => out.push({ tipo: 'corrigir', dono: k, quando: g.quando, valor: g.valor,
     titulo: `${k === user?.id ? 'Você' : k ? (equipePorId[k]?.nome || 'Colaborador') : 'Faturamento'}: ${g.n} ${g.n === 1 ? 'nota para corrigir' : 'notas para corrigir'}`,
     sub: 'Sem foto, sem valor ou com outro dado faltando' }));
   (_decFaltam || []).forEach(f => out.push({ tipo: 'conferir', quando: f.mais_antiga, valor: Number(f.valor) || 0, conf: f,
@@ -1371,7 +1371,7 @@ function agirDecisao(i) {
   const x = _decLista[i];
   if (!x) return;
   $('dec-overlay')?.remove();
-  if (x.tipo === 'corrigir') { abrirPendencias(); return; }
+  if (x.tipo === 'corrigir') { abrirPendencias(x.dono); return; }
   if (x.tipo === 'conferir') { abrirConferirDaFila(x.conf.dono_id, x.conf.ano, x.conf.mes); return; }
   abrirNotificacoes(x.tipo);
 }
@@ -5983,6 +5983,10 @@ async function detalharFalhaSync(id) {
 function _statusNota(n) {
   if (n?.sync_status === 'failed') return `<button type="button" class="sync-pill failed" title="Toque para ver o motivo" data-nota="${_at(n.id)}" onclick="event.stopPropagation();detalharFalhaSync(this.dataset.nota)">⚠️ falhou ›</button>`;
   if (n?.sync_status === 'pending' || n?.synced === false) return '<span class="sync-pill pending" title="Pendente de sincronização">⏳ pendente</span>';
+  /* 30/11/2026: "✓ ok" queria dizer só "enviada", e quem conferia entendia que a nota estava certa */
+  if (!n?.foto_path && !n?.foto_local) return '<span class="sync-pill pending" title="Enviada, mas sem a foto ou o arquivo">📎 sem anexo</span>';
+  if (_fotoMarcadaEmBranco(n)) return '<span class="sync-pill pending" title="O anexo não mostra dados de nota">📷 foto em branco</span>';
+  if (!(Number(n.valor) > 0) || _dataNoFuturo(n.data) || _dupMapa.has(n.id)) return '';   // o cartão já mostra o problema
   return '<span class="sync-pill synced" title="Sincronizado">✓ ok</span>';
 }
 
@@ -6642,6 +6646,7 @@ function _motivosDaNota(n) {
    corrigir, e notasEquipe já está carregada aqui, sem pedir nada ao
    servidor. Cada linha diz de quem é. */
 function _notasComPendencia() {
+  _recalcularDuplicatas();
   const minhas = notas;
   const daEquipe = _ehGestorOuAdmin() ? (notasEquipe || []) : [];
 
@@ -6663,9 +6668,13 @@ function _fmtEnvioServidor(n) {
   } catch (_) { return null; }
 }
 
-function abrirPendencias() {
-  const lista = _notasComPendencia();
+/* `dono`: id da pessoa ('' = Faturamento sem colaborador); sem ele, todas as notas */
+function abrirPendencias(dono) {
+  const todas = _notasComPendencia();
+  const filtrada = typeof dono === 'string';
+  const lista = filtrada ? todas.filter(x => (x.nota.user_id || '') === dono) : todas;
   if (!lista.length) { toast('Nenhuma pendência 🎉'); return; }
+  const deQuem = !filtrada ? '' : dono ? (equipePorId[dono]?.nome || _rotuloProprietario(lista[0].nota)) : 'Faturamento';
   _avisosPend.clear(); _avisosCartaoVistos.clear();
   const vejoEquipe = _ehGestorOuAdmin();
   const ov = document.createElement('div');
@@ -6673,9 +6682,10 @@ function abrirPendencias() {
   ov.id = 'pend-overlay';
   ov.innerHTML = `
     <div class="modal-card" style="max-width:520px">
-      <div class="modal-hd"><h3>⚠️ O que falta corrigir</h3>
+      <div class="modal-hd"><h3>⚠️ O que falta corrigir${deQuem ? ' — ' + esc(deQuem) : ''}</h3>
         <button class="btn-icon-sm" onclick="document.getElementById('pend-overlay')?.remove()">✕</button></div>
       <div class="modal-bd">
+        ${filtrada && todas.length > lista.length ? `<button class="btn btn-sm btn-outline btn-full" onclick="document.getElementById('pend-overlay')?.remove(); abrirPendencias()">Ver de todos (${todas.length})</button>` : ''}
         ${lista.map(({ nota: n, motivos }) => `
           <div class="pend-item">
             <div style="flex:1;min-width:0">
@@ -11323,8 +11333,13 @@ function _acharDuplicata(candidata, ignoreId = null) {
 /* Mapa id → {nota, motivo} para as listas (Home/Notas). Recalculado a cada
    render; para o volume de um ano isso é instantâneo. */
 let _dupMapa = new Map();
-function _recalcularDuplicatas(lista) {
-  _dupMapa = _mapaDuplicatas(lista || notas);
+/* 30/11/2026: gestor e admin conferem também contra a equipe — antes o selo e "O que falta corrigir" só olhavam as próprias
+   notas. `daTela` são as notas que a tela acabou de buscar no servidor (a ficha): valem mais que a cópia do aparelho. */
+function _recalcularDuplicatas(lista, daTela) {
+  const porId = new Map();
+  const daEquipe = _ehGestorOuAdmin() ? (notasEquipe || []) : [];
+  [daTela || [], lista || notas, daEquipe].forEach(l => l.forEach(n => { if (n && !porId.has(n.id)) porId.set(n.id, n); }));
+  _dupMapa = _mapaDuplicatas([...porId.values()]);
   return _dupMapa;
 }
 /* 08/11/2026: a conta virou função pura — o sino da gestão usa a mesma regra sobre as notas da EQUIPE sem mexer em _dupMapa
@@ -11422,17 +11437,33 @@ async function _avisarDuplicataDaEquipeAposLeitura() {
    Aparecia mais em RDA porque a trava anti-duplicata existente depende da
    chave NFC-e, e cupom de restaurante costuma não ter chave. */
 let _salvandoNota = false;
+/* 30/11/2026: nota nova cuja foto o aparelho não conseguiu guardar. Salvar de novo grava na MESMA nota e ainda vale como
+   lançamento novo (o lote segue, o aviso de atraso aparece). */
+let _notaSemFotoId = null;
+let _notaGravada = false;   // a nota (e a foto) já estão no aparelho nesta tentativa?
 async function salvarNota() {
   if (_salvandoNota) return;
   _salvandoNota = true;
   const btn = $('nf-btn-salvar');
   if (btn) btn.disabled = true;
+  _notaGravada = false;
   try {
     await _salvarNotaInterno();
+  } catch (e) {
+    /* 30/11/2026: sem isto o carregamento sumia e a pessoa não sabia que nada tinha sido salvo */
+    console.error('salvar nota:', e);
+    if (_notaGravada) { toast('Nota salva no aparelho, mas a tela não atualizou — volte ao Início', 'err', 6000); return; }
+    await mostrarAviso('⚠️ A nota não foi salva.\n\n' + _motivoDeNaoSalvar(e) + '\n\nNão feche esta tela: libere espaço no celular, se for o caso, e toque em Salvar de novo.');
   } finally {
     _salvandoNota = false;
     if (btn) btn.disabled = false;
   }
+}
+
+function _motivoDeNaoSalvar(e) {
+  return /quota|space|full/i.test(String(e?.name || '') + ' ' + String(e?.message || e))
+    ? 'O celular está sem espaço para guardar.'
+    : 'O aparelho recusou a gravação (' + String(e?.message || e) + ').';
 }
 
 async function _salvarNotaInterno() {
@@ -11670,7 +11701,24 @@ async function _salvarNotaInterno() {
 
     const _removeuRepetida = false;   // remocao automatica desligada
 
-    if (anexoBlob) await DB.saveFotoLocal(saved.id, anexoBlob, anexoExt);
+    if (anexoBlob) {
+      try { await DB.saveFotoLocal(saved.id, anexoBlob, anexoExt); }
+      catch (e) {
+        /* a nota ficou, a foto não: o formulário passa a apontar para ela (Salvar de novo não cria outra) e a marca de
+           "com anexo" sai, para não parecer completa se a pessoa desistir */
+        console.error('guardar a foto:', e);
+        if (!_idEdicao) _notaSemFotoId = saved.id;
+        $('nf-id').value = saved.id;
+        try { await DB.saveNota({ ...saved, foto_local: _notaAtual?.foto_local || null }, user.id); } catch (_) {}
+        try { await carregarDadosLocais(); } catch (_) {}
+        setLoading(false);
+        await mostrarAviso('⚠️ A foto da nota não foi guardada.\n\n' + _motivoDeNaoSalvar(e) + '\n\nNão feche esta tela: libere espaço no celular, se for o caso, e toque em Salvar de novo.');
+        return;
+      }
+    }
+    _notaGravada = true;
+    const _ehNova = !_idEdicao || _idEdicao === _notaSemFotoId;
+    _notaSemFotoId = null;
     if (anexoBlob && window.GDrive?.isConnected?.()) {
       const ownerId = saved.user_id || user.id;
       const ownerMeta = (ownerId && equipePorId[ownerId]) || { email: user.email, nome: user.nome };
@@ -11703,7 +11751,7 @@ async function _salvarNotaInterno() {
     else if (viewAtual === 'despesas') renderDespesas();
     else if (viewAtual === 'inicio') renderInicio();
     else if (_ehContabilidade()) renderEquipe(); else renderNotas();   // Contador não tem 'Minhas notas'
-    const _atraso = _idEdicao ? null : _diasAtras(data);
+    const _atraso = _ehNova ? _diasAtras(data) : null;
     toast(
       semValor ? '⚠️ Nota salva SEM valor — edite para completar'
       : _atraso >= LANC_DIAS_LIMITE ? `⏰ Nota salva, mas é de ${_atraso} dias atrás. Lance as notas no dia do gasto.`
@@ -11716,8 +11764,8 @@ async function _salvarNotaInterno() {
     /* 30/10/2026 (pedido do Paulo): lançando várias notas de Faturamento, depois de salvar o app oferece lançar a próxima
        para a mesma pessoa (ou sem colaborador), sem voltar ao menu. */
     /* 20/11/2026: nota aberta pelo lançamento de várias notas — o lote abre a próxima (sem a pergunta abaixo) */
-    if (!_idEdicao && window.LoteNotas?.salvou(saved)) { /* próxima nota do lote */ }
-    else if (!_idEdicao && saved.pagamento === 'empresa') {
+    if (_ehNova && window.LoteNotas?.salvou(saved)) { /* próxima nota do lote */ }
+    else if (_ehNova && saved.pagamento === 'empresa') {
       const dono = saved.user_id || null;
       setTimeout(async () => {
         const mais = await pedirConfirmacao({
@@ -13129,6 +13177,10 @@ function _momentoBomParaRecarregar() {
   /* escondido: a câmera do celular pode estar aberta, e a foto ainda não chegou ao app */
   if (document.hidden) return false;
   if (_salvandoRepasse || _salvandoNota || _lendoFoto || _formEsperandoLeitura || window.LoteNotas?.ativo) return false;
+  /* 30/11/2026: Documentos (envio e assinatura), o Custo da folha e o envio de holerite ficam dentro de #app-content, sem
+     janela por cima — e a recarga apagava o digitado, a selfie e o código da assinatura */
+  if (viewAtual === 'documentos' || window.CustoFolha?.temRascunho?.()
+      || document.querySelector('#app-content .cf, #app-content .arq-folha-form, #app-content .arq-folha-apagar')) return false;
   /* câmera, recorte, leitura e editor contam: com o formulário escondido atrás deles, a foto em andamento se perderia */
   const abertos = [...document.querySelectorAll('.full-overlay, .modal-overlay, #cam-nota-overlay, #crop-overlay, #ocr-overlay, #qr-overlay, #ef-ov')]
     .filter(e => getComputedStyle(e).display !== 'none' && !e.classList.contains('fechado'));

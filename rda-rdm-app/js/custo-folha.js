@@ -134,5 +134,8 @@ window.CustoFolha = (() => {
     }
   }
 
-  return { ler, mapa, desenhar };
+  /* há valor digitado que ainda não foi salvo? (a atualização automática espera) */
+  const temRascunho = () => _rascunhos.size > 0;
+
+  return { ler, mapa, desenhar, temRascunho };
 })();
