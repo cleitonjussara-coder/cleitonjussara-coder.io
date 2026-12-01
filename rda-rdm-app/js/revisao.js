@@ -107,6 +107,7 @@ window.Revisao = (() => {
 
   function limparTela() {
     $('foto-viewer-overlay')?.classList.remove('revisao');
+    document.body.classList.remove('revisao-aberta');
     const aviso = $('rev-aviso');
     if (aviso) aviso.style.display = 'none';
   }
@@ -116,6 +117,7 @@ window.Revisao = (() => {
     if (!n || !r) return;
     const ov = $('foto-viewer-overlay');
     ov.classList.add('revisao');
+    document.body.classList.add('revisao-aberta');
     _recalcularDuplicatas(null, [n]);
     const dono = _ehNotaDeOutroUsuario(n) ? _rotuloProprietario(n) : (user?.nome || 'Você');
     const mes = String(n.data || '').slice(0, 7).split('-');

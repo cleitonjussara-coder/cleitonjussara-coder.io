@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS">
-  <link rel="manifest" href="manifest.json?v=683">
+  <link rel="manifest" href="manifest.json?v=684">
   <link rel="apple-touch-icon" href="icon-192.png?v=160">
   <link rel="icon" type="image/png" href="icon-192.png?v=160">
   <title>PETERMANN - DESPESAS</title>
@@ -2123,6 +2123,8 @@ button.arq-lin-abrir:active{background:rgba(201,234,98,.16)}
 /* Câmera interna da nota: no Android, abrir a câmera do sistema mandava o
    app para segundo plano e o celular o fechava (voltava reiniciado). */
 .camera-aberta #instalar-faixa,.camera-aberta .aviso-versao{display:none}
+/* 01/12/2026: na revisão da nota, as mesmas faixas cobriam Corrigir e Próxima nota. Voltam ao fechar. */
+.revisao-aberta #instalar-faixa,.revisao-aberta .aviso-versao{display:none}
 /* 04/11/2026, modelo do scanner do Drive: a prévia mostra a foto INTEIRA (contain) e os botões ficam fora dela. Com cover,
    a tela escondia as laterais e a foto saía com mais coisa que a pessoa enquadrou. */
 #cam-nota-overlay{position:fixed;inset:0;z-index:105;background:#000;display:none;flex-direction:column}
@@ -2730,7 +2732,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
     <!-- 20/09/2026: cabeçalho = logomarca da empresa (topo.png). O "‹ Início"
          saiu daqui (fica o botão fixo no rodapé); tocar na logo também volta. -->
     <header id="app-header">
-      <img class="hdr-banner" src="topo.png?v=683" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
+      <img class="hdr-banner" src="topo.png?v=684" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
       <div class="sync-indicator hdr-sync">
         <div class="sync-dot online" id="sync-dot"></div>
         <span id="sync-txt">online</span>
@@ -3489,48 +3491,48 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <!-- Supabase e jsQR carregados no boot (essenciais) -->
 <script defer src="js/vendor/jsQR-1.4.0.js"></script>  <!-- 27/11/2026: era da CDN e, com sinal fraco, segurava a abertura do app (os scripts seguintes esperam este) -->
 <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-<script defer src="js/api.js?v=683"></script>
-<script defer src="js/db.js?v=683"></script>
-<script defer src="js/nfce.js?v=683"></script>
-<script defer src="js/sefaz.js?v=683"></script>
-<script defer src="js/brasilapi.js?v=683"></script>
-<script defer src="js/ocr.js?v=683"></script>
-<script defer src="js/scanner.js?v=683"></script>
-<script defer src="js/foto-branca.js?v=683"></script>
-<script defer src="js/recorte.js?v=683"></script>
-<script defer src="js/editor-foto.js?v=683"></script>
-<script defer src="js/lote-notas.js?v=683"></script>
-<script defer src="js/excel.js?v=683"></script>
-<script defer src="js/custo-folha.js?v=683"></script>
-<script defer src="js/gestor.js?v=683"></script>
-<script defer src="js/frota.js?v=683"></script>
-<script defer src="js/frota-painel.js?v=683"></script>
-<script defer src="js/frota-planilha.js?v=683"></script>
-<script defer src="js/ponto.js?v=683"></script>
-<script defer src="js/campo.js?v=683"></script>
-<script defer src="js/rastreio.js?v=683"></script>
-<script defer src="js/repasses-equipe.js?v=683"></script>
-<script defer src="js/fechamento.js?v=683"></script>
-<script defer src="js/revisao.js?v=683"></script>
-<script defer src="js/busca.js?v=683"></script>
-<script defer src="js/gdrive.js?v=683"></script>
+<script defer src="js/api.js?v=684"></script>
+<script defer src="js/db.js?v=684"></script>
+<script defer src="js/nfce.js?v=684"></script>
+<script defer src="js/sefaz.js?v=684"></script>
+<script defer src="js/brasilapi.js?v=684"></script>
+<script defer src="js/ocr.js?v=684"></script>
+<script defer src="js/scanner.js?v=684"></script>
+<script defer src="js/foto-branca.js?v=684"></script>
+<script defer src="js/recorte.js?v=684"></script>
+<script defer src="js/editor-foto.js?v=684"></script>
+<script defer src="js/lote-notas.js?v=684"></script>
+<script defer src="js/excel.js?v=684"></script>
+<script defer src="js/custo-folha.js?v=684"></script>
+<script defer src="js/gestor.js?v=684"></script>
+<script defer src="js/frota.js?v=684"></script>
+<script defer src="js/frota-painel.js?v=684"></script>
+<script defer src="js/frota-planilha.js?v=684"></script>
+<script defer src="js/ponto.js?v=684"></script>
+<script defer src="js/campo.js?v=684"></script>
+<script defer src="js/rastreio.js?v=684"></script>
+<script defer src="js/repasses-equipe.js?v=684"></script>
+<script defer src="js/fechamento.js?v=684"></script>
+<script defer src="js/revisao.js?v=684"></script>
+<script defer src="js/busca.js?v=684"></script>
+<script defer src="js/gdrive.js?v=684"></script>
 <!-- 26/09/2026: primeira tela migrada pra componente (Svelte) — Como usar o app -->
-<script defer src="js/svelte-ajuda.js?v=683"></script>
+<script defer src="js/svelte-ajuda.js?v=684"></script>
 <!-- 27/09/2026: segunda tela migrada — Histórico -->
-<script defer src="js/svelte-historico.js?v=683"></script>
+<script defer src="js/svelte-historico.js?v=684"></script>
 <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-<script defer src="js/svelte-arquivos.js?v=683"></script>
+<script defer src="js/svelte-arquivos.js?v=684"></script>
 <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-<script defer src="js/svelte-perfil.js?v=683"></script>
+<script defer src="js/svelte-perfil.js?v=684"></script>
 <!-- 13/11/2026: Petermann Documentos -->
-<script defer src="js/svelte-documentos.js?v=683"></script>
-<script defer src="js/app.js?v=683"></script>
-<script defer src="js/instalar.js?v=683"></script>
+<script defer src="js/svelte-documentos.js?v=684"></script>
+<script defer src="js/app.js?v=684"></script>
+<script defer src="js/instalar.js?v=684"></script>
 
 <!-- Service Worker — com auto-atualização -->
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js?v=683').then(reg => {
+    navigator.serviceWorker.register('sw.js?v=684').then(reg => {
       // procura atualização assim que carrega e quando volta o foco
       reg.update().catch(() => {});
       // quando um SW novo assume o controle, recarrega a página uma vez

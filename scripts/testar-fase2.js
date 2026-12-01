@@ -177,6 +177,22 @@ async function parteRevisao() {
   await A.w.verFoto('a'); await pausa();
   A.w._mostrarViewer({ url: 'http://x/z.jpg', ext: 'jpg', nome: 'z.jpg', html: 'z', blob: new A.w.Blob(['z']) });
   confere(!A.$('foto-viewer-overlay').classList.contains('revisao') && !A.w.Revisao.ativa(), 'outro anexo no mesmo visualizador sai do modo revisão');
+
+  /* 01/12/2026: as faixas "Instalar o app" e "Versão nova" cobriam os botões da revisão */
+  const I = revisao();
+  const regra = I.w.document.createElement('style');
+  regra.textContent = (html.match(/^[^\n{]*#instalar-faixa[^\n{]*\{display:none\}/gm) || []).join('\n');
+  I.w.document.head.appendChild(regra);
+  I.w.document.body.insertAdjacentHTML('beforeend', '<div id="instalar-faixa">x</div><div class="aviso-versao">y</div>');
+  const some = () => ['#instalar-faixa', '.aviso-versao'].map(s => I.w.getComputedStyle(I.w.document.querySelector(s)).display === 'none').join();
+  confere(some() === 'false,false', 'fora da revisão, as faixas aparecem');
+  await I.w.verFoto('a'); await pausa();
+  confere(some() === 'true,true', 'na revisão, "Instalar o app" e "Versão nova" não cobrem os botões');
+  I.botao('corrigir').click(); await pausa();
+  I.w.Revisao.formFechou(); await pausa(20);
+  confere(some() === 'true,true', 'continuam escondidas ao voltar do Corrigir');
+  I.w.fecharFotoViewer();
+  confere(some() === 'false,false', 'ao fechar a revisão, voltam');
 }
 
 /* ── 2. Pessoa anterior e próxima na ficha ──────────────── */
