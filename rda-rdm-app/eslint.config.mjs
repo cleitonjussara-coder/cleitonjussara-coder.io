@@ -23,6 +23,10 @@ const doApp = [
   "_renderPdfPagina1", "_setFotoRender", "abrirFormNota", "atualizarPreviewFoto", "extrairDadosDaFoto",
   "extrairDadosDoXML", "fecharFormNota", "abrirCameraNota", "salvarNota", "_at", "_lerQRdaImagem",
   "_girarImagem", "_blobToImg", "_anguloDoQR",
+  // 30/11/2026: revisao.js (revisar na foto) e o resumo clicável de fechamento.js
+  "_corrigeNotaDeOutro", "_ehNotaDeOutroUsuario", "_enviarFilaAntesDaFicha", "_janelaApp", "_motivosDaNota", "_notaPorId",
+  "_notasDesenhadas", "_podeAvisarCorrecao", "_recalcularDuplicatas", "_rotuloProprietario", "abrirNotificacoes",
+  "fecharFotoViewer", "pedirCorrecaoNota",
 ];
 // Também do app.js, mas são `let`: os outros arquivos podem reatribuir.
 const estadoDoApp = ["fotoBlob", "fotoExt", "fotoOriginal", "fotoURL", "equipePorId", "filAno", "filMes", "notas", "notasEquipe", "_fotoSeq", "repassesEquipe", "sb", "user", "viewAtual"];
@@ -68,6 +72,7 @@ export default [
         Scanner: "readonly",
         Fechamento: "readonly",   // window.Fechamento de fechamento.js
         LoteNotas: "readonly",    // window.LoteNotas de lote-notas.js (20/11/2026)
+        Revisao: "readonly",      // window.Revisao de revisao.js (30/11/2026)
         ...nomes(doApp, "readonly"),
         ...nomes(estadoDoApp, "writable"),
       }
