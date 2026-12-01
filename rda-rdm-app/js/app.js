@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 684;
+const APP_BUILD = 685;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -2786,6 +2786,9 @@ function _notificacoes() {
       titulo: `Seu pedido de ${brl(r.valor)} (${r.tipo}) foi pago ✅`,
       sub: `Pedido de ${fmtDataBR(r.data)} · pago em ${fmtDataBR(String(r.atendido_em).slice(0, 10))}. O repasse recebido já foi registrado para você.`,
     }));
+  /* 01/12/2026: domínio do app perto de vencer (js/dominio.js) — vem primeiro, porque sem ele ninguém entra. */
+  const dom = globalThis.DominioApp?.itemSino(vistos);
+  if (dom) out.unshift(dom);
   return out;
 }
 function fmtDataBR(d) { const s = String(d || '').slice(0, 10); const [a, m, dd] = s.split('-'); return dd ? `${dd}/${m}/${a}` : s; }
@@ -2856,7 +2859,7 @@ async function atualizarNotificacoes({ esperarJust = false } = {}) {
     catch (_) { repassesRecusados = []; }
   }
   /* Justificativas (19/10/2026): vêm do servidor. Em segundo plano; quando chegam, o número do sino é repintado. */
-  const busca = Promise.all([_buscarJustificativas(), _buscarAvisosCorrecao()]).then(r => r.some(Boolean));
+  const busca = Promise.all([_buscarJustificativas(), _buscarAvisosCorrecao(), globalThis.DominioApp?.buscar()]).then(r => r.some(Boolean));
   if (esperarJust) await busca;
   else busca.then(mudou => { if (mudou) _pintarSino(); });
   return _pintarSino();
@@ -2874,7 +2877,7 @@ function abrirNotificacoes(filtro) {
   ov.id = 'notif-overlay';
   const html = itens.length ? itens.map(it => `
     <div class="notif-item ${it.tipo}">
-      <div class="notif-ico">${it.tipo === 'recusado' ? '🚫' : it.tipo === 'justificativa' ? '📝' : it.tipo === 'correcao' ? '✏️' : it.tipo === 'justresp' ? '💬' : it.tipo === 'pedido' || it.tipo === 'recebido' ? '💸' : it.tipo === 'devedor' ? '⚠️' : it.tipo === 'novo' ? '🙋' : it.tipo === 'cartao' ? '💳' : it.tipo === 'fotobranca' ? '📷' : it.tipo === 'duplicada' ? '🔁' : '✅'}</div>
+      <div class="notif-ico">${it.tipo === 'recusado' ? '🚫' : it.tipo === 'justificativa' ? '📝' : it.tipo === 'correcao' ? '✏️' : it.tipo === 'justresp' ? '💬' : it.tipo === 'pedido' || it.tipo === 'recebido' ? '💸' : it.tipo === 'devedor' ? '⚠️' : it.tipo === 'novo' ? '🙋' : it.tipo === 'cartao' ? '💳' : it.tipo === 'fotobranca' ? '📷' : it.tipo === 'duplicada' ? '🔁' : it.tipo === 'dominio' ? '🌐' : '✅'}</div>
       <div class="notif-txt">
         <div class="notif-tit">${esc(it.titulo)}</div>
         <div class="notif-sub">${esc(it.sub)}</div>
@@ -2897,6 +2900,9 @@ function abrirNotificacoes(filtro) {
         </div>` : it.tipo === 'duplicada' ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" data-nota="${_at(it.notaId)}" onclick="document.getElementById('notif-overlay')?.remove(); editarNota(this.dataset.nota)">📄 Abrir a nota nova</button>
           <button class="btn btn-sm btn-outline" data-nota="${_at(it.outraId)}" onclick="document.getElementById('notif-overlay')?.remove(); editarNota(this.dataset.nota)">📄 Ver a que já existia</button>
+          <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">OK, vi</button>
+        </div>` : it.tipo === 'dominio' ? `<div class="notif-acoes">
+          <button class="btn btn-sm btn-primary" onclick="DominioApp.copiar()">📋 Copiar mensagem para o TI</button>
           <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">OK, vi</button>
         </div>` : it.tipo === 'cartao' ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" data-uid="${_at(it.userId)}" data-nome="${_at((it.nome || '').replace(/'/g, ''))}" onclick="const d=this.dataset; document.getElementById('notif-overlay')?.remove(); abrirFormRepasse('received', null, { id: d.uid, nome: d.nome }, 'recarga')">💳 Registrar recarga</button>
@@ -7801,6 +7807,10 @@ function renderPerfil() {
       </details>
     </div>
     <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:4px">
+      <p class="lbl" style="margin-bottom:8px">🌐 Domínio do app</p>
+      <div id="dominio-card" style="font-size:15px;color:var(--text2)">Conferindo o domínio…</div>
+    </div>
+    <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:4px">
       <p class="lbl" style="margin-bottom:8px">💾 Armazenamento do servidor</p>
       <div id="armazenamento-card" style="font-size:15px;color:var(--text2)">Medindo o espaço em disco…</div>
     </div>
@@ -7828,6 +7838,7 @@ function renderPerfil() {
   _listarBackupsAuto();
   _mostrarArmazenamento();
   _mostrarBackupDrive();
+  globalThis.DominioApp?.pintar();
 }
 
 /* Cópia do backup no Google Drive (21/09/2026). Gestor ou admin autoriza uma vez

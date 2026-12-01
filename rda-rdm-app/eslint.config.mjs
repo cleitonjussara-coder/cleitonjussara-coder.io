@@ -27,6 +27,8 @@ const doApp = [
   "_corrigeNotaDeOutro", "_ehNotaDeOutroUsuario", "_enviarFilaAntesDaFicha", "_janelaApp", "_motivosDaNota", "_notaPorId",
   "_notasDesenhadas", "_podeAvisarCorrecao", "_recalcularDuplicatas", "_rotuloProprietario", "abrirNotificacoes",
   "fecharFotoViewer", "pedirCorrecaoNota",
+  // 01/12/2026: dominio.js usa o modo demonstração do app.js
+  "DEMO_MODE",
 ];
 // Também do app.js, mas são `let`: os outros arquivos podem reatribuir.
 const estadoDoApp = ["fotoBlob", "fotoExt", "fotoOriginal", "fotoURL", "equipePorId", "filAno", "filMes", "notas", "notasEquipe", "_fotoSeq", "repassesEquipe", "sb", "user", "viewAtual"];
@@ -73,6 +75,7 @@ export default [
         Fechamento: "readonly",   // window.Fechamento de fechamento.js
         LoteNotas: "readonly",    // window.LoteNotas de lote-notas.js (20/11/2026)
         Revisao: "readonly",      // window.Revisao de revisao.js (30/11/2026)
+        DominioApp: "readonly",   // window.DominioApp de dominio.js (01/12/2026)
         ...nomes(doApp, "readonly"),
         ...nomes(estadoDoApp, "writable"),
       }
