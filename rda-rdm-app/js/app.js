@@ -79,7 +79,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 682;
+const APP_BUILD = 683;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -10413,6 +10413,7 @@ function fecharFormNota() {
   _semColaboradorForcado = false;
   _fecharLadoNota();
   $('nota-form-overlay').style.display = 'none';
+  window.Revisao?.formFechou();
 }
 
 function atualizarBannerTipoLancamento(tipo = $('nf-tipo')?.value || 'RDA') {
@@ -11733,6 +11734,7 @@ async function _salvarNotaInterno() {
         .catch(e => toast('Drive anexo: ' + e.message, 'err'));
     }
     await syncBadge(false);
+    window.Revisao?.salvou(saved);   // corrigindo pela revisão da foto: volta nela, já na próxima nota
     fecharFormNota();
     /* 15/10/2026: corrigindo a nota pela ficha do colaborador (Equipe), a pessoa continua NA ficha, no mesmo ponto da tela — antes
        caía na lista de "Minhas notas" (gestor) ou voltava ao topo (Contador). A ficha lê do servidor: manda a fila primeiro. */
@@ -12237,6 +12239,7 @@ function _atualizarSetasFoto(id) {
 }
 
 async function fotoViewerVizinha(dir) {
+  if (window.Revisao?.ativa()) return window.Revisao.ir(dir);
   const atual = _fotoViewerAtual?.id;
   let i = _fotoSeq.indexOf(atual);
   if (i < 0) return;
@@ -12248,7 +12251,13 @@ async function fotoViewerVizinha(dir) {
 async function verFoto(id, navegando) {
   const n = _notaPorId(id);
   if (!n) return false;
-  if (!navegando) _fotoSeq = _sequenciaDeAnexosVisiveis();
+  /* 30/11/2026 (fase 2): gestor, admin e contador revisam na própria foto (js/revisao.js). Os dados aparecem na hora,
+     o anexo chega depois, e a nota sem anexo também entra na sequência. */
+  const noFormulario = ['flex', 'block'].includes($('nota-form-overlay')?.style.display);   // "⤢ Abrir" do formulário: só o anexo
+  const revisa = !!window.Revisao?.vale() && !noFormulario;
+  if (!navegando) _fotoSeq = revisa ? window.Revisao.sequencia(id) : _sequenciaDeAnexosVisiveis();
+  const vez = ++_fotoVez;
+  if (revisa) { _mostrarViewer({ id, url: '', revisao: true, aviso: 'Carregando o anexo…' }); window.Revisao.mostrar(id, _fotoSeq); }
 
   let url = null, ext = null, blob = null;
 
@@ -12271,12 +12280,18 @@ async function verFoto(id, navegando) {
     if (driveUrl) { url = driveUrl; ext = GDrive.getFotoExt?.(id) || _extDeUrl(n.foto_path || ''); }
   }
 
-  if (!url) { if (!navegando) toast('Anexo não encontrado', 'err'); return false; }
+  if (vez !== _fotoVez) return false;   // fechou ou trocou de nota enquanto carregava
+  if (!url) {
+    if (!revisa) { if (!navegando) toast('Anexo não encontrado', 'err'); return false; }
+    _mostrarViewer({ id, url: '', revisao: true, aviso: n.foto_path || n.foto_local
+      ? 'Não deu para abrir o anexo agora.' + (navigator.onLine ? '' : ' Sem internet, ele fica no servidor.') : '📎 Nota sem anexo' });
+    return true;
+  }
 
-  _mostrarViewer({ id, url, ext, blob,
+  _mostrarViewer({ id, url, ext, blob, revisao: revisa,
     nome: _nomeDoAnexo(`${n.tipo}_${String(n.data || '').slice(0, 10)}_${Math.round((Number(n.valor) || 0) * 100)}`, ext),
     html: esc(`${n.tipo}${n.subtipo ? ' · ' + n.subtipo : ''} · ${fmtData(n.data)} · ${brl(n.valor)}`) });
-  _atualizarSetasFoto(id);
+  if (!revisa) _atualizarSetasFoto(id);
   return true;
 }
 
@@ -12288,18 +12303,22 @@ function _nomeDoAnexo(base, ext) {
 /* Um visualizador para foto, PDF e XML (07/11/2026, print do iPhone). PDF abria com window.open depois de esperar a rede: o
    Safari trata isso como janela indesejada e bloqueia sem avisar, e a nota "não abria". Agora o documento abre por um link
    tocado pela pessoa. O arquivo já começa a baixar aqui porque o iPhone só aceita Compartilhar logo depois do toque. */
-function _mostrarViewer({ id = null, url, ext, nome, html, blob = null }) {
+function _mostrarViewer({ id = null, url, ext, nome, html = '', blob = null, revisao = false, aviso = '' }) {
   const doc = ['pdf', 'xml'].includes(String(ext || '').toLowerCase());
-  const a = { id, url, nome, blob, falhou: false, baixando: null };
+  const a = { id, url, nome, blob, falhou: !url && !blob, baixando: null };
   _fotoViewerAtual = a;
-  if (!blob) {
+  /* outro anexo no mesmo visualizador sai da revisão; com o formulário aberto por ela, só troca a aparência */
+  if (!revisao) { if (window.Revisao?.corrigindo()) window.Revisao.limparTela(); else window.Revisao?.sair(); }
+  const quadro = $('rev-aviso');
+  if (quadro) { quadro.textContent = aviso; quadro.style.display = aviso ? 'flex' : 'none'; }
+  if (!blob && url) {
     a.baixando = fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
       .then(b => { a.blob = b; return b; })
       .catch(() => { a.falhou = true; return null; });
   }
   const img = $('foto-viewer-img'), painel = $('foto-viewer-doc');
-  img.style.display = doc ? 'none' : '';
-  img.src = doc ? '' : url;
+  img.style.display = doc || aviso ? 'none' : '';
+  img.src = doc || !url ? '' : url;
   painel.style.display = doc ? 'flex' : 'none';
   if (doc) {
     $('foto-viewer-doc-tipo').textContent = `Documento ${String(ext).toUpperCase()}`;
@@ -12310,6 +12329,7 @@ function _mostrarViewer({ id = null, url, ext, nome, html, blob = null }) {
 }
 
 function fecharFotoViewer() {
+  _fotoVez++;
   const ov = $('foto-viewer-overlay');
   ov.style.display = 'none';
   $('foto-viewer-img').src = '';
@@ -12318,10 +12338,12 @@ function fecharFotoViewer() {
   _fotoViewerAtual = null;
   _fotoSeq = [];
   _atualizarSetasFoto(null);
+  window.Revisao?.fechou();
 }
 
 /* Baixar / compartilhar o anexo aberto (pedido do Paulo, 14/10/2026). */
 let _fotoViewerAtual = null;
+let _fotoVez = 0;   // anexo que demorou a chegar não passa por cima do que veio depois
 
 const _ehIphone = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
@@ -13179,7 +13201,7 @@ function _momentoBomParaRecarregar() {
   if (_salvandoRepasse || _salvandoNota || _lendoFoto || _formEsperandoLeitura || window.LoteNotas?.ativo) return false;
   /* 30/11/2026: Documentos (envio e assinatura), o Custo da folha e o envio de holerite ficam dentro de #app-content, sem
      janela por cima — e a recarga apagava o digitado, a selfie e o código da assinatura */
-  if (viewAtual === 'documentos' || window.CustoFolha?.temRascunho?.()
+  if (viewAtual === 'documentos' || window.CustoFolha?.temRascunho?.() || window.Revisao?.ativa?.()
       || document.querySelector('#app-content .cf, #app-content .arq-folha-form, #app-content .arq-folha-apagar')) return false;
   /* câmera, recorte, leitura e editor contam: com o formulário escondido atrás deles, a foto em andamento se perderia */
   const abertos = [...document.querySelectorAll('.full-overlay, .modal-overlay, #cam-nota-overlay, #crop-overlay, #ocr-overlay, #qr-overlay, #ef-ov')]
@@ -13243,6 +13265,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('online', () => verificarVersao());   // voltou o sinal no campo (25/09/2026)
   renderAuth('login');
   document.addEventListener('keydown', e => {
+    if (window.Revisao?.tecla(e)) return;
     if (e.key === 'Escape') fecharFotoViewer();
     const aberto = $('foto-viewer-overlay')?.style.display === 'flex';
     if (aberto && e.key === 'ArrowLeft')  fotoViewerVizinha(-1);

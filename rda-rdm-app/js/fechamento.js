@@ -13,7 +13,8 @@
      • Relatórios do app: nota que aguarda conferência fica fora do Excel e do CSV, como
        nos relatórios do servidor (aguardando e avisos). As telas seguem com ela.
    Depende de globais do app.js: $, sb, esc, _at, brl, toast, fmtDataBR, setLoading,
-   pedirCampos, pedirConfirmacao, mostrarAviso, _ehGestorOuAdmin; e de FusoBR e DB.
+   pedirCampos, pedirConfirmacao, mostrarAviso, _ehGestorOuAdmin, _janelaApp, _notaPorId, _notasDesenhadas,
+   _enviarFilaAntesDaFicha, abrirNotificacoes; e de FusoBR, DB e Revisao.
 ───────────────────────────────────────────────────────────── */
 window.Fechamento = (() => {
   const CHAVE_META = 'meses_fechados';
@@ -189,6 +190,88 @@ window.Fechamento = (() => {
     return linhas.join('\n') + (_resumoTemAviso(r) ? '\n\nNada disso impede o fechamento. Só avisa antes.' : '');
   }
 
+  /* ── Resumo clicável (30/11/2026, fase 2 item 6) ──────────
+     Cada alerta abre a lista; tocar numa nota abre a revisão na foto (js/revisao.js) com aquela lista; ao fechar a revisão
+     a janela volta, com os números de novo do servidor. Pedido de repasse se resolve nos pedidos do sino. */
+  const ALERTAS = [
+    { k: 'sem_anexo', rotulo: 'Sem anexo', conta: r => r.sem_anexo },
+    { k: 'sem_valor', rotulo: 'Sem valor', conta: r => r.sem_valor },
+    { k: 'duplicatas', rotulo: 'Possíveis duplicatas', conta: r => r.duplicatas },
+    { k: 'pedidos', rotulo: 'Pedidos de repasse abertos', conta: r => r.pedidos_abertos, extra: r => (r.pedidos_abertos ? ` · ${brl(r.pedidos_valor)}` : '') },
+  ];
+
+  /* resolve true para fechar o mês */
+  function _janelaResumo({ titulo, ano, mes, res, avisoFim }) {
+    return new Promise(resolve => {
+      const { el, caixa, fechar: sair, abrir } = _janelaApp(resolve, false);
+      el.classList.add('fech-resumo-janela');
+      let atual = res, vendo = null;
+      const linha = (icone, texto, n, k) => (k
+        ? `<button type="button" class="fres-linha alerta" data-alerta="${k}"><span>${icone}</span><span>${texto}</span><b>${n}</b><i>›</i></button>`
+        : `<div class="fres-linha"><span>${icone}</span><span>${texto}</span><b>${n}</b><i></i></div>`);
+      const botoes = (nao, sim) => `<div class="fres-botoes"><button type="button" data-fres="nao">${nao}</button>${sim ? `<button type="button" class="primario" data-fres="sim">${sim}</button>` : ''}</div>`;
+
+      function resumoHTML() {
+        const aviso = _resumoTemAviso(atual);
+        return `<h3>${esc(titulo)}</h3>
+          ${linha('📋', 'Notas no mês', atual.notas)}
+          ${atual.conferidas === null || atual.conferidas === undefined ? '' : linha(atual.conferidas >= atual.notas ? '✓' : '⚠️', 'Conferidas', `${atual.conferidas} de ${atual.notas}`)}
+          ${ALERTAS.map(a => { const n = a.conta(atual) || 0; return linha(n ? '⚠️' : '✓', a.rotulo + (a.extra ? a.extra(atual) : ''), n, n ? a.k : null); }).join('')}
+          ${aviso ? '<p><b>Toque num alerta para ver.</b> Nada disso impede o fechamento.</p>' : ''}
+          <p class="fres-fim">${esc(avisoFim).replace(/\n\n/g, '<br><br>')}</p>
+          ${botoes(aviso ? 'Voltar e resolver' : 'Cancelar', aviso ? 'Fechar mesmo assim' : 'Fechar mês')}`;
+      }
+
+      function listaHTML(a) {
+        const itens = atual.itens?.[a.k] || [];
+        const dono = x => x.dono_nome || 'Faturamento';
+        const total = a.conta(atual) || 0;
+        const item = x => (a.k === 'pedidos'
+          ? `<div class="fres-item"><span><b>${esc(dono(x))}</b><small>${esc(x.tipo || '')} · ${esc(fmtDataBR(x.data))}</small></span><b>${brl(x.valor)}</b></div>`
+          : `<button type="button" class="fres-item" data-nota="${_at(x.id)}"><span><b>${esc(x.razao_social || 'Sem empresa')}</b><small>${esc(dono(x))} · ${esc(fmtDataBR(x.data))}</small></span><b>${Number(x.valor) > 0 ? brl(x.valor) : 'sem valor'}</b><i>›</i></button>`);
+        return `<h3>${esc(a.rotulo)} (${total})</h3>
+          ${a.k === 'duplicatas' && itens.length ? '<p>Aparecem as duas notas de cada par: primeiro a repetida.</p>' : ''}
+          ${itens.length ? itens.map(item).join('') : '<p>Nada aqui.</p>'}
+          ${a.k !== 'duplicatas' && total > itens.length ? `<p>Aparecem as primeiras ${itens.length}.</p>` : ''}
+          ${a.k === 'pedidos' && itens.length ? '<p>Resolvidos os pedidos, toque em Fechar de novo.</p>' : ''}
+          ${botoes('‹ Voltar ao resumo', a.k === 'pedidos' && itens.length ? 'Resolver nos pedidos ›' : '')}`;
+      }
+
+      function pintar() { caixa.innerHTML = `<div class="fres">${vendo ? listaHTML(vendo) : resumoHTML()}</div>`; }
+
+      function abrirNota(id) {
+        const lista = (atual.itens?.[vendo.k] || []);
+        lista.forEach(n => { if (!_notaPorId(n.id)) _notasDesenhadas.set(n.id, n); });
+        el.style.display = 'none';
+        el.id = 'fech-resumo-espera';   // enquanto espera, não é "a janela aberta": Pedir correção abre a dela sem fechar esta
+        window.Revisao.abrir(lista.map(n => n.id), id, async () => {
+          el.id = 'modal-pedir';
+          el.style.display = 'flex';
+          /* a correção sai da fila antes de perguntar de novo, senão o número viria velho */
+          try {
+            await _enviarFilaAntesDaFicha();
+            const novo = await sb.fechamento.resumo(ano, mes);
+            if (novo?.itens) atual = novo;
+          } catch (_) { /* sem sinal: fica o que estava */ }
+          if (el.isConnected) pintar();
+        });
+      }
+
+      caixa.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.alerta) { vendo = ALERTAS.find(a => a.k === b.dataset.alerta); pintar(); caixa.scrollTop = 0; }
+        else if (b.dataset.nota) abrirNota(b.dataset.nota);
+        else if (b.dataset.fres === 'nao') { if (vendo) { vendo = null; pintar(); } else sair(false); }
+        else if (b.dataset.fres === 'sim') { if (vendo) { sair(false); abrirNotificacoes('pedido'); } else sair(true); }
+      });
+      caixa.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); sair(false); } });
+      el.onclick = e => { if (e.target === el) sair(false); };
+      pintar();
+      abrir();
+    });
+  }
+
   async function fechar(d) {
     const rotulo = rotuloDe(chave(d.ano, d.mes));
     /* fechar de novo com nota a conferir: ela volta a sair da planilha (ver Nota::noRelatorio); melhor saber antes */
@@ -198,14 +281,18 @@ window.Fechamento = (() => {
     setLoading(true, 'Conferindo o mês…');
     const res = await (sb?.fechamento?.resumo ? sb.fechamento.resumo(Number(d.ano), Number(d.mes)).catch(() => null) : null);
     setLoading(false);
-    const ok = await pedirConfirmacao({
-      titulo: `Fechar ${rotulo}?`,
-      mensagem: (res ? `${_resumoTexto(res)}\n\n` : '')
-        + 'Vale para a empresa inteira. Ninguém altera nem apaga nota ou repasse deste mês até ele ser reaberto, nem o gestor.\n\nNota nova que ainda estiver em algum aparelho entra mesmo assim e aparece aqui para conferir. Ela só vai para a planilha depois de conferida.'
-        + (aConferir ? `\n\n${aConferir === 1 ? '1 nota deste mês ainda está a conferir e vai sair' : `${aConferir} notas deste mês ainda estão a conferir e vão sair`} da planilha até a conferência.` : ''),
-      cancelar: res && _resumoTemAviso(res) ? 'Voltar e resolver' : 'Cancelar',
-      confirmar: res && _resumoTemAviso(res) ? 'Fechar mesmo assim' : 'Fechar mês',
-    });
+    const titulo = `Fechar ${rotulo}?`;
+    const avisoFim = 'Vale para a empresa inteira. Ninguém altera nem apaga nota ou repasse deste mês até ele ser reaberto, nem o gestor.\n\nNota nova que ainda estiver em algum aparelho entra mesmo assim e aparece aqui para conferir. Ela só vai para a planilha depois de conferida.'
+      + (aConferir ? `\n\n${aConferir === 1 ? '1 nota deste mês ainda está a conferir e vai sair' : `${aConferir} notas deste mês ainda estão a conferir e vão sair`} da planilha até a conferência.` : '');
+    /* servidor antigo manda só os números: fica a janela de antes */
+    const ok = res?.itens && window.Revisao
+      ? await _janelaResumo({ titulo, ano: Number(d.ano), mes: Number(d.mes), res, avisoFim })
+      : await pedirConfirmacao({
+        titulo,
+        mensagem: (res ? `${_resumoTexto(res)}\n\n` : '') + avisoFim,
+        cancelar: res && _resumoTemAviso(res) ? 'Voltar e resolver' : 'Cancelar',
+        confirmar: res && _resumoTemAviso(res) ? 'Fechar mesmo assim' : 'Fechar mês',
+      });
     if (!ok) return;
     setLoading(true, 'Fechando…');
     try {

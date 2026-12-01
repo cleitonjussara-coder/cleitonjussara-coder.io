@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS">
-  <link rel="manifest" href="manifest.json?v=682">
+  <link rel="manifest" href="manifest.json?v=683">
   <link rel="apple-touch-icon" href="icon-192.png?v=160">
   <link rel="icon" type="image/png" href="icon-192.png?v=160">
   <title>PETERMANN - DESPESAS</title>
@@ -1623,6 +1623,69 @@ body{font-size:18.5px}
 #foto-viewer-doc{flex:1 1 auto;min-height:0;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;font-size:19px}
 #foto-viewer-abrir{background:#b9e24a;color:#10321c;border-radius:22px;padding:15px 28px;font-size:19px;font-weight:800;text-decoration:none}
 #foto-viewer-info{flex:0 0 auto}
+/* Resumo antes de fechar o mês, clicável (30/11/2026) */
+.fres{display:flex;flex-direction:column;gap:6px}
+.fres h3{margin:0 0 6px;font-size:19px}
+.fres p{margin:4px 0;font-size:14px;line-height:1.45}
+.fres .fres-fim{opacity:.75;font-size:13.5px}
+.fres-linha{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid transparent;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;box-sizing:border-box}
+.fres-linha span:nth-child(2){flex:1;min-width:0}
+.fres-linha i,.fres-item i{width:12px;font-style:normal;font-size:22px}
+.fres-linha.alerta{border-color:#e0a312;background:rgba(255,190,40,.16);cursor:pointer}
+.fres-item{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border:1px solid rgba(190,230,90,.35);border-radius:12px;background:rgba(0,0,0,.18);color:inherit;font:inherit;text-align:left;box-sizing:border-box}
+button.fres-item{cursor:pointer}
+.fres-item span{flex:1;min-width:0;overflow-wrap:anywhere}
+.fres-item span b,.fres-item span small{display:block}
+.fres-item small{opacity:.75;font-size:13px}
+/* fica à vista no fim da janela, mesmo com a lista comprida */
+.fres-botoes{display:flex;gap:8px;position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom,0px));background:#0a4422;margin:0 -16px calc(-18px - env(safe-area-inset-bottom,0px));padding:10px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.fres-botoes button{flex:1;min-height:50px;border-radius:12px;border:1px solid rgba(190,230,90,.45);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.fres-botoes button.primario{background:#b9e24a;color:#10321c;border-color:#b9e24a}
+/* Ficha da Equipe: pessoa anterior e próxima (30/11/2026) */
+.cdet-pessoas{display:flex;align-items:center;gap:8px;grid-column:1/-1;min-width:0}
+.cdet-pessoas button{flex:1;min-width:0;min-height:52px;border-radius:14px;border:1px solid rgba(190,230,90,.6);background:rgba(10,60,30,.95);color:#fff;font:inherit;line-height:1.25;padding:5px 8px;cursor:pointer}
+.cdet-pessoas button b,.cdet-pessoas button span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cdet-pessoas button b{font-size:14px}
+.cdet-pessoas button span{font-size:12px;opacity:.7}
+.cdet-pessoas button:disabled{opacity:.4;cursor:default}
+.cdet-pessoas small{flex:0 0 auto;font-size:13px;color:#fff;opacity:.8;white-space:nowrap}
+/* Revisão na própria foto (30/11/2026): celular em coluna (foto em cima, dados embaixo); tela larga, lado a lado.
+   O seletor [style*="flex"] só vale com o visualizador aberto. */
+#rev-topo,#rev-painel,#rev-aviso{display:none}
+#foto-viewer-overlay.revisao{padding:0!important;gap:0!important;background:#06170d!important;align-items:stretch!important;justify-content:flex-start!important}
+#foto-viewer-overlay.revisao>button,#foto-viewer-overlay.revisao #foto-viewer-info,#foto-viewer-overlay.revisao #foto-viewer-acoes{display:none!important}
+.revisao #rev-topo{display:flex;align-items:center;gap:8px;flex:0 0 auto;background:#0b2a18;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px}
+.rev-quem{flex:1;min-width:0}
+.rev-quem b{display:block;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.rev-quem span{font-size:13px;opacity:.7}
+.rev-ico{flex:0 0 auto;width:40px;height:40px;border:none;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:20px;cursor:pointer}
+.revisao #foto-viewer-img{border-radius:0;background:#000;padding:6px;box-sizing:border-box}
+.revisao #foto-viewer-doc,.revisao #rev-aviso{flex:1 1 auto;min-height:0;background:#000;color:#fff}
+.revisao #rev-aviso{align-items:center;justify-content:center;text-align:center;padding:16px;font-size:18px}
+.revisao #rev-painel{display:flex;flex-direction:column;gap:8px;flex:0 0 auto;max-height:62%;overflow-y:auto;background:#0f3a22;color:#fff;font-size:15px;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 14px);box-sizing:border-box}
+@media (display-mode:browser) and (pointer:coarse){.revisao #rev-painel{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 60px)}}
+.rev-topo-valor{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rev-topo-valor b{font-size:26px;color:#c8f06a}
+.rev-linha{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.rev-linha span{opacity:.65}
+.rev-linha b{text-align:right;min-width:0;overflow-wrap:anywhere}
+.rev-viu{background:rgba(255,209,102,.14);border:1px solid #ffd166;border-radius:12px;padding:8px 12px}
+.rev-botoes{display:flex;gap:8px;flex:0 0 auto}
+.rev-botoes button{flex:1;min-height:48px;border-radius:14px;border:1px solid rgba(190,230,90,.5);background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.rev-botoes .rev-ant{flex:0 0 76px;font-size:22px}
+.rev-botoes .rev-prox{background:#a8dc3c;color:#0b2a18}
+.rev-botoes button:disabled{opacity:.35;cursor:default}
+.rev-botoes kbd,.rev-dica{display:none}
+@media (hover:hover) and (pointer:fine){
+  .rev-botoes kbd{display:inline-block;font:400 12px inherit;opacity:.65;border:1px solid currentColor;border-radius:4px;padding:0 6px;margin-left:8px}
+  .rev-dica{display:block;font-size:13px;opacity:.6;margin-top:auto}
+}
+@media (min-width:900px){
+  #foto-viewer-overlay.revisao[style*="flex"]{display:grid!important;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr)}
+  .revisao #rev-topo{grid-column:1/-1}
+  .revisao #foto-viewer-img,.revisao #foto-viewer-doc,.revisao #rev-aviso{grid-column:1;grid-row:2;height:100%;width:100%}
+  .revisao #rev-painel{grid-column:2;grid-row:2;max-height:none;padding:20px}
+}
 #foto-viewer-acoes{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 #foto-viewer-acoes button{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:22px;padding:14px 22px;font:inherit;font-size:18px;font-weight:600;cursor:pointer}
 #ocr-progress{color:#fff;font-size:17px;font-weight:600}
@@ -2667,7 +2730,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
     <!-- 20/09/2026: cabeçalho = logomarca da empresa (topo.png). O "‹ Início"
          saiu daqui (fica o botão fixo no rodapé); tocar na logo também volta. -->
     <header id="app-header">
-      <img class="hdr-banner" src="topo.png?v=682" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
+      <img class="hdr-banner" src="topo.png?v=683" alt="Petermann &amp; Morais — Serviços Agronômicos" onclick="switchView('inicio')">
       <div class="sync-indicator hdr-sync">
         <div class="sync-dot online" id="sync-dot"></div>
         <span id="sync-txt">online</span>
@@ -3364,7 +3427,10 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
           style="display:none;position:absolute;right:12px;top:50%;transform:translateY(-50%);z-index:1;
                  background:rgba(255,255,255,.18);color:#fff;border:none;border-radius:50%;
                  width:52px;height:52px;font-size:30px;cursor:pointer;align-items:center;justify-content:center">›</button>
+  <!-- 30/11/2026: revisão na própria foto (js/revisao.js), só com a classe .revisao -->
+  <div id="rev-topo"></div>
   <img id="foto-viewer-img" src="" alt="Foto da nota">
+  <div id="rev-aviso" style="display:none"></div>
   <div id="foto-viewer-doc" style="display:none">
     <span style="font-size:72px" aria-hidden="true">📄</span>
     <b id="foto-viewer-doc-tipo">Documento</b>
@@ -3376,6 +3442,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
     <button onclick="baixarFotoViewer()">⬇ Baixar</button>
     <button onclick="compartilharFotoViewer()">↗ Compartilhar</button>
   </div>
+  <div id="rev-painel"></div>
 </div>
 
 <!-- ═══════════ MODAL TRANSFERIR PENDÊNCIA ═══════════ -->
@@ -3422,47 +3489,48 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <!-- Supabase e jsQR carregados no boot (essenciais) -->
 <script defer src="js/vendor/jsQR-1.4.0.js"></script>  <!-- 27/11/2026: era da CDN e, com sinal fraco, segurava a abertura do app (os scripts seguintes esperam este) -->
 <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-<script defer src="js/api.js?v=682"></script>
-<script defer src="js/db.js?v=682"></script>
-<script defer src="js/nfce.js?v=682"></script>
-<script defer src="js/sefaz.js?v=682"></script>
-<script defer src="js/brasilapi.js?v=682"></script>
-<script defer src="js/ocr.js?v=682"></script>
-<script defer src="js/scanner.js?v=682"></script>
-<script defer src="js/foto-branca.js?v=682"></script>
-<script defer src="js/recorte.js?v=682"></script>
-<script defer src="js/editor-foto.js?v=682"></script>
-<script defer src="js/lote-notas.js?v=682"></script>
-<script defer src="js/excel.js?v=682"></script>
-<script defer src="js/custo-folha.js?v=682"></script>
-<script defer src="js/gestor.js?v=682"></script>
-<script defer src="js/frota.js?v=682"></script>
-<script defer src="js/frota-painel.js?v=682"></script>
-<script defer src="js/frota-planilha.js?v=682"></script>
-<script defer src="js/ponto.js?v=682"></script>
-<script defer src="js/campo.js?v=682"></script>
-<script defer src="js/rastreio.js?v=682"></script>
-<script defer src="js/repasses-equipe.js?v=682"></script>
-<script defer src="js/fechamento.js?v=682"></script>
-<script defer src="js/busca.js?v=682"></script>
-<script defer src="js/gdrive.js?v=682"></script>
+<script defer src="js/api.js?v=683"></script>
+<script defer src="js/db.js?v=683"></script>
+<script defer src="js/nfce.js?v=683"></script>
+<script defer src="js/sefaz.js?v=683"></script>
+<script defer src="js/brasilapi.js?v=683"></script>
+<script defer src="js/ocr.js?v=683"></script>
+<script defer src="js/scanner.js?v=683"></script>
+<script defer src="js/foto-branca.js?v=683"></script>
+<script defer src="js/recorte.js?v=683"></script>
+<script defer src="js/editor-foto.js?v=683"></script>
+<script defer src="js/lote-notas.js?v=683"></script>
+<script defer src="js/excel.js?v=683"></script>
+<script defer src="js/custo-folha.js?v=683"></script>
+<script defer src="js/gestor.js?v=683"></script>
+<script defer src="js/frota.js?v=683"></script>
+<script defer src="js/frota-painel.js?v=683"></script>
+<script defer src="js/frota-planilha.js?v=683"></script>
+<script defer src="js/ponto.js?v=683"></script>
+<script defer src="js/campo.js?v=683"></script>
+<script defer src="js/rastreio.js?v=683"></script>
+<script defer src="js/repasses-equipe.js?v=683"></script>
+<script defer src="js/fechamento.js?v=683"></script>
+<script defer src="js/revisao.js?v=683"></script>
+<script defer src="js/busca.js?v=683"></script>
+<script defer src="js/gdrive.js?v=683"></script>
 <!-- 26/09/2026: primeira tela migrada pra componente (Svelte) — Como usar o app -->
-<script defer src="js/svelte-ajuda.js?v=682"></script>
+<script defer src="js/svelte-ajuda.js?v=683"></script>
 <!-- 27/09/2026: segunda tela migrada — Histórico -->
-<script defer src="js/svelte-historico.js?v=682"></script>
+<script defer src="js/svelte-historico.js?v=683"></script>
 <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-<script defer src="js/svelte-arquivos.js?v=682"></script>
+<script defer src="js/svelte-arquivos.js?v=683"></script>
 <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-<script defer src="js/svelte-perfil.js?v=682"></script>
+<script defer src="js/svelte-perfil.js?v=683"></script>
 <!-- 13/11/2026: Petermann Documentos -->
-<script defer src="js/svelte-documentos.js?v=682"></script>
-<script defer src="js/app.js?v=682"></script>
-<script defer src="js/instalar.js?v=682"></script>
+<script defer src="js/svelte-documentos.js?v=683"></script>
+<script defer src="js/app.js?v=683"></script>
+<script defer src="js/instalar.js?v=683"></script>
 
 <!-- Service Worker — com auto-atualização -->
 <script>
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js?v=682').then(reg => {
+    navigator.serviceWorker.register('sw.js?v=683').then(reg => {
       // procura atualização assim que carrega e quando volta o foco
       reg.update().catch(() => {});
       // quando um SW novo assume o controle, recarrega a página uma vez

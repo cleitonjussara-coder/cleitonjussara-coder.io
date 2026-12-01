@@ -89,6 +89,35 @@ class FechamentoResumoTest extends TestCase
         ]);
     }
 
+    /** 30/11/2026 (fase 2, item 6): cada alerta do resumo abre a lista; o servidor manda as notas e os pedidos. */
+    public function test_resumo_traz_as_notas_de_cada_alerta(): void
+    {
+        $ana = $this->pessoa('colaborador', 'Ana');
+        $semFoto = $this->nota($ana, ['foto_path' => null, 'razao_social' => 'MERCADO B', 'valor' => 31, 'data' => '2026-10-03']);
+        $semValor = $this->nota($ana, ['valor' => 0, 'razao_social' => 'MERCADO C', 'data' => '2026-10-04']);
+        $primeira = $this->nota($ana, ['valor' => 77.7, 'razao_social' => 'POSTO X', 'data' => '2026-10-09'], '2026-10-09 10:00:00');
+        $repetida = $this->nota($ana, ['valor' => 77.7, 'razao_social' => 'POSTO X', 'data' => '2026-10-09'], '2026-10-10 10:00:00');
+        $geral = $this->nota($ana, ['foto_path' => null, 'user_id' => null, 'pagamento' => 'empresa', 'razao_social' => 'LUZ', 'valor' => 9, 'data' => '2026-10-01']);
+        $pedido = new Repasse(['id' => (string) Str::uuid(), 'user_id' => $ana->id, 'tipo' => 'RDM', 'kind' => 'requested', 'valor' => 800.25,
+            'data' => '2026-10-22', 'mes' => 10, 'ano' => 2026, 'deleted' => false]);
+        $pedido->save();
+
+        Sanctum::actingAs($this->pessoa('gestor', 'Gil'));
+        $r = $this->getJson('/api/fechamento/resumo?ano=2026&mes=10')->assertOk();
+
+        $this->assertSame([$semFoto->id, $geral->id], array_column($r->json('itens.sem_anexo'), 'id'), 'da mais nova para a mais antiga');
+        $this->assertSame([$semValor->id], array_column($r->json('itens.sem_valor'), 'id'));
+        $this->assertSame([$repetida->id, $primeira->id], array_column($r->json('itens.duplicatas'), 'id'), 'as duas do par, a repetida primeiro');
+        $this->assertSame(1, $r->json('duplicatas'));
+        $this->assertSame('Ana', $r->json('itens.sem_anexo.0.dono_nome'));
+        $this->assertNull($r->json('itens.sem_anexo.1.dono_nome'), 'Faturamento sem colaborador');
+        $this->assertSame('MERCADO B', $r->json('itens.sem_anexo.0.razao_social'), 'a nota vem inteira, para ver e corrigir');
+        $this->assertSame($ana->id, $r->json('itens.sem_anexo.0.user_id'));
+        $this->assertSame([$pedido->id], array_column($r->json('itens.pedidos'), 'id'));
+        $this->assertSame('Ana', $r->json('itens.pedidos.0.dono_nome'));
+        $this->assertEquals(800.25, $r->json('itens.pedidos.0.valor'));
+    }
+
     public function test_colaborador_nao_ve_o_resumo(): void
     {
         Sanctum::actingAs($this->pessoa('colaborador', 'Ana'));

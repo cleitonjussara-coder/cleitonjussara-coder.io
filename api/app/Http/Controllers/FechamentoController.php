@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Colaborador;
 use App\Models\Conferencia;
 use App\Models\Nota;
 use App\Models\Repasse;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class FechamentoController extends Controller
 {
+    /* teto de cada lista do resumo (o número do alerta é sempre o total) */
+    private const MAX_ITENS = 200;
+
     public function __construct(private FechamentoMes $fechamento) {}
 
     /** GET /fechamento — colaborador recebe só `fechados`; quem vê a equipe recebe também meses, histórico e o que falta conferir. */
@@ -92,26 +96,43 @@ class FechamentoController extends Controller
                 ->filter->conferida()->count()
             : null;
         $duplicatas = 0;
+        $pares = collect();   // as duas de cada par, a repetida primeiro (30/11/2026: o alerta abre a lista)
         foreach ($notas as $n) {
             $achou = $dup->achar(DuplicataNota::dadosDe($n), $n->id);
             if ($achou && ($achou[0]->created_at <= $n->created_at)) {
                 $duplicatas++;   // só a mais nova do par conta: duas notas iguais no mês são 1 duplicata
+                $pares->push($n, $achou[0]);
             }
         }
         $pedidos = Repasse::where('deleted', false)->where('ano', $d['ano'])->where('mes', $d['mes'])
             ->whereIn('kind', ['requested', 'request', 'pedido', 'solicitado'])->whereNull('atendido_em')
             ->when(Schema::hasColumn('repasses', 'recusado_em'), fn ($q) => $q->whereNull('recusado_em'))
-            ->get(['valor']);
+            ->orderByDesc('data')
+            ->get(['id', 'user_id', 'tipo', 'valor', 'data']);
+
+        /* As listas de cada alerta (30/11/2026, fase 2): a nota vai inteira, para o app ver e corrigir sem outra consulta */
+        $semAnexo = $notas->filter(fn ($n) => ! $n->foto_path);
+        $semValor = $notas->filter(fn ($n) => (float) $n->valor <= 0);
+        $nomes = Colaborador::whereIn('id', $notas->concat($pares)->concat($pedidos)->pluck('user_id')->filter()->unique()->values())->pluck('nome', 'id');
+        $lista = fn ($itens) => $itens->unique('id')->take(self::MAX_ITENS)->values()
+            ->map(fn ($x) => $x->toArray() + ['dono_nome' => $nomes[$x->user_id] ?? null]);
+        $ordenar = fn ($itens) => $itens->sortByDesc(fn ($n) => [(string) $n->data, (string) $n->created_at]);
 
         return response()->json([
             'ano' => $d['ano'], 'mes' => $d['mes'],
             'notas' => $notas->count(),
             'conferidas' => $conferidas,
-            'sem_anexo' => $notas->filter(fn ($n) => ! $n->foto_path)->count(),
-            'sem_valor' => $notas->filter(fn ($n) => (float) $n->valor <= 0)->count(),
+            'sem_anexo' => $semAnexo->count(),
+            'sem_valor' => $semValor->count(),
             'duplicatas' => $duplicatas,
             'pedidos_abertos' => $pedidos->count(),
             'pedidos_valor' => round((float) $pedidos->sum('valor'), 2),
+            'itens' => [
+                'sem_anexo' => $lista($ordenar($semAnexo)),
+                'sem_valor' => $lista($ordenar($semValor)),
+                'duplicatas' => $lista($pares),
+                'pedidos' => $lista($pedidos),
+            ],
         ]);
     }
 

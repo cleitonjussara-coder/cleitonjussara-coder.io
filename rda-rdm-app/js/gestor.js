@@ -372,7 +372,27 @@ window.Gestor = (() => {
   let _ctx = null;
   let _cvEquipe = null;   // { collabs, mes, ano, comLancAno, comLancMes } do último dashboard, para o seletor de colaboradores
   let _anoFicha = null;   // ano da ficha aberta (as setas da ficha mudam o ano sem passar por renderDashboard)
-  function abrir(id)  { if (id !== _detalheId) { _evoScroll = null; _rolarParaNotas = false; } _detalheId = id;   _ctx?.onRebuild?.(); }   // outra pessoa não herda a rolagem da ficha anterior
+  /* Pessoa anterior / próxima (30/11/2026, fase 2): a ordem é a que a aba Pessoas mostrava (filtros e busca juntos) ao abrir
+     a primeira ficha, e fica parada enquanto se anda por ela, mesmo trocando de mês. Ficha aberta direto: de A a Z. */
+  let _ordemFicha = null;
+  const _passaBusca = c => _buscaTxt.split(/\s+/).filter(Boolean).every(t => ((c.nome || '') + ' ' + (c.email || '')).toLowerCase().includes(t));
+  function _guardarOrdem() { _ordemFicha = _eq ? _eqPessoasOrdenadas().pessoas.map(x => x.m).filter(_passaBusca).map(m => ({ id: m.id, nome: m.nome || m.email })) : null; }
+  function _ordemDe(id) {
+    if (_ordemFicha) return _ordemFicha.some(p => p.id === id) ? _ordemFicha : [];
+    const todos = Object.values(typeof equipePorId !== 'undefined' ? equipePorId : {});
+    return todos.filter(c => c && c.ativo !== false).map(c => ({ id: c.id, nome: c.nome || c.email })).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  }
+  function _vizinhasHTML(id) {
+    const lista = _ordemDe(id), i = lista.findIndex(p => p.id === id);
+    if (i < 0 || lista.length < 2) return '';
+    const botao = (d, rotulo) => {
+      const p = lista[i + d];
+      return `<button type="button" data-viz="${d}" ${p ? `data-uid="${_at(p.id)}" onclick="Gestor.abrir(this.dataset.uid)"` : 'disabled'}>
+        <b>${rotulo}</b><span>${p ? esc(String(p.nome).split(/\s+/).slice(0, 2).join(' ')) : '—'}</span></button>`;
+    };
+    return `<div class="cdet-pessoas">${botao(-1, '‹ Anterior')}<small>${i + 1} de ${lista.length}</small>${botao(1, 'Próxima ›')}</div>`;
+  }
+  function abrir(id)  { if (!_detalheId) _guardarOrdem(); if (id !== _detalheId) { _evoScroll = null; _rolarParaNotas = false; } _detalheId = id;   _ctx?.onRebuild?.(); }   // outra pessoa não herda a rolagem da ficha anterior
   /* Busca (20/09/2026): filtra os cartões na hora, sem ir ao servidor;
      abre a seção de desativados se algum deles bater. */
   let _buscaTxt = '';
@@ -394,11 +414,11 @@ window.Gestor = (() => {
      sem passar pela lista (o abrir() com atraso brigava com o carregamento da lista e podia cair nela). */
   /* Fila de decisões (27/11/2026): a ficha abre no mês das notas, com "☐ Falta conferir" ligado e rolada até a lista */
   function abrirParaConferir(id, ano, mes) {
-    _evoScroll = null; _detalheId = id;
+    _evoScroll = null; _detalheId = id; _ordemFicha = null;
     _filtroNotas = { chave: `${id}|${ano}|${mes}`, falta: true };
     _rolarParaNotas = true;
   }
-  function abrirDireto(id) { if (id !== _detalheId) { _evoScroll = null; _rolarParaNotas = false; } _detalheId = id; }
+  function abrirDireto(id) { if (id !== _detalheId) { _evoScroll = null; _rolarParaNotas = false; } _detalheId = id; _ordemFicha = null; }
   function fechar()   { _detalheId = null; _fichaSeq++; _desarmarFicha(); _ctx?.onRebuild?.(); }   // a rolagem guardada era da ficha: a lista começa do topo
 
   /* Setas da lista de repasses na ficha: delta -1/+1 muda o mês, 0 volta ao
@@ -677,7 +697,7 @@ Dá para desmarcar uma por uma depois.`,
     _detalheId = e.id || null;
     _evoScroll = typeof rolagem === 'number' ? rolagem : null;   // a ficha e a lista devolvem a rolagem depois de desenhar
   }
-  function reset()    { _detalheId = null; _fichaSeq++; _desarmarFicha(); Object.assign(_eqF, _EQ_FILTROS); _buscaTxt = ''; _custoAberto = false; }
+  function reset()    { _detalheId = null; _ordemFicha = null; _fichaSeq++; _desarmarFicha(); Object.assign(_eqF, _EQ_FILTROS); _buscaTxt = ''; _custoAberto = false; }
   /* o que um redesenho da ficha deixou "armado" para o próximo (rolagem guardada, rolar até os repasses, faixa do mês aberta)
      não vale mais quando a ficha é fechada antes de ele terminar */
   function _desarmarFicha() { _evoScroll = null; _rolarParaRepasses = false; _rolarParaNotas = false; _evoMantem = null; }
@@ -1024,8 +1044,9 @@ Dá para desmarcar uma por uma depois.`,
       </div>`;
   }
 
-  function _eqPessoasHTML() {
-    const { collabs, inativos, nsAno, ns, podeConsolidar } = _eq;
+  /* Quem aparece na aba Pessoas e em que ordem. Serve à própria aba e ao "anterior / próxima" da ficha. */
+  function _eqPessoasOrdenadas() {
+    const { collabs, nsAno, ns } = _eq;
     const lista = (_eqF.modo === 'anual' ? nsAno : ns).filter(_eqPassaTudo);
     const porPessoa = new Map();
     lista.forEach(n => { const id = n.user_id || null; if (!porPessoa.has(id)) porPessoa.set(id, []); porPessoa.get(id).push(n); });
@@ -1040,6 +1061,12 @@ Dá para desmarcar uma por uma depois.`,
     const pessoas = collabs.filter(visivel).map(m => ({ m, p: dados(m.id) }));
     const nome = x => String(x.m.nome || x.m.email);
     pessoas.sort(_eqF.ord === 'nome' ? (a, b) => nome(a).localeCompare(nome(b)) : (a, b) => (b.p.show - a.p.show) || nome(a).localeCompare(nome(b)));
+    return { pessoas, porPessoa, folhaPer, dados, visivel };
+  }
+
+  function _eqPessoasHTML() {
+    const { collabs, inativos, podeConsolidar } = _eq;
+    const { pessoas, porPessoa, folhaPer, dados, visivel } = _eqPessoasOrdenadas();
     const maxVal = Math.max(1, ...pessoas.map(x => x.p.show));
     const ord = (k, t) => `<button class="seg-btn ${_eqF.ord === k ? 'active' : ''}" onclick="Gestor.eqFiltro('ord','${k}')">${t}</button>`;
     /* o que não tem cartão de pessoa ativa aparece numa linha própria: a soma da lista precisa fechar com o Resumo */
@@ -1594,6 +1621,7 @@ Dá para desmarcar uma por uma depois.`,
       </div>`}
 
       <div class="cdet" data-ficha="${_at(chaveFicha)}">
+        ${_vizinhasHTML(id)}
         ${avisoConferencia}
         <div class="cdet-hero">
           <div class="avatar cdet-avatar ${colab.foto_path ? 'clicavel' : ''}" data-foto="${_at(colab.foto_path||'')}" data-nome="${_at(colab.nome||colab.email)}" data-sub="${_at(colab.email)} · ${_at(colab.role)}" title="Ver foto" onclick="if(this.dataset.foto){event.stopPropagation();Gestor.verFoto(this)}">${esc(ini(colab.nome))}</div>
