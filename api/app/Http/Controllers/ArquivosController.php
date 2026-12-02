@@ -8,6 +8,7 @@ use App\Services\FotoStorage;
 use App\Services\NotasAguardando;
 use App\Services\PastaModelo;
 use App\Services\RelatorioCv;
+use App\Services\FaturamentoAjustes;
 use App\Services\RelatorioFaturamentoXlsx;
 use App\Services\RelatorioRdmRda;
 use App\Services\SaldoAnterior;
@@ -66,17 +67,40 @@ class ArquivosController extends Controller
 
         /* Pasta "Faturamento": tudo que a empresa pagou direto (pagamento='empresa'), de qualquer dono ou sem dono.
            Só quem vê tudo; é uma visão a mais — a nota continua também na pasta do colaborador. */
+        /* Build 686 (01/12/2026): os VALORES seguem as marcas do Resumo da Equipe, como a Planilha de Faturamento — a nota
+           marcada "fora" sai do total (o arquivo dela continua na pasta: qtd e com_anexo contam todas), a folha do mês e as
+           notas extras que somam entram. Mês só com folha/extras aparece com qtd 0. */
         $fat = null;
         if ($u->veTudo()) {
-            $meses = [];
-            foreach (Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano)
-                ->selectRaw("mes, count(*) as qtd, sum(valor) as total, sum(case when foto_path is not null and foto_path != '' then 1 else 0 end) as com_anexo")
-                ->groupBy('mes')->orderBy('mes')->get() as $l) {
-                $meses[] = ['mes' => (int) $l->mes, 'qtd' => (int) $l->qtd, 'total' => round((float) $l->total, 2), 'com_anexo' => (int) $l->com_anexo];
+            $base = fn () => Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano);
+            $porMes = [];
+            foreach ($base()->selectRaw("mes, count(*) as qtd, sum(case when foto_path is not null and foto_path != '' then 1 else 0 end) as com_anexo")
+                ->groupBy('mes')->get() as $l) {
+                $porMes[(int) $l->mes] = ['mes' => (int) $l->mes, 'qtd' => (int) $l->qtd, 'total' => 0.0, 'com_anexo' => (int) $l->com_anexo, 'folha' => 0.0, 'extras' => 0.0];
             }
+            $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => 0.0];
+            foreach (FaturamentoAjustes::semFora($base())->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
+                $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
+                $porMes[(int) $l->mes]['total'] += (float) $l->total;
+            }
+            foreach (FaturamentoAjustes::folha($ano) as $m => $v) {
+                $porMes[$m] ??= $vazio($m);
+                $porMes[$m]['folha'] += $v;
+                $porMes[$m]['total'] += $v;
+            }
+            foreach (FaturamentoAjustes::extras($ano) as $e) {
+                $porMes[$e['mes']] ??= $vazio($e['mes']);
+                $porMes[$e['mes']]['extras'] += $e['valor'];
+                $porMes[$e['mes']]['total'] += $e['valor'];
+            }
+            ksort($porMes);
+            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => round($x['extras'], 2)] + $x, $porMes));
+            $fora = FaturamentoAjustes::soFora($base())->selectRaw('count(*) as qtd, sum(valor) as total')->first();
             $fat = [
                 'qtd' => array_sum(array_column($meses, 'qtd')), 'total' => round(array_sum(array_column($meses, 'total')), 2),
                 'com_anexo' => array_sum(array_column($meses, 'com_anexo')), 'meses' => $meses,
+                'folha' => round(array_sum(array_column($meses, 'folha')), 2), 'extras' => round(array_sum(array_column($meses, 'extras')), 2),
+                'fora_qtd' => (int) ($fora->qtd ?? 0), 'fora_total' => round((float) ($fora->total ?? 0), 2),
             ];
         }
 

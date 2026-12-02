@@ -59,7 +59,8 @@ class NotasAguardando
      */
     public static function doFaturamento(int $ano, ?int $mes = null, string $onde = 'nesta planilha'): array
     {
-        $q = Nota::query()->aguardandoConferencia()->where('pagamento', 'empresa')->where('ano', $ano)->when($mes, fn ($w) => $w->where('mes', $mes));
+        /* build 686: a nota marcada "fora do faturamento" não entraria de qualquer jeito, então não é contada aqui */
+        $q = FaturamentoAjustes::semFora(Nota::query()->aguardandoConferencia()->where('pagamento', 'empresa')->where('ano', $ano)->when($mes, fn ($w) => $w->where('mes', $mes)));
 
         return array_values(array_filter([self::fraseDa($q, $onde)]));
     }

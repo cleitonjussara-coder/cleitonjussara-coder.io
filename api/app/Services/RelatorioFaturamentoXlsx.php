@@ -20,6 +20,10 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
  *   RESUMO  → por mês × categoria, por colaborador × categoria e colaborador × mês, cada quadro com TOTAL GERAL;
  *   Jan…Dez → uma aba por mês (sempre as 12), uma linha por nota, com filtro e total que acompanha o filtro.
  * Ano inteiro, como as outras planilhas. Só gestor/admin/contabilidade (o controller confere).
+ *
+ * Build 686 (01/12/2026): segue as marcas do Resumo da Equipe (FaturamentoAjustes) — a folha de pagamento do mês e as
+ * notas extras marcadas para somar entram como linhas da "Empresa" nas abas de mês, numa coluna "Folha de pagamento" e na
+ * categoria do extra no RESUMO/CATEGORIAS, e nos totais mensal e anual; as notas marcadas "fora do faturamento" saem.
  */
 class RelatorioFaturamentoXlsx
 {
@@ -30,7 +34,10 @@ class RelatorioFaturamentoXlsx
     /** chave interna → rótulo da coluna; a mesma divisão do RESUMO da equipe e do PDF de Faturamento */
     private const CATS = ['alimentacao' => 'Alimentação (RDA)', 'abastecimento' => 'Abastecimento', 'hospedagem' => 'Hospedagem', 'locacao' => 'Locação de Veículos', 'pedagio' => 'Pedágio', 'manutencao' => 'Manutenção de Veículos', 'exames' => 'Exames', 'contabilidade' => 'Contabilidade', 'impostos' => 'Impostos', 'outros' => 'Outros'];
 
-    private const ROTULO_CAT = ['alimentacao' => 'Alimentação', 'abastecimento' => 'Abastecimento', 'hospedagem' => 'Hospedagem', 'locacao' => 'Locação de Veículos', 'pedagio' => 'Pedágio', 'manutencao' => 'Manutenção de Veículos', 'exames' => 'Exames', 'contabilidade' => 'Contabilidade', 'impostos' => 'Impostos', 'outros' => 'Outros'];
+    /** as colunas de valor do RESUMO e as linhas do CATEGORIAS: as categorias + a folha (build 686) */
+    private const COLS = ['alimentacao' => 'Alimentação (RDA)', 'abastecimento' => 'Abastecimento', 'hospedagem' => 'Hospedagem', 'locacao' => 'Locação de Veículos', 'pedagio' => 'Pedágio', 'manutencao' => 'Manutenção de Veículos', 'exames' => 'Exames', 'contabilidade' => 'Contabilidade', 'impostos' => 'Impostos', 'outros' => 'Outros', 'folha' => FaturamentoAjustes::FOLHA];
+
+    public const ROTULO_CAT = ['alimentacao' => 'Alimentação', 'abastecimento' => 'Abastecimento', 'hospedagem' => 'Hospedagem', 'locacao' => 'Locação de Veículos', 'pedagio' => 'Pedágio', 'manutencao' => 'Manutenção de Veículos', 'exames' => 'Exames', 'contabilidade' => 'Contabilidade', 'impostos' => 'Impostos', 'outros' => 'Outros'];
 
     private const DOCS = ['nfce' => 'NFC-e', 'nfe' => 'NF-e', 'danfe' => 'DANFE', 'nfse' => 'NFS-e', 'outro' => 'Outro'];
 
@@ -50,9 +57,22 @@ class RelatorioFaturamentoXlsx
     /** Sem $mes: o ano inteiro (RESUMO + Jan–Dez). Com $mes: relatório só daquele mês (CATEGORIAS + a aba do mês). */
     public function gerar(int $ano, ?Colaborador $gerador = null, ?int $mes = null): Spreadsheet
     {
-        $notas = Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano)->noRelatorio()
-            ->when($mes, fn ($q) => $q->where('mes', $mes))
+        /* build 686: sem as notas que o gestor marcou "fora do faturamento" */
+        $notas = FaturamentoAjustes::semFora(Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano)->noRelatorio()
+            ->when($mes, fn ($q) => $q->where('mes', $mes)))
             ->orderBy('data')->orderBy('created_at')->get();
+        /* e com a folha do mês e as notas extras marcadas para somar */
+        $folha = FaturamentoAjustes::folha($ano, $mes);
+        $extrasPorMes = array_fill(1, 12, []);
+        foreach (FaturamentoAjustes::extras($ano, $mes) as $e) {
+            if ($e['mes'] >= 1 && $e['mes'] <= 12) {
+                $extrasPorMes[$e['mes']][] = $e;
+            }
+        }
+        $empresa = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $empresa[$m] = FaturamentoAjustes::linhasDoMes($ano, $m, $folha[$m] ?? null, $extrasPorMes[$m]);
+        }
 
         $ids = $notas->pluck('user_id')->merge($notas->pluck('created_by'))->filter()->unique();
         $pessoas = Colaborador::query()->whereIn('id', $ids)->get()->keyBy('id');
@@ -86,12 +106,12 @@ class RelatorioFaturamentoXlsx
         $ss->getProperties()->setCreator('Petermann — Notas PM')->setTitle("Faturamento {$ano}");
 
         if ($mes) {
-            $this->abaCategorias($ss, $ano, $mes, $porMes[$mes], $gerador);
-            $this->abaMes($ss, $ano, $mes, $porMes[$mes], $donoDe, $nomeDe);
+            $this->abaCategorias($ss, $ano, $mes, $porMes[$mes], $empresa[$mes], $gerador);
+            $this->abaMes($ss, $ano, $mes, $porMes[$mes], $empresa[$mes], $donoDe, $nomeDe);
         } else {
-            $this->abaResumo($ss, $ano, $porMes, $donoDe, $gerador);
+            $this->abaResumo($ss, $ano, $porMes, $empresa, $donoDe, $gerador);
             foreach ($porMes as $m => $doMes) {
-                $this->abaMes($ss, $ano, $m, $doMes, $donoDe, $nomeDe);
+                $this->abaMes($ss, $ano, $m, $doMes, $empresa[$m], $donoDe, $nomeDe);
             }
         }
         $ss->setActiveSheetIndex(0);
@@ -138,7 +158,7 @@ class RelatorioFaturamentoXlsx
         return 'outros';
     }
 
-    private function abaResumo(Spreadsheet $ss, int $ano, array $porMes, \Closure $donoDe, ?Colaborador $gerador): void
+    private function abaResumo(Spreadsheet $ss, int $ano, array $porMes, array $empresa, \Closure $donoDe, ?Colaborador $gerador): void
     {
         $ws = $ss->createSheet();
         $ws->setTitle('RESUMO');
@@ -148,14 +168,14 @@ class RelatorioFaturamentoXlsx
         $pCat = $pMes = $pQtd = $pNome = [];
         $qtd = 0;
         foreach ($porMes as $m => $doMes) {
-            $mCat[$m] = array_fill_keys(array_keys(self::CATS), 0.0);
+            $mCat[$m] = array_fill_keys(array_keys(self::COLS), 0.0);
             $mQtd[$m] = count($doMes);
             foreach ($doMes as $n) {
                 $c = self::categoria($n);
                 $v = (float) $n->valor;
                 $quem = (string) $n->user_id;
                 $pNome[$quem] ??= $donoDe($n->user_id);
-                $pCat[$quem] ??= array_fill_keys(array_keys(self::CATS), 0.0);
+                $pCat[$quem] ??= array_fill_keys(array_keys(self::COLS), 0.0);
                 $pMes[$quem] ??= array_fill(1, 12, 0.0);
                 $pQtd[$quem] = ($pQtd[$quem] ?? 0) + 1;
                 $mCat[$m][$c] += $v;
@@ -167,6 +187,29 @@ class RelatorioFaturamentoXlsx
         /* por nome; "Sem colaborador específico" fica por último */
         uksort($pCat, fn ($a, $b) => [$a === '', mb_strtolower($pNome[$a])] <=> [$b === '', mb_strtolower($pNome[$b])]);
 
+        /* build 686: folha e notas extras que somam — no mês, na coluna da folha ou na categoria do extra, e numa linha
+           "Empresa" depois de todos nos quadros por colaborador, para os três TOTAL GERAL fecharem no mesmo valor */
+        $qtdExtras = $mesesFolha = 0;
+        $chaveEmpresa = "\0empresa";   // nunca é um user_id (uuid) nem '' (sem colaborador)
+        foreach ($empresa as $m => $linhas) {
+            foreach ($linhas as $l) {
+                $pNome[$chaveEmpresa] ??= FaturamentoAjustes::EMPRESA;
+                $pCat[$chaveEmpresa] ??= array_fill_keys(array_keys(self::COLS), 0.0);
+                $pMes[$chaveEmpresa] ??= array_fill(1, 12, 0.0);
+                $pQtd[$chaveEmpresa] ??= 0;
+                $mCat[$m][$l['categoria']] += $l['valor'];
+                $pCat[$chaveEmpresa][$l['categoria']] += $l['valor'];
+                $pMes[$chaveEmpresa][$m] += $l['valor'];
+                if ($l['tipo'] === 'Extra') {
+                    $mQtd[$m]++;
+                    $pQtd[$chaveEmpresa]++;
+                    $qtdExtras++;
+                } else {
+                    $mesesFolha++;
+                }
+            }
+        }
+
         [$hdr, $cel, $tot, $titulo] = $this->estilos();
         $ncol = 14;
 
@@ -177,8 +220,11 @@ class RelatorioFaturamentoXlsx
         $r++;
         $ws->mergeCells([1, $r, $ncol, $r]);
         $ws->setCellValue([1, $r], sprintf(
-            '%d nota%s · gerado em %s%s · notas pagas direto pela empresa: não entram no saldo nem nas planilhas de RDM/RDA ou C.V. de ninguém',
-            $qtd, $qtd === 1 ? '' : 's', now(PontoCalculo::TZ)->format('d/m/Y H:i'), $gerador ? ' por '.($gerador->nome ?: $gerador->email) : ''
+            '%d nota%s%s%s · gerado em %s%s · notas pagas direto pela empresa: não entram no saldo nem nas planilhas de RDM/RDA ou C.V. de ninguém · notas marcadas fora do faturamento não entram',
+            $qtd, $qtd === 1 ? '' : 's',
+            $mesesFolha ? sprintf(' · folha de pagamento de %d %s', $mesesFolha, $mesesFolha === 1 ? 'mês' : 'meses') : '',
+            $qtdExtras ? sprintf(' · %d nota%s extra%s', $qtdExtras, $qtdExtras === 1 ? '' : 's', $qtdExtras === 1 ? '' : 's') : '',
+            now(PontoCalculo::TZ)->format('d/m/Y H:i'), $gerador ? ' por '.($gerador->nome ?: $gerador->email) : ''
         ));
         $ws->getStyle([1, $r])->getFont()->setItalic(true)->setSize(10)->setColor(new Color('FF666666'));
         /* 06/11/2026: nota que aguarda conferência ficou fora; a linha 3, em branco nas três abas, diz isso */
@@ -186,7 +232,7 @@ class RelatorioFaturamentoXlsx
         $r += 2;
 
         /* ── Quadro 1: por mês × categoria ── */
-        $cab = array_merge(['Mês'], array_values(self::CATS), ['Total', 'Notas']);
+        $cab = array_merge(['Mês'], array_values(self::COLS), ['Total', 'Notas']);
         $r = $this->tituloQuadro($ws, $r, '1 · POR MÊS', $titulo);
         $this->cabecalho($ws, $r, $cab, $hdr);
         $r++;
@@ -201,7 +247,7 @@ class RelatorioFaturamentoXlsx
         $r += 3;
 
         /* ── Quadro 2: por colaborador × categoria ── */
-        $cab = array_merge(['Colaborador'], array_values(self::CATS), ['Total', 'Notas']);
+        $cab = array_merge(['Colaborador'], array_values(self::COLS), ['Total', 'Notas']);
         $r = $this->tituloQuadro($ws, $r, '2 · POR COLABORADOR', $titulo);
         $this->cabecalho($ws, $r, $cab, $hdr);
         $r++;
@@ -250,7 +296,7 @@ class RelatorioFaturamentoXlsx
     }
 
     /** Primeira aba do relatório do mês: o que a tela de Faturamento mostra, da categoria de maior gasto para a menor. */
-    private function abaCategorias(Spreadsheet $ss, int $ano, int $m, array $notas, ?Colaborador $gerador): void
+    private function abaCategorias(Spreadsheet $ss, int $ano, int $m, array $notas, array $empresa, ?Colaborador $gerador): void
     {
         $ws = $ss->createSheet();
         $ws->setTitle('CATEGORIAS');
@@ -261,6 +307,14 @@ class RelatorioFaturamentoXlsx
             $c = self::categoria($n);
             $soma[$c] = ($soma[$c] ?? 0.0) + (float) $n->valor;
             $qtd[$c] = ($qtd[$c] ?? 0) + 1;
+        }
+        /* build 686: a folha é uma linha própria (sem contagem de notas); o extra soma na sua categoria e conta como nota */
+        foreach ($empresa as $l) {
+            $c = $l['categoria'];
+            $soma[$c] = ($soma[$c] ?? 0.0) + $l['valor'];
+            if ($l['tipo'] === 'Extra') {
+                $qtd[$c] = ($qtd[$c] ?? 0) + 1;
+            }
         }
         arsort($soma);
         $total = array_sum($soma);
@@ -278,8 +332,8 @@ class RelatorioFaturamentoXlsx
         $r = 5;
         $ini = $r;
         foreach ($soma as $c => $v) {
-            $ws->setCellValueExplicit([1, $r], self::CATS[$c], DataType::TYPE_STRING);
-            $ws->fromArray([$qtd[$c], round($v, 2), $total > 0 ? $v / $total : 0], null, 'B'.$r, true);
+            $ws->setCellValueExplicit([1, $r], self::COLS[$c], DataType::TYPE_STRING);
+            $ws->fromArray([$qtd[$c] ?? null, round($v, 2), $total > 0 ? $v / $total : 0], null, 'B'.$r, true);
             $r++;
         }
         if (! $soma) {
@@ -297,7 +351,7 @@ class RelatorioFaturamentoXlsx
         $ws->getPageSetup()->setOrientation(PageSetup::ORIENTATION_PORTRAIT)->setPaperSize(PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0);
     }
 
-    private function abaMes(Spreadsheet $ss, int $ano, int $m, array $notas, \Closure $donoDe, \Closure $nomeDe): void
+    private function abaMes(Spreadsheet $ss, int $ano, int $m, array $notas, array $empresa, \Closure $donoDe, \Closure $nomeDe): void
     {
         $ws = $ss->createSheet();
         $ws->setTitle(self::MESES[$m]);
@@ -307,9 +361,13 @@ class RelatorioFaturamentoXlsx
         $ws->mergeCells([1, 1, $ncol, 1]);
         $ws->setCellValue([1, 1], 'FATURAMENTO — PAGO DIRETO PELA EMPRESA — '.mb_strtoupper(self::MESES_LONGO[$m]).' / '.$ano);
         $ws->getStyle([1, 1])->applyFromArray(['font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => self::VERDE]]]);
-        $total = array_sum(array_map(fn ($n) => (float) $n->valor, $notas));
+        $total = array_sum(array_map(fn ($n) => (float) $n->valor, $notas)) + array_sum(array_column($empresa, 'valor'));
+        $nExtras = count(array_filter($empresa, fn ($l) => $l['tipo'] === 'Extra'));
+        $temFolha = count($empresa) > $nExtras;
         $ws->mergeCells([1, 2, $ncol, 2]);
-        $ws->setCellValue([1, 2], sprintf('%d nota%s · R$ %s', count($notas), count($notas) === 1 ? '' : 's', number_format($total, 2, ',', '.')));
+        $ws->setCellValue([1, 2], sprintf('%d nota%s%s%s · R$ %s', count($notas), count($notas) === 1 ? '' : 's',
+            $nExtras ? sprintf(' · %d nota%s extra%s', $nExtras, $nExtras === 1 ? '' : 's', $nExtras === 1 ? '' : 's') : '',
+            $temFolha ? ' · folha de pagamento' : '', number_format($total, 2, ',', '.')));
         $ws->getStyle([1, 2])->getFont()->setItalic(true)->setSize(10)->setColor(new Color('FF666666'));
         NotasAguardando::estampar($ws, 'A3:L3', NotasAguardando::doFaturamento($ano, $m), 3);
 
@@ -336,8 +394,24 @@ class RelatorioFaturamentoXlsx
             $ws->setCellValue([self::COL_VALOR, $r], round((float) $n->valor, 2));
             $r++;
         }
+        /* build 686: depois das notas, as linhas da empresa por data — o extra que soma e a folha (último dia do mês) */
+        foreach ($empresa as $l) {
+            $ws->setCellValue([1, $r], XlsDate::PHPToExcel($l['data']));
+            $txt = [
+                2 => 'Empresa', 3 => $l['tipo'],
+                4 => $l['categoria'] === 'folha' ? FaturamentoAjustes::FOLHA : self::ROTULO_CAT[$l['categoria']],
+                5 => $l['descricao'], 11 => $l['tipo'] === 'Extra' ? 'Nota extra' : '',
+            ];
+            foreach ($txt as $c => $v) {
+                if ($v !== '') {
+                    $ws->setCellValueExplicit([$c, $r], $v, DataType::TYPE_STRING);
+                }
+            }
+            $ws->setCellValue([self::COL_VALOR, $r], round($l['valor'], 2));
+            $r++;
+        }
         $fim = $r - 1;
-        if (! $notas) {
+        if (! $notas && ! $empresa) {
             $ws->mergeCells([1, $r, $ncol, $r]);
             $ws->setCellValue([1, $r], 'Nenhuma nota de Faturamento em '.self::MESES_LONGO[$m].' de '.$ano.'.');
             $ws->getStyle([1, $r])->getFont()->setItalic(true)->setColor(new Color('FF777777'));
@@ -355,7 +429,7 @@ class RelatorioFaturamentoXlsx
         $ws->getStyle([self::COL_VALOR, $ini, self::COL_VALOR, $r])->getNumberFormat()->setFormatCode(self::BRL);
         $ws->getStyle([1, $ini, $ncol, $r])->getAlignment()->setVertical('top');
         $ws->getStyle([11, $ini, 11, $fim])->getAlignment()->setWrapText(true);
-        if ($notas) {
+        if ($notas || $empresa) {
             $ws->setAutoFilter([1, $hdrRow, $ncol, $fim]);
         }
 
