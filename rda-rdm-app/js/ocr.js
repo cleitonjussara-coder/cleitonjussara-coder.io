@@ -237,7 +237,7 @@ window.OCR = (() => {
     /* Link para gerar a NFS-e, impresso no recibo de pedágio (05/11/2026): cada concessionária tem o seu.
        Só em recibo de pedágio: cupom comum imprime site da SEFAZ e da loja. Pode vir partido em duas linhas. */
     if (/ped[áa]gio|\bDFE\b|SEQ\.?\s*N|Registro\s+de\s+Passagem|Pra[çc]a\s*:/i.test(oneLine)) {
-      const site = /(?:h?t+ps?:\/+|www\.)(?:[a-z0-9-]+\.)+?(?:com|net|org)\.br(?:\/[a-z0-9._~\/-]*)?/i;
+      const site = /(?:h?t+ps?:\/+|www\.)(?:[a-z0-9-]+\.)+?(?:com|net|org)\.br(?:\/[a-z0-9._~/-]*)?/i;
       /* só junta espaço depois de ponto quando vem outro pedaço de domínio: o ponto final da frase não pode colar na palavra seguinte */
       const achado =
         oneLine.replace(/\s*\.\s+(?=[a-z0-9-]+\.)/gi, '.').match(site) || raw.replace(/\r?\n\s*/g, '').match(site);

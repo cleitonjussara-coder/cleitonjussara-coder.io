@@ -114,7 +114,7 @@ self.addEventListener('activate', (e) => {
    notificações não lidas e desenha o contador sozinho. A carga vem do
    PushService como JSON { titulo, corpo, url, tag }. */
 self.addEventListener('push', (e) => {
-  let d = {};
+  let d;
   try {
     d = e.data ? e.data.json() : {};
   } catch (_) {

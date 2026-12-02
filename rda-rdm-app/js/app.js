@@ -738,7 +738,7 @@ function _placaLimpa(v) {
 function _portalLimpo(v) {
   const m = String(v || '')
     .trim()
-    .match(/^(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.br)(\/[a-z0-9._~\/-]*)?$/i);
+    .match(/^(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.br)(\/[a-z0-9._~/-]*)?$/i);
   if (!m) return null;
   const host = m[1].toLowerCase();
   const url = 'https://' + host + (m[2] || '').replace(/\/+$/, '');
@@ -7335,8 +7335,6 @@ function renderHome() {
   }
 
   /* ── Números do período ─────────────────────────────────── */
-  const saldo = A.recebido - A.gasto;
-  const saldoAnt = B.recebido - B.gasto;
   const totalNotas = A.ns.length;
   const mediaNota = totalNotas ? A.gasto / totalNotas : 0;
   const mediaAnt = B.ns.length ? B.gasto / B.ns.length : 0;
@@ -10249,7 +10247,7 @@ async function enviarFotoPerfil(e) {
   if (window.Recorte) {
     const tit = $('crop-overlay')?.querySelector('.crop-tit');
     if (tit) tit.textContent = 'Enquadre o rosto';
-    let rec = null;
+    let rec;
     try {
       rec = await Recorte.abrir(file, { semTexto: true });
     } catch (_) {
@@ -10490,17 +10488,6 @@ async function _mostrarBackupDrive() {
     const s = await sb.backup.drive();
     const el = $('backup-drive');
     if (!el) return;
-    const q = (d) =>
-      d
-        ? new Date(d).toLocaleString('pt-BR', {
-            timeZone: FusoBR.TZ,
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : '—';
     if (!s.conectado) {
       el.innerHTML = `
         <div style="background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:10px;padding:10px 12px;color:#7C2D12">
@@ -14373,7 +14360,7 @@ async function _lerNotaComDigitarAgora(alvo) {
   const leitura = _lerNota(alvo);
   const ov = $('ocr-overlay');
   let caixa = null,
-    timer = null,
+    timer,
     escolheu;
   const digitou = new Promise((ok) => {
     escolheu = ok;
@@ -14804,7 +14791,7 @@ async function lerFotoDeNovo() {
   const ov = $('ocr-overlay');
   ov.style.display = 'flex';
   $('ocr-progress').textContent = 'Lendo a foto ajustada…';
-  let ocr = {};
+  let ocr;
   try {
     ocr = (await _lerNota(fotoBlob)) || {};
   } catch (_) {
@@ -15462,7 +15449,6 @@ async function _salvarNotaInterno() {
      Só remove automaticamente quando a anterior é do MESMO dono: um gestor
      enxerga as notas de toda a equipe, e apagar sozinho o lançamento de um
      colaborador por semelhança seria longe demais. */
-  let _repetidaAnterior = null;
   let _confirmouSemelhante = false; // já respondeu "Lançar assim mesmo?" para uma nota SUA
   if (_digitos($('nf-chave').value).length !== 44) {
     const dup = _acharDuplicata(
@@ -15934,7 +15920,7 @@ async function arquivosEditarNota(n) {
     return;
   }
   setLoading(true, 'Abrindo a nota…');
-  let inteira = null;
+  let inteira;
   try {
     const r = await sb.notas.list({ id: n.id });
     inteira = (Array.isArray(r) ? r : r?.data || []).find((x) => x.id === n.id) || null;
@@ -17191,7 +17177,7 @@ async function _salvarRepasseInterno() {
       return;
     }
     const quem = _repasseAlvo.nome || 'colaborador';
-    let salvo = null;
+    let salvo;
     try {
       salvo = await sb.repasses.upsert({
         id: crypto.randomUUID(),
@@ -17658,7 +17644,7 @@ function _avisarVersaoNova(build) {
 
 async function verificarVersao() {
   if (!navigator.onLine) return;
-  let publicado = null;
+  let publicado;
   try {
     publicado = await _buildPublicado();
   } catch (_) {

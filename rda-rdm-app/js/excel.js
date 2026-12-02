@@ -104,16 +104,6 @@ window.Excel = (() => {
     };
   }
 
-  /* aplica estilo a um range (linha×coluna base-0) */
-  function styleRange(ws, r0, c0, r1, c1, style) {
-    for (let R = r0; R <= r1; R++) {
-      for (let C = c0; C <= c1; C++) {
-        const ref = XLSX.utils.encode_cell({ r: R, c: C });
-        if (ws[ref]) continue; // não sobrescreve células já definidas
-      }
-    }
-  }
-
   function hdrRow(ws, rowIdx, headers) {
     headers.forEach((h, i) => {
       ws[XLSX.utils.encode_cell({ r: rowIdx, c: i })] = { t: 's', v: h, s: STYLE_HDR };
@@ -831,7 +821,7 @@ window.Excel = (() => {
   const _nomeAba = (nome, usados) => {
     let b =
         String(nome || 'Colaborador')
-          .replace(/[\\\/?*\[\]:]/g, ' ')
+          .replace(/[\\/?*[\]:]/g, ' ')
           .trim()
           .slice(0, 28) || 'Colaborador',
       n = b,

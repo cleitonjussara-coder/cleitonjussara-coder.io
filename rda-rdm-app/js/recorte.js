@@ -1260,7 +1260,7 @@ window.Recorte = (() => {
          única coisa que o barra é cortar o texto da nota (10/10/2026): aí o toque
          não salva, o retângulo pisca em vermelho e a mensagem diz o lado. */
       if (_mapa && _alvo) {
-        let corte = null;
+        let corte;
         const f = _fracoes(),
           chave = [f.x, f.y, f.w, f.h].map((v) => v.toFixed(3)).join('|');
         try {
@@ -1319,7 +1319,7 @@ window.Recorte = (() => {
       if (_ocupado || !_blobAberto || !window.EditorFoto) return;
       _ocupado = true;
       $('crop-overlay').style.display = 'none';
-      let out = null;
+      let out;
       try {
         out = await EditorFoto.abrir(_blobAberto, { soCantos: true });
       } catch (_) {
@@ -1404,7 +1404,7 @@ window.Recorte = (() => {
     _origem = null;
     _alvo = null;
     _papel = null;
-    let detalhe = null;
+    let detalhe;
     /* rosto (foto de perfil) não tem papel nem texto: usa só o detector antigo */
     if (!opts.semTexto && !opts.odometro) {
       try {

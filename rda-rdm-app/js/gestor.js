@@ -487,7 +487,6 @@ window.Gestor = (() => {
   let _detalheId = null;
   let _ctx = null;
   let _cvEquipe = null; // { collabs, mes, ano, comLancAno, comLancMes } do último dashboard, para o seletor de colaboradores
-  let _anoFicha = null; // ano da ficha aberta (as setas da ficha mudam o ano sem passar por renderDashboard)
   /* Pessoa anterior / próxima (30/11/2026, fase 2): a ordem é a que a aba Pessoas mostrava (filtros e busca juntos) ao abrir
      a primeira ficha, e fica parada enquanto se anda por ela, mesmo trocando de mês. Ficha aberta direto: de A a Z. */
   let _ordemFicha = null;
@@ -1922,7 +1921,6 @@ Dá para desmarcar uma por uma depois.`,
      Notas e repasses do mês, com o mesmo cartão da aba Notas (app.js:
      cardNotaHTML) — miniatura, ver anexo, editar, excluir — e os saldos. */
   async function renderColaborador(el, sb, currentUser, id, mes, ano) {
-    _anoFicha = ano;
     /* 15/10/2026: a MESMA ficha redesenhada (nota corrigida, grupo trocado, repasse mexido) fica onde estava — antes o "Carregando…"
        encolhia a tela e a ficha voltava ao topo. Outro colaborador ou outro mês começam do topo, como sempre. A guarda de
        sequência impede que uma resposta atrasada de um redesenho antigo pinte por cima do mais novo (ou da lista, se a ficha
@@ -3309,7 +3307,7 @@ Dá para desmarcar uma por uma depois.`,
         });
         if (!confirmouExcluir) return;
         setLoading(true);
-        let resumoExcluido = null;
+        let resumoExcluido;
         try {
           const r = await sb.colaboradores.excluir(colab.id, 'EXCLUIR');
           try {
