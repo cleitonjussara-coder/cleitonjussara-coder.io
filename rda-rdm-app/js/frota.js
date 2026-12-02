@@ -830,7 +830,7 @@ window.Frota = (() => {
     if (tit) tit.textContent = 'Enquadre o odômetro';
     if (usar) usar.textContent = 'Ler número';
     if (inteira) inteira.textContent = 'Pular leitura';
-    let recorte = null;
+    let recorte;
     try {
       recorte = await Recorte.abrir(foto, { odometro: true });
     } catch (_) {

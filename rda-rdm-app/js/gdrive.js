@@ -94,7 +94,7 @@ window.GDrive = (() => {
 
   /* O que o Perfil mostra quando o Drive não conectou — sem segredos. */
   function diagnostico() {
-    let salvo = null;
+    let salvo;
     try {
       salvo = sessionStorage.getItem(LS_KEY) ? 'sim' : 'não';
     } catch (_) {
