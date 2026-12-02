@@ -171,6 +171,19 @@ const mudar = (sel, v) => { const i = el.querySelector(sel); if (i.type === 'che
   confere(lotes.join() === '500,500,201' && salvo !== null, `manda em lotes de 500 (${lotes.join()})`);
   el2.remove();
 
+  console.log('Aba Pessoas: nota fora continua gasto da pessoa');
+  fora = ['n1'];   // Ana: n1 R$ 100 (dela) marcada fora, n2 R$ 40 pago pela empresa
+  await carregar(); G.eqAba('pessoas');
+  const ana = el.querySelector('.colab-card[data-uid="a"]');
+  confere(ana.querySelector('.eqp-gasto b').textContent === dinheiro(100), `número grande é o gasto da Ana (${ana.querySelector('.eqp-gasto b').textContent})`);
+  confere(ana.querySelector('.eqp-gasto .colab-resumo').textContent.startsWith('2 notas'), 'conta as 2 notas');
+  confere(ana.querySelector('.eqp-empresa').textContent.includes('faturamento ' + dinheiro(40)), `faturamento sem a nota fora (${ana.querySelector('.eqp-empresa').textContent})`);
+  const prev = [...ana.querySelectorAll('.colab-previa .colab-resumo')].find(d => d.textContent.includes('Faturamento'));
+  confere(prev && prev.querySelector('b').textContent === dinheiro(40), `prévia 🧮 Faturamento = ${prev?.querySelector('b').textContent}`);
+  const ordem = [...el.querySelectorAll('.colab-list > .colab-card[data-uid]')].map(c => c.dataset.uid);
+  confere(ordem.indexOf('b') < ordem.indexOf('a'), 'Maior gasto ordena pelo gasto (Bia 200 antes de Ana 100)');
+  G.eqAba('resumo');
+
   console.log('Falha ao carregar');
   G.reset(); falhaFora = true; falhaExtras = true; await carregar();
   confere(texto().includes('notas fora do faturamento não carregaram') && texto().includes('notas extras não carregaram'), 'avisa o que não carregou');

@@ -1045,7 +1045,8 @@ Dá para desmarcar uma por uma depois.`,
        separado, como valor pago direto pela empresa em nome dele. */
     const mnsProprias = mns.filter(n => n.pagamento !== 'empresa');
     const pagoEmpresaM = _eqSoma(mns.filter(n => n.pagamento === 'empresa'));
-    const faturamentoM = _r2(_eqSoma(mns));   // a folha é um total da empresa (01/12/2026): não entra na conta de uma pessoa
+    /* a folha é um total da empresa (01/12/2026) e a nota marcada "fora" continua da pessoa, só não conta no faturamento */
+    const faturamentoM = _r2(_eqSoma(mns.filter(_eqPassaFat)));
     /* Recebido = repasse que conta no saldo: recarga do cartão (CV) fica de fora,
        como no app do colaborador e na ficha (28/09/2026) */
     const mrsConta = mrs.filter(_contaRecebido);
@@ -1117,14 +1118,17 @@ Dá para desmarcar uma por uma depois.`,
   /* Quem aparece na aba Pessoas e em que ordem. Serve à própria aba e ao "anterior / próxima" da ficha. */
   function _eqPessoasOrdenadas() {
     const { collabs, nsAno, ns } = _eq;
-    const lista = (_eqF.modo === 'anual' ? nsAno : ns).filter(_eqPassaTudo);
+    /* nota "fora do faturamento" continua sendo gasto da pessoa (01/12/2026): conta no número grande e na quantidade;
+       só sai de val, o faturamento, que fecha com o Resumo */
+    const lista = (_eqF.modo === 'anual' ? nsAno : ns).filter(n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n));
     const porPessoa = new Map();
     lista.forEach(n => { const id = n.user_id || null; if (!porPessoa.has(id)) porPessoa.set(id, []); porPessoa.get(id).push(n); });
     /* Lote 1 (17/11/2026): com "Todos" no pagamento, o número grande é o gasto do colaborador — o mesmo "Gasto no mês" da ficha —
        e o pago direto pela empresa vem na linha de baixo. val (tudo) continua sendo a soma que fecha com o Resumo. */
-    const dados = id => { const notas = porPessoa.get(id) || []; const val = _eqSoma(notas);
+    const dados = id => { const notas = porPessoa.get(id) || []; const bruto = _eqSoma(notas);
+      const val = _r2(_eqSoma(notas.filter(_eqPassaFat)));
       const empresa = _eqSoma(notas.filter(n => n.pagamento === 'empresa'));
-      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(val - empresa) : val }; };
+      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(bruto - empresa) : _r2(bruto) }; };
     const visivel = m => (_eqF.colab === 'todos' || m.id === _eqF.colab) && (_eqF.reg === 'todos' || _eqRegimeDe(m.id) === _eqF.reg);
     const pessoas = collabs.filter(visivel).map(m => ({ m, p: dados(m.id) }));
     const nome = x => String(x.m.nome || x.m.email);
@@ -1435,6 +1439,8 @@ Dá para desmarcar uma por uma depois.`,
     if (_evoScroll === null && fichaAntes && fichaAntes.dataset.ficha === chaveFicha) _evoScroll = el.scrollTop;
     el.innerHTML = '<div class="loading-state"><div class="spin"></div><p>Carregando…</p></div>';
     try {
+      /* notas fora do faturamento (01/12/2026): a lista da Equipe se já estiver na memória; null = não carregou (conta tudo e avisa) */
+      const foraDaFicha = _eq?.fora ? Promise.resolve(_eq.fora) : _foraDoFaturamento(sb);
       const [colab, ns, rs, nsAno, histNotas, histReps, aguardando] = await Promise.all([
         sb.colaboradores.get(id).catch(() => null),
         sb.notas.list({ user_id: id, ano, mes, deleted: '0' }),
@@ -1468,8 +1474,15 @@ Dá para desmarcar uma por uma depois.`,
       const notasProprias = notas.filter(n => n.pagamento !== 'empresa');
       const pagoEmpresa = notas.filter(n => n.pagamento === 'empresa');
       const pagoEmpresaMes = soma(pagoEmpresa);
-      /* a folha virou um total da empresa por mês (build 686): não entra mais no faturamento de uma pessoa */
-      const faturamentoMes = _r2(soma(notas));
+      /* a folha virou um total da empresa por mês (build 686): não entra mais no faturamento de uma pessoa. As notas marcadas
+         "fora" continuam no gasto e no saldo; só saem do faturamento, como no Resumo e na aba Pessoas. */
+      const fora = await foraDaFicha;
+      if (seq !== _fichaSeq) return;
+      const notasFat = fora ? notas.filter(n => !fora.has(String(n.id))) : notas;
+      const notasForaFat = fora ? notas.filter(n => fora.has(String(n.id))) : [];
+      const faturamentoMes = _r2(soma(notasFat));
+      const foraSub = !fora ? ' · fora não carregou'
+        : notasForaFat.length ? ` · ${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} (${brl(_r2(soma(notasForaFat)))})` : '';
       const g = t => soma(notasProprias.filter(n => n.tipo === t));
       const r = t => soma(reps.filter(x => x.tipo === t && recebido(x) && !ehRecargaR(x)));
       /* Saldo dos meses ANTERIORES ao aberto (01/10/2026): o que sobrou de
@@ -1712,16 +1725,18 @@ Dá para desmarcar uma por uma depois.`,
         ${acumOk ? `<div class="cdet-kpi-det-btns">${['RDM', 'RDA'].map(t => `<button type="button" class="btn btn-sm btn-outline" data-painel="reg-${t}" onclick="Gestor.alternarPlanilha(this.dataset.painel);document.querySelector('.cdet-bals-det')?.scrollIntoView({block:'start'})">Conta ${t} no ano ›</button>`).join('')}</div>` : ''}`);
       /* Faturamento por categoria: TODAS as notas do mês (inclusive o que a empresa pagou), como o valor do cartão. */
       const fatCats = CATEGORIAS_TODAS.map(c => {
-        const ns2 = notas.filter(n => _chaveCategoriaDetalhe(n) === c.chave);
+        const ns2 = notasFat.filter(n => _chaveCategoriaDetalhe(n) === c.chave);
         return { rot: `${c.ico} ${c.nome}`, tipo: c.tipo, ns: ns2, v: soma(ns2) };
       }).filter(c => c.ns.length).sort((p, q) => q.v - p.v);
       const maxFat = Math.max(1, ...fatCats.map(c => c.v));
-      const fatPor = pag => soma(notas.filter(n => pagNota(n) === pag));
+      const fatPor = pag => soma(notasFat.filter(n => pagNota(n) === pag));
+      const empresaFat = soma(notasFat.filter(n => n.pagamento === 'empresa'));
       const detFat = kpiDet('kpi-fat', `Faturamento de ${MES_TXT} por categoria`,
-        kpiTotais([['RDM', soma(notas.filter(n => n.tipo === 'RDM'))], ['RDA', soma(notas.filter(n => n.tipo === 'RDA'))],
-          ...(ehCVcolab ? [['💵 Carteira', fatPor('carteira')], ['💳 Cartão', fatPor('cartao')]] : [['Pago pelo colaborador', gasto]]),
-          ...(pagoEmpresaMes ? [['🏢 Pago pela empresa', pagoEmpresaMes]] : []),
+        kpiTotais([['RDM', soma(notasFat.filter(n => n.tipo === 'RDM'))], ['RDA', soma(notasFat.filter(n => n.tipo === 'RDA'))],
+          ...(ehCVcolab ? [['💵 Carteira', fatPor('carteira')], ['💳 Cartão', fatPor('cartao')]] : [['Pago pelo colaborador', soma(notasFat.filter(n => n.pagamento !== 'empresa'))]]),
+          ...(empresaFat ? [['🏢 Pago pela empresa', empresaFat]] : []),
           ['Faturamento do mês', faturamentoMes, 'tot']])
+        + (notasForaFat.length ? `<div class="cdet-kpi-det-sub cdet-fat-fora">${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${brl(_r2(soma(notasForaFat)))}): continuam no gasto e no saldo.</div>` : '')
         + (fatCats.length ? fatCats.map(c => `
           <div class="cdet-cat">
             <span class="cdet-cat-rot">${c.rot}<small>${c.ns.length} nota${c.ns.length === 1 ? '' : 's'} · ${c.tipo}</small></span>
@@ -1784,7 +1799,7 @@ Dá para desmarcar uma por uma depois.`,
           ${planilhaCV ? '' : kpiToque('kpi-saldo', 'Ver o resultado do mês e o saldo acumulado, RDM e RDA separados',
             `<span class="cdet-kpi-ico">📊</span><span class="cdet-kpi-lbl">Resultado do mês</span><span class="cdet-kpi-val">${brl(saldo)}</span><span class="cdet-kpi-sub">recebido − gasto em ${MESES[mes - 1]}${acumOk ? ` · saldo acumulado ${brl(acumTotal)}` : ''}</span>${_splitRDMRDA(sdMes('RDM'), sdMes('RDA'))}`, saldo < 0 ? 'neg' : '')}
           ${kpiToque('kpi-fat', 'Ver o faturamento do mês por categoria',
-            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · todas as despesas</span>${_splitRDMRDA(soma(notas.filter(n => n.tipo === 'RDM')), soma(notas.filter(n => n.tipo === 'RDA')))}`)}
+            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · ${notasForaFat.length ? 'despesas que contam' : 'todas as despesas'}${esc(foraSub)}</span>${_splitRDMRDA(soma(notasFat.filter(n => n.tipo === 'RDM')), soma(notasFat.filter(n => n.tipo === 'RDA')))}`)}
           <div class="cdet-kpi ${semFoto || semValor ? 'warn link' : ''}" ${semFoto || semValor ? `role="button" tabindex="0" data-filtro="pend" title="Listar só as notas sem foto ou sem valor" onclick="Gestor.filtrarNotas('pend')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();Gestor.filtrarNotas('pend')}"` : ''}><span class="cdet-kpi-ico">${semFoto || semValor ? '⚠️' : '✅'}</span><span class="cdet-kpi-lbl">Pendências</span><span class="cdet-kpi-val">${semFoto + semValor}</span><span class="cdet-kpi-sub">${semFoto} sem foto · ${semValor} sem valor</span>${semFoto || semValor ? '<span class="cdet-kpi-ver">Ver quais ›</span>' : ''}</div>
         </div>
         <div class="cdet-kpis-det" ${ehCVcolab && !_kpisAbertos ? 'style="display:none"' : ''}>${detGasto}${detRec}${detRecarga}${planilhaCV ? '' : detSaldo}${detFat}</div>`}
