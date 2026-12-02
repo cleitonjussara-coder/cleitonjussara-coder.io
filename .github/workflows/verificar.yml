@@ -1,0 +1,40 @@
+name: Verificar
+
+# Só confere: não publica nada e não toca no servidor.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: '0' # o hook de pre-commit não faz sentido na CI
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            rda-rdm-app/package-lock.json
+
+      - name: Instalar dependências (raiz e app)
+        run: |
+          npm ci
+          npm ci --prefix rda-rdm-app
+
+      - name: Formatação (Prettier)
+        run: npm run format:check
+
+      - name: ESLint do app
+        run: npm run lint
+
+      - name: Testes (jsdom, sem navegador)
+        run: npm test

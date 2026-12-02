@@ -6,12 +6,20 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8');
-const trecho = (de, ate) => { const i = app.indexOf(de); const f = app.indexOf(ate, i); if (i < 0 || f < 0) throw new Error('trecho: ' + de); return app.slice(i, f); };
-const var_ = t => t.replace(/^(const|let) /gm, 'var ');
+const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8').replace(/\r/g, '');
+const trecho = (de, ate) => {
+  const i = app.indexOf(de);
+  const f = app.indexOf(ate, i);
+  if (i < 0 || f < 0) throw new Error('trecho: ' + de);
+  return app.slice(i, f);
+};
+const var_ = (t) => t.replace(/^(const|let) /gm, 'var ');
 
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 
 const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'dangerously', url: 'http://localhost/' });
 const w = dom.window;
@@ -29,9 +37,20 @@ w.eval(var_(trecho('let _pagamentoPreEscolhido = null;', 'function abrirAbaDespe
 w.eval(var_(trecho('function lancarNaAba(tipo, modo) {', 'function renderDespesas()')));
 
 const nota = (tipo, pagamento, valor) => ({ tipo, pagamento, valor, mes: 11, ano: 2026, deleted: false });
-w.notasTeste = [nota('RDA', 'cv', 62), nota('RDA', 'carteira', 35), nota('RDM', 'cv', 284), nota('RDM', 'cv', 18), nota('RDM', 'empresa', 500), nota('RDM', null, 10)];
+w.notasTeste = [
+  nota('RDA', 'cv', 62),
+  nota('RDA', 'carteira', 35),
+  nota('RDM', 'cv', 284),
+  nota('RDM', 'cv', 18),
+  nota('RDM', 'empresa', 500),
+  nota('RDM', null, 10),
+];
 w.eval('notas = window.notasTeste');
-const card = t => { const d = w.document.createElement('div'); d.innerHTML = w._abaCard(t); return d.textContent.replace(/\s+/g, ' '); };
+const card = (t) => {
+  const d = w.document.createElement('div');
+  d.innerHTML = w._abaCard(t);
+  return d.textContent.replace(/\s+/g, ' ');
+};
 
 console.log('Nomes');
 confere(/Relatório de Despesa de Alimentação/.test(card('RDA')), 'RDA');
@@ -40,7 +59,10 @@ confere(/Relatório de Despesas Mensais/.test(card('RDM')) && /Todas as outras d
 console.log('Total por forma de pagamento');
 w.eval(`_pagamentoCV = 'cv'`);
 confere(/R\$ 62 · 1 nota/.test(card('RDA')), `cartão: RDA (${card('RDA').slice(0, 30)})`);
-confere(/R\$ 312 · 3 notas/.test(card('RDM')), `cartão: RDM sem Faturamento, nota antiga sem pagamento conta (${card('RDM').slice(0, 30)})`);
+confere(
+  /R\$ 312 · 3 notas/.test(card('RDM')),
+  `cartão: RDM sem Faturamento, nota antiga sem pagamento conta (${card('RDM').slice(0, 30)})`
+);
 w.eval(`_pagamentoCV = 'carteira'`);
 confere(/R\$ 35 · 1 nota/.test(card('RDA')), 'repasse: RDA');
 confere(/nenhuma nota/.test(card('RDM')), 'repasse: RDM vazio');
@@ -61,7 +83,10 @@ s = w.eval('seletor.pop()');
 confere(!s.pag, 'regime RDM/RDA não recebe pagamento');
 
 console.log('Tela');
-const render = trecho('function renderDespesas() {', '/* ═══════════════════════════════════════════════════════════\n   VIEW: INÍCIO');
+const render = trecho(
+  'function renderDespesas() {',
+  '/* ═══════════════════════════════════════════════════════════\n   VIEW: INÍCIO'
+);
 confere(!render.includes('_catCardCV') && render.includes("_abaCard('RDA') + _abaCard('RDM')"), 'C.V. usa as abas');
 confere(!app.includes('lancarNaCategoriaCV'), 'cartões de categoria saíram');
 
