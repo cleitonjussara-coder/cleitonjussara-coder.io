@@ -933,6 +933,25 @@ select.inp{cursor:pointer}
 .nx-soma{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}.nx-soma input{width:22px;height:22px;flex:none}
 .nx-erro{color:#ff8a8a;font-weight:700;margin:6px 0;min-height:0;overflow-wrap:anywhere}.nx-erro:empty{display:none}
 .nx-form-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.nx-form-btns .btn{min-height:50px}
+/* Notas do faturamento (686): cartão do Resumo e tela Ajustar; tudo quebra linha para caber em 320 px */
+.fat-card p{margin:0 0 8px;overflow-wrap:anywhere}.fat-fora-txt{font-weight:700}
+.fat-ajustar{min-height:44px;margin-bottom:8px}
+.fat-nx-bloco{border-top:1px solid var(--border);padding-top:8px;margin-top:4px}
+.fat-nx-tit{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;margin-bottom:4px}.fat-nx-tit b{min-width:0;overflow-wrap:anywhere}
+.fat-nx-lote{display:flex;flex-wrap:wrap;gap:4px 12px}
+.fat-nx-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:4px 0;cursor:pointer}
+.fat-nx-item input,.fa-item input{width:22px;height:22px;flex:none;margin:0}
+.fat-nx-txt{min-width:0;overflow-wrap:anywhere}.fat-nx-txt small{display:block;color:var(--text2)}.fat-nx-item b{white-space:nowrap}
+.fat-nx-dica{display:block;color:var(--text2);margin-top:4px}
+.fa-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.fa-filtros .inp{width:100%;min-width:0;min-height:46px;font-size:16px;box-sizing:border-box}
+.fa-check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}.fa-check input{width:22px;height:22px;flex:none}
+.fa-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-top:8px}.fa-btns .btn{min-height:46px;white-space:normal}
+.fa-msg{margin:8px 0 0;font-weight:700;overflow-wrap:anywhere}
+.fa-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;cursor:pointer}
+.fa-txt{min-width:0}.fa-topo{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px}.fa-nome{min-width:0;flex:1 1 120px;overflow-wrap:anywhere}.fa-val{white-space:nowrap}
+.fa-sub{display:block;color:var(--text2);font-size:13.5px;overflow-wrap:anywhere}
+.fa-fora .fa-nome,.fa-fora .fa-val{text-decoration:line-through;opacity:.65}
 /* Início compacto (06/11/2026): as cores seguem o tema de #app-content */
 .ih{display:flex;flex-direction:column;gap:9px;padding:10px 12px 18px;color:var(--text);max-width:640px;margin:0 auto}
 .ih-col{display:flex;flex-direction:column;gap:9px;min-width:0}
@@ -3521,6 +3540,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <script defer src="js/excel.js?v=684"></script>
 <script defer src="js/custo-folha.js?v=686"></script>
 <script defer src="js/notas-extras.js?v=686"></script>
+<script defer src="js/fat-ajuste.js?v=686"></script>
 <script defer src="js/gestor.js?v=686"></script>
 <script defer src="js/frota.js?v=684"></script>
 <script defer src="js/frota-painel.js?v=684"></script>
