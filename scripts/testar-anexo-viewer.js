@@ -25,7 +25,7 @@ const confere = (ok, msg) => {
 
 const marcacao =
   html.slice(
-    html.indexOf('<div id="foto-viewer-overlay"'),
+    html.search(/<div\s+id="foto-viewer-overlay"/),
     html.indexOf('</div>', html.indexOf('id="foto-viewer-acoes"')) + 6
   ) + '</div>';
 const dom = new JSDOM('<body>' + marcacao + '</body>', { runScripts: 'dangerously', url: 'http://localhost/' });
@@ -71,12 +71,7 @@ const espera = () => new Promise((r) => setTimeout(r, 5));
       $('foto-viewer-img').src === 'http://x/a.jpg',
     'foto continua na imagem'
   );
-  confere(
-    /z-index:120/.test(
-      html.slice(html.indexOf('id="foto-viewer-overlay"'), html.indexOf('id="foto-viewer-overlay"') + 200)
-    ),
-    'fica acima das janelas do app'
-  );
+  confere($('foto-viewer-overlay').style.zIndex === '120', 'fica acima das janelas do app');
 
   console.log('Nome do arquivo');
   confere(w._nomeDoAnexo('Nota do Posto.pdf', 'pdf') === 'Nota_do_Posto.pdf', 'sem espaço e sem extensão repetida');

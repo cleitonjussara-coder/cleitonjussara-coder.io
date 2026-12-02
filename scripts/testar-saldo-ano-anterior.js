@@ -326,7 +326,8 @@ console.log('Painel do C.V.: cartão e reembolso, sem saldo acumulado somado');
     `cartão RDA do Painel (${kpi})`
   );
   confere(
-    /scPainel \? _heroSaldoCvHTML/.test(fonteApp) && /scPainel \? _kpiReembCvHTML\(scPainel\.RDM/.test(fonteApp),
+    /scPainel\s*\?\s*_heroSaldoCvHTML/.test(fonteApp) &&
+      /scPainel\s*\?\s*_kpiReembCvHTML\(\s*scPainel\.RDM/.test(fonteApp),
     'o Painel usa os quadros do C.V. quando a pessoa é C.V.'
   );
 }
