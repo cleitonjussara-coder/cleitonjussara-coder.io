@@ -697,7 +697,7 @@ Dá para desmarcar uma por uma depois.`,
     _detalheId = e.id || null;
     _evoScroll = typeof rolagem === 'number' ? rolagem : null;   // a ficha e a lista devolvem a rolagem depois de desenhar
   }
-  function reset()    { _detalheId = null; _ordemFicha = null; _fichaSeq++; _desarmarFicha(); Object.assign(_eqF, _EQ_FILTROS); _buscaTxt = ''; _custoAberto = false; }
+  function reset()    { _detalheId = null; _ordemFicha = null; _fichaSeq++; _desarmarFicha(); Object.assign(_eqF, _EQ_FILTROS); _buscaTxt = ''; _custoAberto = false; _extrasAberto = false; }
   /* o que um redesenho da ficha deixou "armado" para o próximo (rolagem guardada, rolar até os repasses, faixa do mês aberta)
      não vale mais quando a ficha é fechada antes de ele terminar */
   function _desarmarFicha() { _evoScroll = null; _rolarParaRepasses = false; _rolarParaNotas = false; _evoMantem = null; }
@@ -751,6 +751,8 @@ Dá para desmarcar uma por uma depois.`,
   const _EQ_FILTROS = { pag: 'todos', reg: 'todos', colab: 'todos', cat: null, modo: 'mensal', ord: 'gasto', mais: false };
   const _eqF = { aba: 'resumo', ..._EQ_FILTROS };
   let _eq = null;   // dados do último carregamento da Equipe
+  let _extrasAberto = false;  // pasta de notas extras (01/12/2026), irmã da tela do total da folha
+  let _extrasSeq = 0;         // descarta resposta atrasada da lista de notas extras
   let _custoAberto = false;   // lista do mês do custo da folha (29/11/2026) por cima das abas
   const _EQ_COR = { alimentacao: '#b9e24a', abastecimento: '#F4A261', hospedagem: '#ffd166', pedagio: '#60a5fa', manutencao: '#c4b5fd', exames: '#5eead4', locacao: '#fdba74', contabilidade: '#f9a8d4', impostos: '#fca5a5', outros: '#cbd5e1' };
   const _eqSoma = arr => arr.reduce((a, x) => a + Number(x.valor || 0), 0);
@@ -783,20 +785,10 @@ Dá para desmarcar uma por uma depois.`,
     return [...mapa.values()].sort((a, b) => b.val - a.val);
   }
 
-  /* Custo da folha (29/11/2026, pedido do Cleiton): valores digitados na lista do mês entram no faturamento. Não são nota:
-     só contam com "Todos" no pagamento; pessoa e regime filtram; categoria de nota deixa a folha fora do total. */
-  const _eqFolha = () => !_eq.custo ? [] : [..._eq.custo].map(([k, valor]) => {
-    const [user_id, m] = k.split('|');
-    return { user_id, mes: Number(m), valor, tipo: 'Folha' };
-  });
+  /* Total da folha (build 686, 01/12/2026): um total por mês (Map mês -> valor), sem dono. Não é nota: só conta com "Todos" no
+     pagamento; categoria de nota deixa a folha fora do total. O cálculo por pessoa/regime ainda é o de antes (a tarefa 6 muda). */
+  const _eqFolha = () => !_eq.custo ? [] : [..._eq.custo].map(([mes, valor]) => ({ user_id: null, mes: Number(mes), valor, tipo: 'Folha' }));
   const _eqFolhaPer = () => _eqFolha().filter(x => _eqF.modo === 'anual' || x.mes === _eq.mes);
-  /* quem aparece na lista do mês: ativos (menos o Contador) e quem já tem valor naquele mês */
-  function _eqPessoasFolha(mes) {
-    const comValor = new Set(_eqFolha().filter(x => x.mes === mes).map(x => x.user_id));
-    const lista = _eq.todos.filter(c => (c.ativo !== false && c.role !== 'contabilidade') || comValor.has(c.id)).map(c => ({ id: c.id, nome: c.nome || c.email }));
-    [...comValor].filter(id => !lista.some(p => p.id === id)).forEach(id => lista.push({ id, nome: _eqNome(id) }));
-    return lista.sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
-  }
 
   /* Tudo o que o Resumo mostra. Cada gráfico ignora só o próprio filtro: as categorias não somem ao tocar em uma delas. */
   function _eqCalculos() {
@@ -911,7 +903,7 @@ Dá para desmarcar uma por uma depois.`,
     const maxTop = top[0]?.val || 1;
     const lado = (k, rot, val) => `<button class="${_eqF.pag === k ? 'on' : ''}" onclick="Gestor.eqFiltro('pag','${k}')"><small>${rot}</small><b>${brl(val)}</b></button>`;
     const mostraFolha = !offline && _eqF.pag === 'todos' && !_eqF.cat && !!window.CustoFolha;
-    const quantos = anual ? '' : ` · ${c.folhaQtd} de ${_eqPessoasFolha(mes).filter(p => _eqPassaPessoa({ user_id: p.id })).length} preenchidos`;
+    const quantos = '';
     const parcela = !mostraFolha ? '' : _eq.custo
       ? `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela" onclick="Gestor.abrirCustoFolha()"><small>💼 Folha de pagamento${quantos}</small><b>${brl(c.folha)}</b></button></div>`
       : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>';
@@ -943,7 +935,7 @@ Dá para desmarcar uma por uma depois.`,
           ${c.tipos.map(([t, v]) => `<span>${esc(t)} ${brl(v)}</span>`).join('')}
         </div>
       </div>
-      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Custo da folha do mês</button>'}
+      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Total da folha do mês</button><button class="btn btn-outline btn-full cf-abrir" onclick="Gestor.abrirNotasExtras()">📁 Notas extras</button>'}
       <div class="db-card">
         <div class="db-card-title"><span>Por categoria</span><span class="eqp-dica">${c.antCat ? esc(c.comparacao) + ' · ' : ''}toque para filtrar</span></div>
         ${linhasCat.length ? linhasCat.map(l => l.html).join('') : '<p class="muted-p">Nenhuma despesa com esses filtros.</p>'}
@@ -1156,6 +1148,7 @@ Dá para desmarcar uma por uma depois.`,
     const y = el.scrollTop;
     if (_eq.offline) _eqF.aba = 'resumo';
     if (_custoAberto && !_eq.offline && window.CustoFolha) return _pintarCusto(topo);
+    if (_extrasAberto && !_eq.offline && window.NotasExtras && window.CustoFolha) return _pintarExtras(topo);
     const conteudo = _eqF.aba === 'pessoas' ? _eqPessoasHTML() : _eqF.aba === 'rel' ? _eqRelatoriosHTML() : _eqResumoHTML();
     el.innerHTML = `<div class="eqp">${_eqCabecalho()}${conteudo}</div>`;
     if (_evoScroll !== null) _restaurarRolagem(el); else el.scrollTop = topo ? 0 : y;
@@ -1170,25 +1163,55 @@ Dá para desmarcar uma por uma depois.`,
     );
   }
 
+  const _cabecalhoMes = () => `<div class="db-header eqp-topo"><div class="mes-nav">
+        <button class="btn-mes-nav" onclick="mudarMesEquipe(-1)" aria-label="Mês anterior">‹</button>
+        <span class="mes-label">${MESES_LONGO[_eq.mes - 1]} ${_eq.ano}</span>
+        <button class="btn-mes-nav" onclick="mudarMesEquipe(1)" aria-label="Próximo mês">›</button></div></div>`;
+
   function _pintarCusto(topo) {
     const { el, mes, ano, sb, currentUser } = _eq;
     const y = el.scrollTop;
-    const cabecalho = `<div class="db-header eqp-topo"><div class="mes-nav">
-        <button class="btn-mes-nav" onclick="mudarMesEquipe(-1)" aria-label="Mês anterior">‹</button>
-        <span class="mes-label">${MESES_LONGO[mes - 1]} ${ano}</span>
-        <button class="btn-mes-nav" onclick="mudarMesEquipe(1)" aria-label="Próximo mês">›</button></div></div>`;
-    window.CustoFolha.desenhar({ el, cabecalho, mes, ano, sb, usuarioId: currentUser.id, pessoas: _eqPessoasFolha(mes), salvos: _eq.custo,
-      aoSalvar: (linhas, anoSalvo) => {
+    window.CustoFolha.desenhar({ el, cabecalho: _cabecalhoMes(), mes, ano, sb, usuarioId: currentUser.id, salvos: _eq.custo,
+      aoSalvar: (resp, anoSalvo) => {
         if (!_eq || _eq.ano !== anoSalvo) return;
-        _eq.custo = window.CustoFolha.mapa(linhas);
+        _eq.custo = window.CustoFolha.mapa(resp);
         if (_custoAberto) _pintarEquipe();
       },
       aoRecarregar: () => _ctx?.onRebuild?.() });
     el.scrollTop = topo ? 0 : y;
   }
-  function abrirCustoFolha() { if (_eq && !_eq.offline) { _custoAberto = true; _pintarEquipe({ topo: true }); } }
+
+  /* Notas extras (01/12/2026): a lista do ano vem do servidor ao abrir a pasta e fica em _eq.extras ({ ano, lista|null }) */
+  function _pintarExtras(topo) {
+    const { el, mes, ano, sb } = _eq;
+    const y = el.scrollTop;
+    if (!_eq.extras || _eq.extras.ano !== ano) {
+      el.innerHTML = `<div class="eqp cf nx"><button type="button" class="btn btn-outline cf-voltar" onclick="Gestor.fecharNotasExtras()">‹ Equipe</button>
+        <h3 class="cf-titulo">📁 Notas extras</h3>${_cabecalhoMes()}<div class="db-card"><p>Carregando…</p></div></div>`;
+      _carregarExtras();
+      return;
+    }
+    window.NotasExtras.desenhar({ el, cabecalho: _cabecalhoMes(), mes, ano, sb, lista: _eq.extras.lista,
+      aoMudar: lista => { if (!_eq || _eq.ano !== ano) return; _eq.extras = { ano, lista }; if (_extrasAberto) _pintarEquipe(); },
+      aoVoltar: fecharNotasExtras,
+      aoRecarregar: () => { if (_eq) { _eq.extras = null; _pintarEquipe(); } } });
+    el.scrollTop = topo ? 0 : y;
+  }
+  async function _carregarExtras() {
+    const atual = _eq, ano = atual.ano, seq = ++_extrasSeq;
+    let lista = null;
+    try { lista = await atual.sb.notasExtras.ano(ano); } catch (_) { lista = null; }
+    if (_eq !== atual || seq !== _extrasSeq || !_extrasAberto) return;
+    _eq.extras = { ano, lista };
+    _pintarEquipe();
+  }
+  function abrirNotasExtras() { if (_eq && !_eq.offline) { _extrasAberto = true; _custoAberto = false; _pintarEquipe({ topo: true }); } }
+  /* atalho do menu: como o do total da folha, a pasta aparece quando a Equipe terminar de carregar */
+  function pedirNotasExtras() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _extrasAberto = true; _custoAberto = false; }
+  function fecharNotasExtras() { _extrasAberto = false; _pintarEquipe({ topo: true }); }
+  function abrirCustoFolha() { if (_eq && !_eq.offline) { _custoAberto = true; _extrasAberto = false; _pintarEquipe({ topo: true }); } }
   /* atalho do menu: fecha a ficha que estiver aberta e deixa a lista pedida; ela aparece quando a Equipe terminar de carregar */
-  function pedirCustoFolha() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _custoAberto = true; }
+  function pedirCustoFolha() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _custoAberto = true; _extrasAberto = false; }
   function fecharCustoFolha() { _custoAberto = false; _pintarEquipe({ topo: true }); }
 
   /* Tocar de novo no mesmo filtro desliga: categoria e quem pagou funcionam como interruptor. */
@@ -1200,7 +1223,7 @@ Dá para desmarcar uma por uma depois.`,
     _pintarEquipe();
   }
   function eqLimpar() { Object.assign(_eqF, { pag: 'todos', reg: 'todos', colab: 'todos', cat: null }); _pintarEquipe(); }
-  function eqAba(aba) { _eqF.aba = aba; _custoAberto = false; _pintarEquipe({ topo: true }); }
+  function eqAba(aba) { _eqF.aba = aba; _custoAberto = false; _extrasAberto = false; _pintarEquipe({ topo: true }); }
   function definirAba(aba) { _eqF.aba = aba; }   // quem chega por um link já cai na aba certa (aviso do Fechamento)
   function mudarPeriodo(delta) {
     if (_eqF.modo === 'anual' && _eqF.aba !== 'rel') mudarAnoEquipe(delta); else mudarMesEquipe(delta);
@@ -2230,5 +2253,5 @@ Dá para desmarcar uma por uma depois.`,
     $('foto-viewer-overlay').style.display = 'flex';
   }
 
-  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, pedirCustoFolha, fecharCustoFolha, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
+  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, pedirCustoFolha, fecharCustoFolha, abrirNotasExtras, pedirNotasExtras, fecharNotasExtras, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
 })();

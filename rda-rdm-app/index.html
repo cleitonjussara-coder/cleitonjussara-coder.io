@@ -917,6 +917,22 @@ select.inp{cursor:pointer}
 .cf-linha input[aria-invalid="true"]{outline:3px solid #ff6b6b}
 #app-content .cf-total{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;font-weight:800;text-align:left}
 .cf-total small{display:block;font-weight:600;opacity:.8}.cf-total b{font-size:20px}
+/* Notas extras (686): cartão por nota, com quebra de linha para caber em 320 px */
+.nx-topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}
+.nx-desc{min-width:0;flex:1 1 140px;overflow-wrap:anywhere}.nx-val{white-space:nowrap}
+.nx-sub{color:var(--text2);font-size:13.5px;margin:2px 0 8px;overflow-wrap:anywhere}
+.nx-acoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:8px}
+.nx-acoes .btn{min-height:44px;padding-left:8px;padding-right:8px}
+.nx-chip.nx-sim{background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.55);color:inherit}
+.nx-chip.nx-nao{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.28);color:inherit}
+.nx-fora .nx-val{opacity:.65}
+.nx-nova{min-height:50px;margin-bottom:8px}
+.nx-form-t{margin:0 0 8px}
+.nx-campo{display:block;margin:0 0 10px}.nx-campo>span{display:block;font-weight:700;margin-bottom:4px}
+.nx-campo .inp{width:100%;min-width:0;min-height:46px;font-size:16px;box-sizing:border-box}
+.nx-soma{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}.nx-soma input{width:22px;height:22px;flex:none}
+.nx-erro{color:#ff8a8a;font-weight:700;margin:6px 0;min-height:0;overflow-wrap:anywhere}.nx-erro:empty{display:none}
+.nx-form-btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.nx-form-btns .btn{min-height:50px}
 /* Início compacto (06/11/2026): as cores seguem o tema de #app-content */
 .ih{display:flex;flex-direction:column;gap:9px;padding:10px 12px 18px;color:var(--text);max-width:640px;margin:0 auto}
 .ih-col{display:flex;flex-direction:column;gap:9px;min-width:0}
@@ -3491,7 +3507,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <!-- Supabase e jsQR carregados no boot (essenciais) -->
 <script defer src="js/vendor/jsQR-1.4.0.js"></script>  <!-- 27/11/2026: era da CDN e, com sinal fraco, segurava a abertura do app (os scripts seguintes esperam este) -->
 <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-<script defer src="js/api.js?v=684"></script>
+<script defer src="js/api.js?v=686"></script>
 <script defer src="js/db.js?v=684"></script>
 <script defer src="js/nfce.js?v=684"></script>
 <script defer src="js/sefaz.js?v=684"></script>
@@ -3503,8 +3519,9 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <script defer src="js/editor-foto.js?v=684"></script>
 <script defer src="js/lote-notas.js?v=684"></script>
 <script defer src="js/excel.js?v=684"></script>
-<script defer src="js/custo-folha.js?v=684"></script>
-<script defer src="js/gestor.js?v=684"></script>
+<script defer src="js/custo-folha.js?v=686"></script>
+<script defer src="js/notas-extras.js?v=686"></script>
+<script defer src="js/gestor.js?v=686"></script>
 <script defer src="js/frota.js?v=684"></script>
 <script defer src="js/frota-painel.js?v=684"></script>
 <script defer src="js/frota-planilha.js?v=684"></script>
@@ -3526,7 +3543,7 @@ body.tem-voltar-rodape #btn-inicio-rodape:active{transform:scale(.96)}
 <script defer src="js/svelte-perfil.js?v=684"></script>
 <!-- 13/11/2026: Petermann Documentos -->
 <script defer src="js/svelte-documentos.js?v=684"></script>
-<script defer src="js/app.js?v=684"></script>
+<script defer src="js/app.js?v=686"></script>
 <script defer src="js/instalar.js?v=684"></script>
 
 <!-- Service Worker — com auto-atualização -->

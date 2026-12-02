@@ -1210,7 +1210,8 @@ function _itensMenu() {
   }
   if (_veEquipe()) {
     itens.push({ g:'equipe', view:'equipe', ico:'👥', lbl:'Equipe', sub:'gastos, pessoas e relatórios', fixaSub:true });
-    itens.push({ g:'equipe', acao:'abrirCustoFolhaPeloMenu()', ico:'💼', lbl:'Custo da folha', sub:'lançar o valor do mês de cada pessoa' });
+    itens.push({ g:'equipe', acao:'abrirCustoFolhaPeloMenu()', ico:'💼', lbl:'Custo da folha', sub:'lançar o total da folha do mês' });
+    itens.push({ g:'equipe', acao:'abrirNotasExtrasPeloMenu()', ico:'📁', lbl:'Notas extras', sub:'despesas lançadas à mão para o faturamento' });
   }
   if (_ehGestorOuAdmin()) {
     itens.push({ g:'equipe', acao:'abrirDecisoes()', ico:'📋', lbl:'Fila de decisões', sub:'tudo o que espera por você, do mais antigo ao mais novo' });
@@ -1421,6 +1422,12 @@ function abrirFechamentoPeloMenu() {
    switchView, que já desenha a Equipe. */
 function abrirCustoFolhaPeloMenu() {
   window.Gestor?.pedirCustoFolha();
+  switchView('equipe');
+}
+
+/* Notas extras (01/12/2026): mesmo caminho do atalho acima; a pasta abre no mês que a Equipe está mostrando. */
+function abrirNotasExtrasPeloMenu() {
+  window.Gestor?.pedirNotasExtras();
   switchView('equipe');
 }
 
