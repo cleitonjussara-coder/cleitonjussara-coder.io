@@ -13,7 +13,3 @@ package-lock.json
 .claude/
 .mcp.json
 .htaccess
-# Os testes de scripts/testar-*.js recortam trechos do código por texto exato;
-# formatar estes dois quebra 4 deles. Só entram quando os testes forem reescritos.
-rda-rdm-app/js/app.js
-rda-rdm-app/index.html

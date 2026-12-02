@@ -39,7 +39,7 @@ const COMUM = `
 /* ── 1. Revisar na própria foto ─────────────────────────── */
 function revisao({ papel = 'gestor' } = {}) {
   const overlay = html.slice(
-    html.indexOf('<div id="foto-viewer-overlay"'),
+    html.search(/<div\s+id="foto-viewer-overlay"/),
     html.indexOf('<!-- ═══════════ MODAL TRANSFERIR PENDÊNCIA')
   );
   const botoes = (id) =>
@@ -297,7 +297,7 @@ async function parteRevisao() {
   /* 01/12/2026: as faixas "Instalar o app" e "Versão nova" cobriam os botões da revisão */
   const I = revisao();
   const regra = I.w.document.createElement('style');
-  regra.textContent = (html.match(/^[^\n{]*#instalar-faixa[^\n{]*\{display:none\}/gm) || []).join('\n');
+  regra.textContent = (html.match(/[^{}]*#instalar-faixa[^{}]*\{\s*display:\s*none;?\s*\}/g) || []).join('\n');
   I.w.document.head.appendChild(regra);
   I.w.document.body.insertAdjacentHTML(
     'beforeend',

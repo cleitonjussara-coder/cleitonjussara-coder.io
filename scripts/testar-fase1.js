@@ -290,7 +290,7 @@ function fila() {
   confere((texto().match(/sem anexo/g) || []).length === 6, 'cada cartão mantém o motivo e o lugar do anexo');
   const agir = trecho('function agirDecisao(i) {', '/* abre a ficha da pessoa');
   confere(
-    /abrirPendencias\(x\.dono\)/.test(agir) && /tipo: 'corrigir', dono: k/.test(app),
+    /abrirPendencias\(x\.dono\)/.test(agir) && /tipo: 'corrigir',\s*dono: k/.test(app),
     'a fila passa a pessoa do item'
   );
 }
