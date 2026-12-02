@@ -71,6 +71,16 @@ class AdminController extends Controller
     }
 
     /**
+     * GET /admin/dominio — vencimento do domínio do app (01/12/2026): quadro no Perfil e aviso no sino.
+     */
+    public function dominio(Request $r, \App\Services\Dominio $d): JsonResponse
+    {
+        abort_unless($r->user()?->manutencao(), 403, 'Só gestor ou admin acessa a manutenção do servidor');
+
+        return response()->json($d->situacao());
+    }
+
+    /**
      * POST /admin/migrar — roda as migrações pendentes NO SERVIDOR.
      * É o "php artisan migrate --force" de quem não tem terminal lá: o banco
      * (SQLite) é um arquivo na hospedagem, então a migração tem que rodar

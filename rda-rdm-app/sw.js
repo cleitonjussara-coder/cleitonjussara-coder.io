@@ -46,6 +46,7 @@ const SHELL   = [
   './js/repasses-equipe.js',
   './js/fechamento.js',
   './js/revisao.js',
+  './js/dominio.js',
   './js/busca.js',
   './topo.png?v=188',
   './fundo.jpg?v=1',

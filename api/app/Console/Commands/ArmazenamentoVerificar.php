@@ -45,6 +45,14 @@ class ArmazenamentoVerificar extends Command
             return self::SUCCESS;
         }
 
+        /* 01/12/2026: aproveita o mesmo cron para conferir o vencimento do domínio; falha ali não pode calar os
+           avisos de disco abaixo. */
+        try {
+            $this->call('dominio:verificar');
+        } catch (\Throwable $e) {
+            Log::warning('dominio: não consegui conferir ('.$e->getMessage().')');
+        }
+
         $dia = now(PontoCalculo::TZ)->format('Y-m-d');
         $detalhe = $resumo."\n\n"
             .'Crescimento: '.($t['por_mes'] !== null ? $mb(max(0, $t['por_mes'])).' por mês' : 'ainda sem histórico')

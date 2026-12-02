@@ -155,6 +155,7 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::post('/admin/migrar', [AdminController::class, 'migrar']);
     Route::get('/admin/armazenamento', [AdminController::class, 'armazenamento']);   // monitoramento de disco (21/09/2026)
     Route::get('/admin/saude', [AdminController::class, 'saude']);   // cartão Saúde do sistema no Perfil (06/11/2026)
+    Route::get('/admin/dominio', [AdminController::class, 'dominio']);   // vencimento do domínio do app (01/12/2026)
 
     /* frota: veículos + registros de km (16/09/2026) */
     Route::get('/veiculos', [FrotaController::class, 'veiculos']);

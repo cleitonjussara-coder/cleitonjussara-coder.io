@@ -574,6 +574,7 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     migrar: () => req('POST', '/admin/migrar', { timeout: 120_000 }),
     armazenamento: () => req('GET', '/admin/armazenamento'),   // espaço em disco (21/09/2026)
     saude: () => req('GET', '/admin/saude'),   // cartão Saúde do sistema (06/11/2026)
+    dominio: () => req('GET', '/admin/dominio', { timeout: 20_000 }),   // vencimento do domínio (01/12/2026)
   };
 
   /* Fechamento de mês (06/11/2026): cada escrita devolve o quadro inteiro, já atualizado. */

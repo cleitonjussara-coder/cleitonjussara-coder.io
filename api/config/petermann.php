@@ -56,6 +56,11 @@ return [
         'max_dia' => (int) env('ALERTA_MAX_DIA', 20),
     ],
 
+    /* Vencimento do domínio (01/12/2026): conferido no Registro.br pelo dominio:verificar. */
+    'dominio' => [
+        'nome' => env('DOMINIO_APP', 'pmservicosagronomicos.com.br'),
+    ],
+
     /* Monitoramento do armazenamento (21/09/2026): ARMAZENAMENTO_LIMITE_MB é um
        teto de alerta (o plano é ilimitado; 0 = sem teto, sem %). O cron
        armazenamento:verificar avisa por e-mail nos percentuais abaixo. */
