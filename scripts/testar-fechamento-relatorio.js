@@ -7,12 +7,35 @@ const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const JS = path.join(__dirname, '..', 'rda-rdm-app', 'js');
-const fonte = n => fs.readFileSync(path.join(JS, n), 'utf8');
+const fonte = (n) => fs.readFileSync(path.join(JS, n), 'utf8');
 let falhas = 0;
-const confere = (ok, texto) => { console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`); if (!ok) falhas++; };
+const confere = (ok, texto) => {
+  console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`);
+  if (!ok) falhas++;
+};
 
-const nota = (id, valor, campos = {}) => ({ id, user_id: 'u1', tipo: 'RDM', subtipo: 'Outros', valor, data: '2026-10-20', mes: 10, ano: 2026, deleted: false, pagamento: null, ...campos });
-const reter = n => ({ id: n.id, user_id: n.user_id, ano: n.ano, mes: n.mes, valor: n.valor, tipo: n.tipo, pagamento: n.pagamento });
+const nota = (id, valor, campos = {}) => ({
+  id,
+  user_id: 'u1',
+  tipo: 'RDM',
+  subtipo: 'Outros',
+  valor,
+  data: '2026-10-20',
+  mes: 10,
+  ano: 2026,
+  deleted: false,
+  pagamento: null,
+  ...campos,
+});
+const reter = (n) => ({
+  id: n.id,
+  user_id: n.user_id,
+  ano: n.ano,
+  mes: n.mes,
+  valor: n.valor,
+  tipo: n.tipo,
+  pagamento: n.pagamento,
+});
 
 function montar({ aguardando = [], online = true, guardada = [], falhaServidor = false } = {}) {
   const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'outside-only' });
@@ -23,10 +46,15 @@ function montar({ aguardando = [], online = true, guardada = [], falhaServidor =
   const cel = ({ r, c }) => `${String.fromCharCode(65 + c)}${r + 1}`;
   w.XLSX = {
     utils: {
-      encode_cell: cel, encode_col: c => String.fromCharCode(65 + c),
-      encode_range: ({ s, e }) => `${cel(s)}:${cel(e)}`, decode_range: x => x,
-      book_new: () => ({ abas: {} }), book_append_sheet: (wb, ws, nome) => { wb.abas[nome] = ws; },
-      aoa_to_sheet: linhas => ({ linhas }),
+      encode_cell: cel,
+      encode_col: (c) => String.fromCharCode(65 + c),
+      encode_range: ({ s, e }) => `${cel(s)}:${cel(e)}`,
+      decode_range: (x) => x,
+      book_new: () => ({ abas: {} }),
+      book_append_sheet: (wb, ws, nome) => {
+        wb.abas[nome] = ws;
+      },
+      aoa_to_sheet: (linhas) => ({ linhas }),
     },
     writeFile: (wb, nome) => arquivos.push({ wb, nome }),
   };
@@ -44,12 +72,29 @@ function montar({ aguardando = [], online = true, guardada = [], falhaServidor =
     var $ = id => document.getElementById(id);
     var _ehGestorOuAdmin = () => true;
   `);
-  w.DB = { getMeta: async k => meta[k], setMeta: async (k, v) => { meta[k] = v; } };
-  w.sbAguardando = async () => { if (falhaServidor) throw new Error('fora do ar'); return { notas: aguardando }; };
-  w.eval('var sb = { fechamento: { aguardando: () => window.sbAguardando(), lista: async () => ({ fechados: [] }) } };');
+  w.DB = {
+    getMeta: async (k) => meta[k],
+    setMeta: async (k, v) => {
+      meta[k] = v;
+    },
+  };
+  w.sbAguardando = async () => {
+    if (falhaServidor) throw new Error('fora do ar');
+    return { notas: aguardando };
+  };
+  w.eval(
+    'var sb = { fechamento: { aguardando: () => window.sbAguardando(), lista: async () => ({ fechados: [] }) } };'
+  );
   w.eval(fonte('fechamento.js'));
   w.eval(fonte('excel.js'));
-  { const app = fonte('app.js'); w.eval(app.slice(app.indexOf('const CATEGORIAS_CV = ['), app.indexOf('/* ─── Resumo de gastos e saldo devedor')).replace(/^const /gm, 'var ')); }   // a ficha usa as categorias do app.js
+  {
+    const app = fonte('app.js');
+    w.eval(
+      app
+        .slice(app.indexOf('const CATEGORIAS_CV = ['), app.indexOf('/* ─── Resumo de gastos e saldo devedor'))
+        .replace(/^const /gm, 'var ')
+    );
+  } // a ficha usa as categorias do app.js
   w.eval(fonte('gestor.js') + ';window.Gestor = Gestor;');
   return { w, arquivos, meta };
 }
@@ -66,7 +111,11 @@ function comExportacoes(w, notas, user) {
     ${a.slice(i, f)}; window.exportCSV = exportCSV; window.exportExcel = exportExcel;`);
 }
 
-const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c.v).join(' | ');
+const textoDe = (ws) =>
+  Object.values(ws)
+    .filter((c) => c && c.t === 's')
+    .map((c) => c.v)
+    .join(' | ');
 
 (async () => {
   const presa = nota('presa', 287.49);
@@ -77,12 +126,25 @@ const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c
   {
     const { w } = montar();
     const F = w.Fechamento;
-    confere(F.frase([presa, nota('x', 0)], 'nesta planilha') === '2 notas (R$ 287,49) aguardam conferência e não entram nesta planilha', 'plural, igual ao servidor');
-    confere(F.frase([presa], 'neste relatório') === '1 nota (R$ 287,49) aguarda conferência e não entra neste relatório', 'singular');
+    confere(
+      F.frase([presa, nota('x', 0)], 'nesta planilha') ===
+        '2 notas (R$ 287,49) aguardam conferência e não entram nesta planilha',
+      'plural, igual ao servidor'
+    );
+    confere(
+      F.frase([presa], 'neste relatório') === '1 nota (R$ 287,49) aguarda conferência e não entra neste relatório',
+      'singular'
+    );
     const a = F.avisos([presa, velha].map(reter), { ano: 2026 });
-    confere(a.length === 2 && /de anos anteriores aguarda conferência e não entra no saldo do ano anterior/.test(a[1]), 'o saldo trazido tem frase própria');
+    confere(
+      a.length === 2 && /de anos anteriores aguarda conferência e não entra no saldo do ano anterior/.test(a[1]),
+      'o saldo trazido tem frase própria'
+    );
     confere(F.avisos([presa].map(reter), { ano: 2026, mes: 9 }).length === 0, 'mês do relatório sem a nota: sem aviso');
-    confere(F.avisos([nota('e', 9, { pagamento: 'empresa' })].map(reter), { ano: 2026 }).length === 0, 'Faturamento não conta no aviso de colaborador');
+    confere(
+      F.avisos([nota('e', 9, { pagamento: 'empresa' })].map(reter), { ano: 2026 }).length === 0,
+      'Faturamento não conta no aviso de colaborador'
+    );
     confere(F.avisos([presa].map(reter), { ano: 2026, ids: ['outro'] }).length === 0, 'nota de outra pessoa não conta');
   }
 
@@ -90,23 +152,31 @@ const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c
   {
     const { w, arquivos } = montar({ aguardando: [presa, velha].map(reter) });
     comExportacoes(w, [normal, presa], { id: 'u1', nome: 'Ana' });
-    w.Gestor.aberturaAnual = async (_sb, _id, _ano, fora) => { w.foraRecebido = fora; return { RDM: 0, RDA: 0 }; };
+    w.Gestor.aberturaAnual = async (_sb, _id, _ano, fora) => {
+      w.foraRecebido = fora;
+      return { RDM: 0, RDA: 0 };
+    };
     await w.exportExcel();
     const resumo = arquivos[0].wb.abas.RESUMO;
     const t = textoDe(resumo);
     confere(/1 nota \(R\$ 287,49\) aguarda conferência e não entra nesta planilha/.test(t), 'o RESUMO avisa');
     confere(/de anos anteriores aguarda/.test(t), 'e fala do saldo trazido');
-    const out = Object.values(resumo).find(c => c && c.v === 'Out');
-    const linha = Object.keys(resumo).find(k => resumo[k] === out).slice(1);
+    const out = Object.values(resumo).find((c) => c && c.v === 'Out');
+    const linha = Object.keys(resumo)
+      .find((k) => resumo[k] === out)
+      .slice(1);
     confere(resumo[`B${linha}`].v === 100, `outubro soma só o que entra (deu ${resumo[`B${linha}`].v})`);
-    confere(resumo['!autofilter'].ref.startsWith('A6:'), `o filtro acompanha o cabeçalho (${resumo['!autofilter'].ref})`);
+    confere(
+      resumo['!autofilter'].ref.startsWith('A6:'),
+      `o filtro acompanha o cabeçalho (${resumo['!autofilter'].ref})`
+    );
     confere(w.foraRecebido.has('velha'), 'a abertura do ano recebe quem ficou de fora');
     confere(w.notasApp.length === 2, 'a lista da tela continua com a nota');
 
     await w.exportCSV();
     const linhas = arquivos[1].wb.abas.Out.linhas;
     confere(linhas[1][0] === '1 nota (R$ 287,49) aguarda conferência e não entra neste arquivo', 'o CSV avisa');
-    confere(linhas.filter(l => l[0] === 'RDM').length === 1, 'e tem uma nota só');
+    confere(linhas.filter((l) => l[0] === 'RDM').length === 1, 'e tem uma nota só');
   }
   {
     const { w, arquivos } = montar();
@@ -124,12 +194,15 @@ const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c
     confere((await w.Fechamento.aguardando()).length === 1, 'offline usa a guardada');
     const b = montar({ falhaServidor: true, guardada: [reter(presa)] });
     confere((await b.w.Fechamento.aguardando()).length === 1, 'servidor fora do ar usa a guardada');
-    const c = montar({ aguardando: [] , guardada: [reter(presa)] });
+    const c = montar({ aguardando: [], guardada: [reter(presa)] });
     confere((await c.w.Fechamento.aguardando()).length === 0, 'com rede vale a do servidor: conferida sai');
     confere((await c.w.DB.getMeta('notas_aguardando')).length === 0, 'e a guardada acompanha');
   }
 
-  const colabs = [{ id: 'u1', nome: 'Ana', email: 'a@x', role: 'colaborador', regime: 'rdm_rda', nucleo: 'N1' }, { id: 'c1', nome: 'Bia', email: 'b@x', role: 'colaborador', regime: 'cv', nucleo: 'N1' }];
+  const colabs = [
+    { id: 'u1', nome: 'Ana', email: 'a@x', role: 'colaborador', regime: 'rdm_rda', nucleo: 'N1' },
+    { id: 'c1', nome: 'Bia', email: 'b@x', role: 'colaborador', regime: 'cv', nucleo: 'N1' },
+  ];
   const ncv = nota('cv-ok', 100, { user_id: 'c1', pagamento: 'cv' });
   const presaCv = nota('cv-presa', 30, { user_id: 'c1', pagamento: 'cv' });
   const deSetembro = nota('rdm-out', 40, { data: '2026-09-20', mes: 9 });
@@ -138,28 +211,50 @@ const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c
   console.log('Excel da equipe');
   {
     const { w, arquivos } = montar({ aguardando: [presa, presaCv, deSetembro].map(reter) });
-    const local = { notas: { list: async () => todas }, repasses: { list: async () => [] }, colaboradores: { list: async () => colabs } };
+    const local = {
+      notas: { list: async () => todas },
+      repasses: { list: async () => [] },
+      colaboradores: { list: async () => colabs },
+    };
     await w.Gestor.exportEquipeExcel(local, { nome: 'Gestor' }, 10, 2026);
     const ws = arquivos[0].wb.abas.EQUIPE;
     const t = textoDe(ws);
-    confere(/2 notas \(R\$ 317,49\) aguardam conferência e não entram neste relatório/.test(t), 'avisa com a soma da equipe');
+    confere(
+      /2 notas \(R\$ 317,49\) aguardam conferência e não entram neste relatório/.test(t),
+      'avisa com a soma da equipe'
+    );
     confere(/1 nota \(R\$ 40,00\) de meses anteriores aguarda/.test(t), 'e fala do saldo trazido');
-    const cab = Object.keys(ws).find(k => ws[k]?.v === 'Núcleo').slice(1);
+    const cab = Object.keys(ws)
+      .find((k) => ws[k]?.v === 'Núcleo')
+      .slice(1);
     const lin = Number(cab) + 1;
     confere(ws[`D${lin}`].v === 100, `gasto RDM de Ana sem a nota (deu ${ws[`D${lin}`].v})`);
     confere(ws[`C${lin}`].v === 0, `anterior sem a nota de setembro (deu ${ws[`C${lin}`].v})`);
-    const cvCab = Object.keys(ws).find(k => ws[k]?.v === 'Cartão Ano Anterior').slice(1);
-    confere(ws[`E${Number(cvCab) + 1}`].v === 100, `C.V.: gasto do cartão sem a nota (deu ${ws[`E${Number(cvCab) + 1}`].v})`);
+    const cvCab = Object.keys(ws)
+      .find((k) => ws[k]?.v === 'Cartão Ano Anterior')
+      .slice(1);
+    confere(
+      ws[`E${Number(cvCab) + 1}`].v === 100,
+      `C.V.: gasto do cartão sem a nota (deu ${ws[`E${Number(cvCab) + 1}`].v})`
+    );
   }
   {
     const { w, arquivos } = montar({ aguardando: [reter(presa)] });
-    const local = { notas: { list: async () => todas }, repasses: { list: async () => [] }, colaboradores: { list: async () => colabs } };
+    const local = {
+      notas: { list: async () => todas },
+      repasses: { list: async () => [] },
+      colaboradores: { list: async () => colabs },
+    };
     await w.Gestor.exportEquipeExcel(local, { nome: 'Gestor' }, 10, 2026, ['c1']);
     confere(!/aguarda/.test(textoDe(arquivos[0].wb.abas.EQUIPE)), 'quem não foi marcado no seletor não entra no aviso');
   }
   {
     const { w, arquivos } = montar();
-    const local = { notas: { list: async () => todas }, repasses: { list: async () => [] }, colaboradores: { list: async () => colabs } };
+    const local = {
+      notas: { list: async () => todas },
+      repasses: { list: async () => [] },
+      colaboradores: { list: async () => colabs },
+    };
     await w.Gestor.exportEquipeExcel(local, { nome: 'Gestor' }, 10, 2026);
     const ws = arquivos[0].wb.abas.EQUIPE;
     confere(!/aguarda/.test(textoDe(ws)), 'sem pendência não há aviso');
@@ -168,35 +263,54 @@ const textoDe = ws => Object.values(ws).filter(c => c && c.t === 's').map(c => c
 
   console.log('Ficha da Equipe');
   {
-    const ficha = async aguardando => {
+    const ficha = async (aguardando) => {
       const { w } = montar({ aguardando });
       const colab = { id: 'u1', nome: 'Ana', email: 'a@x', role: 'colaborador', regime: 'rdm_rda' };
-      const lista = async q => [normal, presa].filter(n => (!q.mes || n.mes === q.mes));
-      const sb = { notas: { list: lista }, repasses: { list: async () => [] }, colaboradores: { get: async () => colab } };
+      const lista = async (q) => [normal, presa].filter((n) => !q.mes || n.mes === q.mes);
+      const sb = {
+        notas: { list: lista },
+        repasses: { list: async () => [] },
+        colaboradores: { get: async () => colab },
+      };
       const el = w.document.createElement('div');
       w.document.body.appendChild(el);
       w.Gestor.abrir('u1');
-      await w.Gestor.renderDashboard(el, sb, { id: 'g1', role: 'gestor', nome: 'Gestor' }, () => {}, { mes: 10, ano: 2026 });
+      await w.Gestor.renderDashboard(el, sb, { id: 'g1', role: 'gestor', nome: 'Gestor' }, () => {}, {
+        mes: 10,
+        ano: 2026,
+      });
       return el;
     };
     const com = await ficha([reter(presa)]);
     const t = com.textContent.replace(/\s+/g, ' ');
     confere(/1 nota \(R\$ 287,49\) aguarda conferência e não entra na planilha/.test(t), 'avisa a divergência');
-    confere(com.querySelector('.cdet-bal-val').textContent.includes('387,49'), `e o saldo segue real (${com.querySelector('.cdet-bal-val').textContent})`);
+    confere(
+      com.querySelector('.cdet-bal-val').textContent.includes('387,49'),
+      `e o saldo segue real (${com.querySelector('.cdet-bal-val').textContent})`
+    );
     const sem = await ficha([]);
     confere(!/aguarda conferência/.test(sem.textContent), 'sem pendência a ficha não avisa');
     const deOutro = await ficha([reter(nota('y', 9, { user_id: 'outra' }))]);
     confere(!/aguarda conferência/.test(deOutro.textContent), 'nota de outra pessoa não avisa nesta ficha');
     const doAnoSeguinte = await ficha([reter(nota('z', 9, { ano: 2027, data: '2027-01-02', mes: 1 }))]);
-    confere(!/aguarda conferência/.test(doAnoSeguinte.textContent), 'nota de ano depois do aberto não muda esta planilha');
+    confere(
+      !/aguarda conferência/.test(doAnoSeguinte.textContent),
+      'nota de ano depois do aberto não muda esta planilha'
+    );
     /* 06/11/2026: Faturamento fica fora do saldo da ficha e da planilha do colaborador, então não cria diferença entre os dois */
     const faturamento = reter(nota('fat', 500, { pagamento: 'empresa' }));
     const soFaturamento = await ficha([faturamento]);
     confere(!/aguarda conferência/.test(soFaturamento.textContent), 'nota de Faturamento retida não avisa');
     const misturadas = (await ficha([reter(presa), faturamento])).textContent.replace(/\s+/g, ' ');
-    confere(/1 nota \(R\$ 287,49\) aguarda conferência e não entra na planilha/.test(misturadas), 'com as duas, conta só a que muda a planilha');
+    confere(
+      /1 nota \(R\$ 287,49\) aguarda conferência e não entra na planilha/.test(misturadas),
+      'com as duas, conta só a que muda a planilha'
+    );
   }
 
   console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo');
   process.exit(falhas ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

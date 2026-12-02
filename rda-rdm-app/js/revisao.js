@@ -16,12 +16,15 @@ window.Revisao = (() => {
   const vale = () => _corrigeNotaDeOutro();
   const ativa = () => !!r;
   const corrigindo = () => !!r?.corrigindo;
-  const nota = id => { const n = _notaPorId(id); return n ? { ...n, ...(r?.salvas.get(id) || {}) } : r?.salvas.get(id) || null; };
+  const nota = (id) => {
+    const n = _notaPorId(id);
+    return n ? { ...n, ...(r?.salvas.get(id) || {}) } : r?.salvas.get(id) || null;
+  };
 
   /* todas as notas visíveis na tela, na ordem em que aparecem — inclusive as sem anexo, que só têm o ✏️ */
   function sequencia(id) {
     const ids = [];
-    document.querySelectorAll('[onclick*="verFoto("], [onclick*="editarNota("]').forEach(el => {
+    document.querySelectorAll('[onclick*="verFoto("], [onclick*="editarNota("]').forEach((el) => {
       if (!el.offsetParent || el.closest('#foto-viewer-overlay')) return;
       const oc = el.getAttribute('onclick') || '';
       const m = /(?:verFoto|editarNota)\('([^']+)'\)/.exec(oc);
@@ -34,13 +37,28 @@ window.Revisao = (() => {
 
   /* quem tem a própria lista (resumo do fechamento): revisa nessa ordem e é avisado ao fechar */
   async function abrir(ids, id, aoFechar) {
-    r = { ids: [...ids], i: Math.max(0, ids.indexOf(id)), aoFechar, corrigindo: false, salva: false, salvas: new Map() };
+    r = {
+      ids: [...ids],
+      i: Math.max(0, ids.indexOf(id)),
+      aoFechar,
+      corrigindo: false,
+      salva: false,
+      salvas: new Map(),
+    };
     await verFoto(r.ids[r.i], true);
   }
 
   /* chamado pelo verFoto a cada nota mostrada */
   function mostrar(id, seq) {
-    if (!r) r = { ids: seq?.length ? [...seq] : [id], i: 0, aoFechar: null, corrigindo: false, salva: false, salvas: new Map() };
+    if (!r)
+      r = {
+        ids: seq?.length ? [...seq] : [id],
+        i: 0,
+        aoFechar: null,
+        corrigindo: false,
+        salva: false,
+        salvas: new Map(),
+      };
     if (!r.ids.includes(id)) r.ids = [id];
     r.i = r.ids.indexOf(id);
     pintar(id);
@@ -49,7 +67,7 @@ window.Revisao = (() => {
   async function ir(passo) {
     if (!r || r.corrigindo) return;
     for (let i = r.i + passo; i >= 0 && i < r.ids.length; i += passo) {
-      if (!nota(r.ids[i])) continue;   // sumiu da lista (apagada em outro aparelho)
+      if (!nota(r.ids[i])) continue; // sumiu da lista (apagada em outro aparelho)
       r.i = i;
       await verFoto(r.ids[i], true);
       return;
@@ -59,8 +77,12 @@ window.Revisao = (() => {
   function corrigir() {
     if (!r || r.corrigindo) return;
     const id = r.ids[r.i];
-    if (!_notaPorId(id)) { toast('Nota não encontrada', 'err'); return; }
-    r.corrigindo = true; r.salva = false;
+    if (!_notaPorId(id)) {
+      toast('Nota não encontrada', 'err');
+      return;
+    }
+    r.corrigindo = true;
+    r.salva = false;
     $('foto-viewer-overlay').style.display = 'none';
     editarNota(id);
   }
@@ -86,7 +108,8 @@ window.Revisao = (() => {
     setTimeout(async () => {
       if (r !== estado) return;
       const salva = r.salva;
-      r.corrigindo = false; r.salva = false;
+      r.corrigindo = false;
+      r.salva = false;
       if (salva && r.i < r.ids.length - 1) return ir(1);
       if (salva) toast('Corrigida. Essa era a última nota.');
       await verFoto(r.ids[r.i], true);
@@ -103,7 +126,10 @@ window.Revisao = (() => {
   }
 
   /* o visualizador passou a mostrar outra coisa (recibo, anexo compartilhado): sai do modo revisão sem chamar ninguém */
-  function sair() { r = null; limparTela(); }
+  function sair() {
+    r = null;
+    limparTela();
+  }
 
   function limparTela() {
     $('foto-viewer-overlay')?.classList.remove('revisao');
@@ -119,19 +145,26 @@ window.Revisao = (() => {
     ov.classList.add('revisao');
     document.body.classList.add('revisao-aberta');
     _recalcularDuplicatas(null, [n]);
-    const dono = _ehNotaDeOutroUsuario(n) ? _rotuloProprietario(n) : (user?.nome || 'Você');
-    const mes = String(n.data || '').slice(0, 7).split('-');
+    const dono = _ehNotaDeOutroUsuario(n) ? _rotuloProprietario(n) : user?.nome || 'Você';
+    const mes = String(n.data || '')
+      .slice(0, 7)
+      .split('-');
     const quando = mes.length === 2 ? ` · ${MESES[Number(mes[1]) - 1] || mes[1]} ${mes[0]}` : '';
-    $('rev-topo').innerHTML = `<div class="rev-quem"><b>Revisando · ${esc(dono)}</b><span>Nota ${r.i + 1} de ${r.ids.length}${esc(quando)}</span></div>
+    $('rev-topo').innerHTML =
+      `<div class="rev-quem"><b>Revisando · ${esc(dono)}</b><span>Nota ${r.i + 1} de ${r.ids.length}${esc(quando)}</span></div>
       <button type="button" class="rev-ico" data-rev="baixar" aria-label="Baixar o anexo" title="Baixar" onclick="baixarFotoViewer()">⬇</button>
       <button type="button" class="rev-ico" data-rev="enviar" aria-label="Compartilhar o anexo" title="Compartilhar" onclick="compartilharFotoViewer()">↗</button>
       <button type="button" class="rev-ico" data-rev="fechar" aria-label="Fechar a revisão" onclick="fecharFotoViewer()">✕</button>`;
     const linha = (rotulo, valor) => `<div class="rev-linha"><span>${rotulo}</span><b>${esc(valor || '—')}</b></div>`;
-    const categoria = [n.tipo, n.subtipo].filter(Boolean).join(' · ') + (n.pagamento === 'empresa' ? ' · pago pela empresa' : n.pagamento === 'cv' ? ' · cartão' : '');
+    const categoria =
+      [n.tipo, n.subtipo].filter(Boolean).join(' · ') +
+      (n.pagamento === 'empresa' ? ' · pago pela empresa' : n.pagamento === 'cv' ? ' · cartão' : '');
     const viu = _motivosDaNota(n);
     const pode = !_ehContabilidade() && _podeAvisarCorrecao(n);
-    const primeira = r.i <= 0, ultima = r.i >= r.ids.length - 1;
-    $('rev-painel').innerHTML = `<div class="rev-topo-valor"><b>${Number(n.valor) > 0 ? brl(n.valor) : 'sem valor'}</b><span>${esc(fmtData(n.data))}</span></div>
+    const primeira = r.i <= 0,
+      ultima = r.i >= r.ids.length - 1;
+    $('rev-painel').innerHTML =
+      `<div class="rev-topo-valor"><b>${Number(n.valor) > 0 ? brl(n.valor) : 'sem valor'}</b><span>${esc(fmtData(n.data))}</span></div>
       ${linha('Fornecedor', n.razao_social)}
       ${linha('CNPJ', n.cnpj ? BrasilAPI.formatar(n.cnpj) : '')}
       ${linha('Número', n.numero)}
@@ -157,10 +190,31 @@ window.Revisao = (() => {
     if (k === 'Escape') fecharFotoViewer();
     else if (k === 'ArrowLeft') ir(-1);
     else if (k === 'ArrowRight') ir(1);
-    else if (k.toLowerCase() === 'c') { e.preventDefault(); corrigir(); }
-    else if (k.toLowerCase() === 'p') { e.preventDefault(); pedir(); }
+    else if (k.toLowerCase() === 'c') {
+      e.preventDefault();
+      corrigir();
+    } else if (k.toLowerCase() === 'p') {
+      e.preventDefault();
+      pedir();
+    }
     return true;
   }
 
-  return { vale, ativa, corrigindo, sequencia, abrir, mostrar, ir, corrigir, pedir, salvou, formFechou, fechou, sair, limparTela, tecla };
+  return {
+    vale,
+    ativa,
+    corrigindo,
+    sequencia,
+    abrir,
+    mostrar,
+    ir,
+    corrigir,
+    pedir,
+    salvou,
+    formFechou,
+    fechou,
+    sair,
+    limparTela,
+    tecla,
+  };
 })();

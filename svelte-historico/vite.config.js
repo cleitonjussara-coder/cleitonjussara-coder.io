@@ -1,8 +1,8 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import path from 'path'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import path from 'path';
 
-const dirname = import.meta.dirname
+const dirname = import.meta.dirname;
 
 /* Build de biblioteca, igual ao svelte-ajuda/ — vira um IIFE só, direto em
    rda-rdm-app/js/, sem precisar de Node na Locaweb nem mexer no publicar.sh. */
@@ -25,4 +25,4 @@ export default defineConfig({
       output: { assetFileNames: 'svelte-historico.[ext]' },
     },
   },
-})
+});

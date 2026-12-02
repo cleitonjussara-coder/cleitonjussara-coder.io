@@ -4,5 +4,8 @@
     "eslint": "^10.8.0",
     "globals": "^17.8.0",
     "jsdom": "^30.0.0"
+  },
+  "scripts": {
+    "lint": "eslint --no-warn-ignored --quiet js/*.js sw.js"
   }
 }

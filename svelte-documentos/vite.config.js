@@ -1,8 +1,8 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import path from 'path'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import path from 'path';
 
-const dirname = import.meta.dirname
+const dirname = import.meta.dirname;
 
 /* O build vai para rda-rdm-app/js/svelte-documentos.js (como o svelte-arquivos). emptyOutDir fica false: true apagaria os outros bundles do app. */
 export default defineConfig({
@@ -24,4 +24,4 @@ export default defineConfig({
       output: { assetFileNames: 'svelte-documentos.[ext]' },
     },
   },
-})
+});

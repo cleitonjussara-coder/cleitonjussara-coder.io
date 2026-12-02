@@ -7,7 +7,9 @@ window.BrasilAPI = (() => {
   const MEM = {};
 
   function limpar(cnpj) {
-    return String(cnpj || '').replace(/\D/g, '').padStart(14, '0');
+    return String(cnpj || '')
+      .replace(/\D/g, '')
+      .padStart(14, '0');
   }
 
   function formatar(cnpj) {
@@ -15,7 +17,7 @@ window.BrasilAPI = (() => {
     /* 21/10/2026: zero não é CNPJ — limpar('') devolve 14 zeros, e a nota sem CNPJ voltava para o formulário como "00000000000000" */
     if (/^0+$/.test(c)) return '';
     if (c.length !== 14) return cnpj || '';
-    return `${c.slice(0,2)}.${c.slice(2,5)}.${c.slice(5,8)}/${c.slice(8,12)}-${c.slice(12,14)}`;
+    return `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12, 14)}`;
   }
 
   /* Coluna "CNPJ da nota" das planilhas: o CNPJ formatado; sem CNPJ (vazio ou só zeros) a razão social, se vier, ou vazio —
@@ -39,8 +41,14 @@ window.BrasilAPI = (() => {
     if (sb && navigator.onLine) {
       try {
         const data = await sb.cnpj.get(c);
-        if (data && data.cnae) { MEM[c] = data; return data; }
-        if (data && !navigator.onLine) { MEM[c] = data; return data; }
+        if (data && data.cnae) {
+          MEM[c] = data;
+          return data;
+        }
+        if (data && !navigator.onLine) {
+          MEM[c] = data;
+          return data;
+        }
       } catch (_) {}
     }
 
@@ -49,22 +57,23 @@ window.BrasilAPI = (() => {
     try {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 7000);
-      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${c}`,
-        { signal: ctrl.signal });
+      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${c}`, { signal: ctrl.signal });
       clearTimeout(tid);
       if (!r.ok) return null;
       const j = await r.json();
       const res = {
-        razao_social : j.razao_social || j.nome || '',
+        razao_social: j.razao_social || j.nome || '',
         nome_fantasia: j.nome_fantasia || '',
-        cnae         : j.cnae_fiscal ? String(j.cnae_fiscal).replace(/\D/g, '').slice(0, 7) : '',
+        cnae: j.cnae_fiscal ? String(j.cnae_fiscal).replace(/\D/g, '').slice(0, 7) : '',
         cnae_descricao: (j.cnae_fiscal_descricao || '').slice(0, 160),
       };
       MEM[c] = res;
       // persiste no servidor em background
       if (sb) sb.cnpj.set(c, res).catch(() => {});
       return res;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
   return { consultar, limpar, formatar, paraPlanilha };

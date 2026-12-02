@@ -8,19 +8,51 @@
      anexo" em laranja, legenda com <br>/<b>) vêm prontas — {@html} nelas,
      não em dado de usuário solto. */
   let {
-    nivel, dados, ano,
-    onMudarAno, onAndarMes = null, onAbrirColab, onAbrirFaturamento, onAbrirMes, onVoltarMeses, onVoltarColabs,
-    onVer, onMoverNota = () => {}, onExcluirNota = () => {}, onEditarNota = () => {}, onBaixarZip, onTentarDeNovo, onBaixarEquipe, onBaixarPlanilhas, onBaixarPlanilhaFat, meses = [],
-    onFiltro = () => {}, onCarregarAno = null, brl = v => v, onAbertas = () => {}, onBaixarRelatorio = () => {}, onMesesAbertos = () => {},
-    mesesCurtos = [], onGraficosAbertos = () => {},
-    onAbrirFolha = () => {}, onContarFolha = null, folhaAcoes = {},
+    nivel,
+    dados,
+    ano,
+    onMudarAno,
+    onAndarMes = null,
+    onAbrirColab,
+    onAbrirFaturamento,
+    onAbrirMes,
+    onVoltarMeses,
+    onVoltarColabs,
+    onVer,
+    onMoverNota = () => {},
+    onExcluirNota = () => {},
+    onEditarNota = () => {},
+    onBaixarZip,
+    onTentarDeNovo,
+    onBaixarEquipe,
+    onBaixarPlanilhas,
+    onBaixarPlanilhaFat,
+    meses = [],
+    onFiltro = () => {},
+    onCarregarAno = null,
+    brl = (v) => v,
+    onAbertas = () => {},
+    onBaixarRelatorio = () => {},
+    onMesesAbertos = () => {},
+    mesesCurtos = [],
+    onGraficosAbertos = () => {},
+    onAbrirFolha = () => {},
+    onContarFolha = null,
+    folhaAcoes = {},
   } = $props();
   let mesEquipe = $state('');
   let busca = $state('');
   /* sem acento e sem caixa: "joao" acha "João" */
-  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const norm = (s) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .trim();
   const termo = $derived(norm(busca));
-  const visiveis = $derived(dados?.colaboradores ? dados.colaboradores.filter(c => !termo || c.busca.includes(termo)) : []);
+  const visiveis = $derived(
+    dados?.colaboradores ? dados.colaboradores.filter((c) => !termo || c.busca.includes(termo)) : []
+  );
   const mostraFat = $derived(!termo || 'faturamento'.includes(termo));
 
   /* Lista de notas com busca, categoria e período (05/11/2026). O filtro roda aqui, sem ir ao servidor. O componente
@@ -29,36 +61,45 @@
   let filtro = $state({ ...padrao, ...(dados?.filtro || {}) });
   let gruposAno = $state(null);
   let erroAno = $state(false);
-  const qtdTxt = q => `${q} nota${q === 1 ? '' : 's'}`;
+  const qtdTxt = (q) => `${q} nota${q === 1 ? '' : 's'}`;
   /* Folha de pagamento (28/11/2026): a quantidade chega depois da tela; sem resposta o cartão abre assim mesmo */
   let folhaSub = $state('');
   $effect(() => {
     if (nivel !== 'meses' || !dados?.veFolha || !onContarFolha) return;
-    onContarFolha().then(q => { folhaSub = q ? `${q} documento${q === 1 ? '' : 's'} em ${ano}` : `sem documentos em ${ano}`; }).catch(() => { folhaSub = 'toque para abrir'; });
+    onContarFolha()
+      .then((q) => {
+        folhaSub = q ? `${q} documento${q === 1 ? '' : 's'} em ${ano}` : `sem documentos em ${ano}`;
+      })
+      .catch(() => {
+        folhaSub = 'toque para abrir';
+      });
   });
-  const soma = itens => itens.reduce((s, n) => s + n.valor, 0);
+  const soma = (itens) => itens.reduce((s, n) => s + n.valor, 0);
   const fTermo = $derived(norm(filtro.busca));
   const filtrando = $derived(!!fTermo || !!filtro.cat || filtro.de !== padrao.de || filtro.ate !== padrao.ate);
   const fonte = $derived(nivel === 'mes' ? dados?.grupos || [] : gruposAno || []);
-  const passa = n => (!fTermo || n.busca.includes(fTermo)) && (!filtro.de || n.dataIso >= filtro.de) && (!filtro.ate || n.dataIso <= filtro.ate);
+  const passa = (n) =>
+    (!fTermo || n.busca.includes(fTermo)) &&
+    (!filtro.de || n.dataIso >= filtro.de) &&
+    (!filtro.ate || n.dataIso <= filtro.ate);
   const gruposVis = $derived.by(() => {
     const gs = fonte
-      .filter(g => !filtro.cat || g.nome === filtro.cat)
-      .map(g => {
+      .filter((g) => !filtro.cat || g.nome === filtro.cat)
+      .map((g) => {
         const itens = g.itens.filter(passa);
         return { nome: g.nome, itens, soma: soma(itens), resumoTxt: `${qtdTxt(itens.length)} · ${brl(soma(itens))}` };
       })
-      .filter(g => g.itens.length);
+      .filter((g) => g.itens.length);
     return nivel === 'mes' && dados?.recolher ? gs.sort((a, b) => b.soma - a.soma) : gs;
   });
-  const achadas = $derived(gruposVis.flatMap(g => g.itens));
+  const achadas = $derived(gruposVis.flatMap((g) => g.itens));
   const somaVis = $derived(soma(achadas));
-  const pctDe = g => (somaVis > 0 ? g.soma / somaVis * 100 : 0);
-  const pctTxt = g => pctDe(g).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  const pctDe = (g) => (somaVis > 0 ? (g.soma / somaVis) * 100 : 0);
+  const pctTxt = (g) => pctDe(g).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
   /* A categoria abre pelo clique; com filtro ligado, abre sozinha para a nota não ficar escondida */
   let abertas = $state({ ...(dados?.abertas || {}) });
-  let fechadasNoFiltro = $state({});   // separado: fechar antes de buscar não pode esconder a nota achada
-  const estaAberta = g => (filtrando ? !fechadasNoFiltro[g.nome] : !!abertas[g.nome]);
+  let fechadasNoFiltro = $state({}); // separado: fechar antes de buscar não pode esconder a nota achada
+  const estaAberta = (g) => (filtrando ? !fechadasNoFiltro[g.nome] : !!abertas[g.nome]);
   /* Pasta com notas: os meses ficam atrás de um botão. Ele é o caminho para o mês, então recolhe, não some. */
   const recolheMeses = !!(nivel === 'meses' && dados?.filtro && dados.temNotas);
   let mesesAbertos = $state(!!dados?.mesesAbertos);
@@ -68,46 +109,91 @@
     const total = gruposAno.reduce((s, g) => s + soma(g.itens), 0);
     const g = gruposAno.reduce((a, b) => (soma(b.itens) > soma(a.itens) ? b : a));
     return {
-      pct: total > 0 ? (soma(g.itens) / total * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—',
+      pct:
+        total > 0
+          ? ((soma(g.itens) / total) * 100).toLocaleString('pt-BR', {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            }) + '%'
+          : '—',
       nome: g.nome.replace('RDM · ', ''),
     };
   });
-  const alternarMeses = () => { mesesAbertos = !mesesAbertos; onMesesAbertos(mesesAbertos); };
-  const alternar = g => {
-    if (filtrando) { fechadasNoFiltro = { ...fechadasNoFiltro, [g.nome]: !fechadasNoFiltro[g.nome] }; return; }
+  const alternarMeses = () => {
+    mesesAbertos = !mesesAbertos;
+    onMesesAbertos(mesesAbertos);
+  };
+  const alternar = (g) => {
+    if (filtrando) {
+      fechadasNoFiltro = { ...fechadasNoFiltro, [g.nome]: !fechadasNoFiltro[g.nome] };
+      return;
+    }
     abertas = { ...abertas, [g.nome]: !abertas[g.nome] };
     onAbertas({ ...abertas });
   };
   const totalFonte = $derived(fonte.reduce((s, g) => s + g.itens.length, 0));
-  const limparFiltro = () => { filtro = { ...padrao }; fechadasNoFiltro = {}; };
+  const limparFiltro = () => {
+    filtro = { ...padrao };
+    fechadasNoFiltro = {};
+  };
   /* Gráficos: a barra tocada muda o mesmo filtro das caixas de busca */
   let graficosAbertos = $state(!!dados?.graficosAbertos);
-  const alternarGraficos = () => { graficosAbertos = !graficosAbertos; onGraficosAbertos(graficosAbertos); };
-  const filtrarPeloGrafico = parcial => { Object.assign(filtro, parcial); fechadasNoFiltro = {}; };
+  const alternarGraficos = () => {
+    graficosAbertos = !graficosAbertos;
+    onGraficosAbertos(graficosAbertos);
+  };
+  const filtrarPeloGrafico = (parcial) => {
+    Object.assign(filtro, parcial);
+    fechadasNoFiltro = {};
+  };
   let alvoNotas = $state(null);
   const verNotas = () => alvoNotas?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  $effect(() => { if (dados?.filtro) onFiltro({ busca: filtro.busca, cat: filtro.cat, de: filtro.de, ate: filtro.ate }); });
+  $effect(() => {
+    if (dados?.filtro) onFiltro({ busca: filtro.busca, cat: filtro.cat, de: filtro.de, ate: filtro.ate });
+  });
   $effect(() => {
     if (nivel !== 'meses' || !dados?.filtro || !dados.temNotas || !onCarregarAno) return;
-    onCarregarAno().then(r => { gruposAno = r.grupos; }).catch(() => { erroAno = true; });
+    onCarregarAno()
+      .then((r) => {
+        gruposAno = r.grupos;
+      })
+      .catch(() => {
+        erroAno = true;
+      });
   });
 </script>
 
 {#snippet filtros(rotulo)}
   <div class="arq-busca">
-    <input type="search" bind:value={filtro.busca} placeholder="🔍 Buscar por nome do comércio" autocomplete="off" aria-label={rotulo}>
-    {#if filtro.busca}<button type="button" class="arq-busca-x" onclick={() => (filtro.busca = '')} aria-label="Limpar busca">✕</button>{/if}
+    <input
+      type="search"
+      bind:value={filtro.busca}
+      placeholder="🔍 Buscar por nome do comércio"
+      autocomplete="off"
+      aria-label={rotulo}
+    />
+    {#if filtro.busca}<button
+        type="button"
+        class="arq-busca-x"
+        onclick={() => (filtro.busca = '')}
+        aria-label="Limpar busca">✕</button
+      >{/if}
   </div>
   <div class="arq-filtros">
-    <label class="arq-f arq-f-cat"><small>Categoria</small>
+    <label class="arq-f arq-f-cat"
+      ><small>Categoria</small>
       <select bind:value={filtro.cat}>
         <option value="">Todas</option>
         {#each fonte as g}<option value={g.nome}>{g.nome}</option>{/each}
       </select>
     </label>
-    <label class="arq-f"><small>De</small><input type="date" bind:value={filtro.de} min={dados.dataMin} max={dados.dataMax}></label>
-    <label class="arq-f"><small>Até</small><input type="date" bind:value={filtro.ate} min={dados.dataMin} max={dados.dataMax}></label>
+    <label class="arq-f"
+      ><small>De</small><input type="date" bind:value={filtro.de} min={dados.dataMin} max={dados.dataMax} /></label
+    >
+    <label class="arq-f"
+      ><small>Até</small><input type="date" bind:value={filtro.ate} min={dados.dataMin} max={dados.dataMax} /></label
+    >
   </div>
 {/snippet}
 
@@ -126,22 +212,41 @@
 {/snippet}
 
 {#snippet linhas(g)}
-      {#each g.itens as n}
-        <div class="arq-lin">
-          {#if n.temAnexo}
-            <button class="arq-lin-abrir" onclick={() => onVer(n.id)} title={n.titulo}>{@render celulas(n)}</button>
-          {:else}
-            <button class="arq-lin-abrir arq-lin-sem" onclick={() => onVer(n.id)} title="Sem anexo no servidor — toque para ver os dados da nota">{@render celulas(n)}</button>
-          {/if}
-          {#if dados.acoes}
-            <div class="arq-acoes">
-              <button class="arq-acao arq-acao-edit" onclick={() => onEditarNota(n.id)} title="Editar esta nota" aria-label="Editar esta nota">✏️</button>
-              <button class="arq-acao" onclick={() => onMoverNota(n.id)} title="Mudar a categoria desta nota" aria-label="Mudar a categoria desta nota">🔀<span class="arq-acao-txt"> Categoria</span></button>
-              {#if dados.podeExcluir}<button class="arq-acao arq-acao-del" onclick={() => onExcluirNota(n.id)} title="Mandar para a lixeira" aria-label="Mandar para a lixeira">🗑</button>{/if}
-            </div>
-          {/if}
+  {#each g.itens as n}
+    <div class="arq-lin">
+      {#if n.temAnexo}
+        <button class="arq-lin-abrir" onclick={() => onVer(n.id)} title={n.titulo}>{@render celulas(n)}</button>
+      {:else}
+        <button
+          class="arq-lin-abrir arq-lin-sem"
+          onclick={() => onVer(n.id)}
+          title="Sem anexo no servidor — toque para ver os dados da nota">{@render celulas(n)}</button
+        >
+      {/if}
+      {#if dados.acoes}
+        <div class="arq-acoes">
+          <button
+            class="arq-acao arq-acao-edit"
+            onclick={() => onEditarNota(n.id)}
+            title="Editar esta nota"
+            aria-label="Editar esta nota">✏️</button
+          >
+          <button
+            class="arq-acao"
+            onclick={() => onMoverNota(n.id)}
+            title="Mudar a categoria desta nota"
+            aria-label="Mudar a categoria desta nota">🔀<span class="arq-acao-txt"> Categoria</span></button
+          >
+          {#if dados.podeExcluir}<button
+              class="arq-acao arq-acao-del"
+              onclick={() => onExcluirNota(n.id)}
+              title="Mandar para a lixeira"
+              aria-label="Mandar para a lixeira">🗑</button
+            >{/if}
         </div>
-      {/each}
+      {/if}
+    </div>
+  {/each}
 {/snippet}
 
 {#snippet lista(grupos)}
@@ -160,7 +265,11 @@
         <span class="arq-cat-nome">{g.nome}<span class="arq-cat-qtd">{qtdTxt(g.itens.length)}</span></span>
         <span class="arq-cat-val">{brl(g.soma)}</span>
         <span class="arq-abrir">{estaAberta(g) ? 'Fechar ▲' : 'Abrir ▼'}</span>
-        <span class="arq-medida"><span class="arq-trilho"><span class="arq-barra" style="width:{Math.max(pctDe(g), 1)}%"></span></span><span class="arq-pct">{pctTxt(g)}</span></span>
+        <span class="arq-medida"
+          ><span class="arq-trilho"><span class="arq-barra" style="width:{Math.max(pctDe(g), 1)}%"></span></span><span
+            class="arq-pct">{pctTxt(g)}</span
+          ></span
+        >
       </button>
       {#if estaAberta(g)}{@render linhas(g)}{/if}
     </div>
@@ -178,8 +287,21 @@
     {:else if modo === 'ano' && gruposAno === null}
       <div class="db-card" style="text-align:center;color:var(--text2)">Carregando os gráficos…</div>
     {:else}
-      <Graficos {modo} grupos={fonte} {filtro} {padrao} {ano} mes={dados.mes} nomesCurtos={mesesCurtos} nomesLongos={meses} {brl} {norm}
-        onFiltrar={filtrarPeloGrafico} onVerNotas={verNotas} onAbrirMes={onAbrirMes} />
+      <Graficos
+        {modo}
+        grupos={fonte}
+        {filtro}
+        {padrao}
+        {ano}
+        mes={dados.mes}
+        nomesCurtos={mesesCurtos}
+        nomesLongos={meses}
+        {brl}
+        {norm}
+        onFiltrar={filtrarPeloGrafico}
+        onVerNotas={verNotas}
+        {onAbrirMes}
+      />
     {/if}
   {/if}
 {/snippet}
@@ -203,25 +325,34 @@
 {/snippet}
 
 {#if nivel === 'offline'}
-  <div class="db-container"><div class="db-card" style="text-align:center;padding:24px">
-    <div style="font-size:31px">📁</div>
-    <p style="margin-top:8px;color:var(--text2)">Os arquivos ficam no servidor: precisa de internet para abrir esta tela.</p>
-    <button class="btn btn-outline" style="margin-top:12px" onclick={onTentarDeNovo}>Tentar de novo</button>
-  </div></div>
-
+  <div class="db-container">
+    <div class="db-card" style="text-align:center;padding:24px">
+      <div style="font-size:31px">📁</div>
+      <p style="margin-top:8px;color:var(--text2)">
+        Os arquivos ficam no servidor: precisa de internet para abrir esta tela.
+      </p>
+      <button class="btn btn-outline" style="margin-top:12px" onclick={onTentarDeNovo}>Tentar de novo</button>
+    </div>
+  </div>
 {:else if nivel === 'erro'}
-  <div class="db-container"><div class="db-card" style="text-align:center;padding:24px">
-    <p style="color:var(--danger)">Não consegui carregar: {dados.mensagem}</p>
-    <button class="btn btn-outline" style="margin-top:12px" onclick={onTentarDeNovo}>Tentar de novo</button>
-  </div></div>
-
+  <div class="db-container">
+    <div class="db-card" style="text-align:center;padding:24px">
+      <p style="color:var(--danger)">Não consegui carregar: {dados.mensagem}</p>
+      <button class="btn btn-outline" style="margin-top:12px" onclick={onTentarDeNovo}>Tentar de novo</button>
+    </div>
+  </div>
 {:else if nivel === 'carregando'}
-  <div class="loading-state"><div class="spin"></div><p>Carregando…</p></div>
-
+  <div class="loading-state">
+    <div class="spin"></div>
+    <p>Carregando…</p>
+  </div>
 {:else if nivel === 'colabs'}
   <div class="db-container">
     {@render cabecalho('📁 Arquivos no servidor', dados.cabecalhoSub)}
-    <div class="ini-dica">Toque no colaborador para ver os meses; de cada mês dá para baixar um ZIP já nas pastas do modelo da empresa (com a Planilha CV dentro). Não depende do Google Drive.</div>
+    <div class="ini-dica">
+      Toque no colaborador para ver os meses; de cada mês dá para baixar um ZIP já nas pastas do modelo da empresa (com
+      a Planilha CV dentro). Não depende do Google Drive.
+    </div>
     {#if dados.colaboradores.length}
       <div class="db-card arq-todos">
         <div class="arq-colab-nome">📦 Baixar de todos de uma vez</div>
@@ -229,15 +360,31 @@
           <option value="">Ano {ano} inteiro</option>
           {#each meses as nome, i}<option value={i + 1}>{nome}</option>{/each}
         </select>
-        <button class="btn btn-primary btn-full" style="min-height:50px" onclick={() => onBaixarEquipe(mesEquipe ? Number(mesEquipe) : null)}>⬇️ Notas de todos (ZIP)</button>
-        <button class="btn btn-outline btn-full" style="min-height:50px;margin-top:8px" onclick={onBaixarPlanilhas}>📊 Planilhas de todos (ZIP)</button>
-        <div class="ini-dica" style="margin-top:8px">As planilhas são do ano inteiro; RDM/RDA leva uns 20 s por pessoa.</div>
+        <button
+          class="btn btn-primary btn-full"
+          style="min-height:50px"
+          onclick={() => onBaixarEquipe(mesEquipe ? Number(mesEquipe) : null)}>⬇️ Notas de todos (ZIP)</button
+        >
+        <button class="btn btn-outline btn-full" style="min-height:50px;margin-top:8px" onclick={onBaixarPlanilhas}
+          >📊 Planilhas de todos (ZIP)</button
+        >
+        <div class="ini-dica" style="margin-top:8px">
+          As planilhas são do ano inteiro; RDM/RDA leva uns 20 s por pessoa.
+        </div>
       </div>
     {/if}
     {#if dados.colaboradores.length}
       <div class="arq-busca">
-        <input type="search" bind:value={busca} placeholder="🔍 Buscar colaborador" autocomplete="off" aria-label="Buscar colaborador">
-        {#if busca}<button type="button" class="arq-busca-x" onclick={() => (busca = '')} aria-label="Limpar busca">✕</button>{/if}
+        <input
+          type="search"
+          bind:value={busca}
+          placeholder="🔍 Buscar colaborador"
+          autocomplete="off"
+          aria-label="Buscar colaborador"
+        />
+        {#if busca}<button type="button" class="arq-busca-x" onclick={() => (busca = '')} aria-label="Limpar busca"
+            >✕</button
+          >{/if}
       </div>
     {/if}
     {#if !dados.colaboradores.length}
@@ -256,15 +403,21 @@
       </button>
     {/if}
     {#each visiveis as c (c.userId)}
-      <button class="arq-colab {c.vazio && !c.saldo ? 'arq-vazio' : ''} {c.saldo ? `arq-com-saldo sv-${c.saldo.nivel}` : ''}" onclick={() => onAbrirColab(c.userId)}>
+      <button
+        class="arq-colab {c.vazio && !c.saldo ? 'arq-vazio' : ''} {c.saldo ? `arq-com-saldo sv-${c.saldo.nivel}` : ''}"
+        onclick={() => onAbrirColab(c.userId)}
+      >
         <div class="avatar" data-foto={c.fotoPath}>{c.iniciais}</div>
         <div class="arq-colab-txt">
           <div class="arq-colab-nome">{@html c.nomeHtml}</div>
           <div class="arq-colab-sub">{@html c.subHtml}</div>
         </div>
         {#if c.saldo}
-          <div class="arq-selo"><small>{c.saldo.rotulo}</small><b>{c.saldo.valor}</b>
-            <em>{#each c.saldo.partes as p, i}{i ? ' · ' : ''}{p.rotulo} {p.valor}{/each}</em>
+          <div class="arq-selo">
+            <small>{c.saldo.rotulo}</small><b>{c.saldo.valor}</b>
+            <em
+              >{#each c.saldo.partes as p, i}{i ? ' · ' : ''}{p.rotulo} {p.valor}{/each}</em
+            >
           </div>
         {/if}
         <span class="arq-seta">›</span>
@@ -273,13 +426,16 @@
             {#each c.saldo.itens as it}
               <div><span>{it.rotulo}</span><b>{it.valor}</b></div>
             {/each}
-            <div style="grid-column:1/-1"><span>Saldo do ano anterior</span><b style="white-space:normal;overflow-wrap:anywhere">{c.saldo.anterior}</b></div>
+            <div style="grid-column:1/-1">
+              <span>Saldo do ano anterior</span><b style="white-space:normal;overflow-wrap:anywhere"
+                >{c.saldo.anterior}</b
+              >
+            </div>
           </div>
         {/if}
       </button>
     {/each}
   </div>
-
 {:else if nivel === 'meses'}
   <div class="db-container">
     {@render cabecalho(dados.cabecalhoTitulo, dados.cabecalhoSub)}
@@ -297,15 +453,25 @@
     {#if dados.resumoAno}
       <div class="arq-kpis">
         <div class="arq-kpi arq-kpi-total"><small>Total do ano</small><b>{dados.resumoAno.totalTxt}</b></div>
-        <div class="arq-kpi"><small>Notas</small><b>{dados.resumoAno.qtd}</b><span class={dados.resumoAno.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumoAno.anexoTxt}</span></div>
-        <div class="arq-kpi"><small>Maior gasto</small><b>{maiorAno?.pct || '…'}</b><span>{maiorAno?.nome || ''}</span></div>
+        <div class="arq-kpi">
+          <small>Notas</small><b>{dados.resumoAno.qtd}</b><span
+            class={dados.resumoAno.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumoAno.anexoTxt}</span
+          >
+        </div>
+        <div class="arq-kpi">
+          <small>Maior gasto</small><b>{maiorAno?.pct || '…'}</b><span>{maiorAno?.nome || ''}</span>
+        </div>
       </div>
     {/if}
     {#if dados.filtro && dados.temNotas}{@render graficos('ano', ano)}{/if}
     {#if dados.temNotas}
-      <button class="btn btn-primary btn-full" style="min-height:50px" onclick={() => onBaixarZip(null)}>⬇️ Baixar ZIP do ano {ano} ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button>
+      <button class="btn btn-primary btn-full" style="min-height:50px" onclick={() => onBaixarZip(null)}
+        >⬇️ Baixar ZIP do ano {ano} ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button
+      >
       {#if dados.ehFaturamento}
-        <button class="btn btn-outline btn-full" style="min-height:50px;margin-top:8px" onclick={onBaixarPlanilhaFat}>📊 Planilha de Faturamento {ano} (Excel)</button>
+        <button class="btn btn-outline btn-full" style="min-height:50px;margin-top:8px" onclick={onBaixarPlanilhaFat}
+          >📊 Planilha de Faturamento {ano} (Excel)</button
+        >
       {/if}
     {/if}
     {#if recolheMeses}
@@ -315,16 +481,16 @@
       </button>
     {/if}
     {#if !recolheMeses || mesesAbertos}
-    <div class="arq-meses">
-      {#each dados.meses as m}
-        <button class="arq-mes {m.vazio ? 'arq-vazio' : ''}" disabled={m.vazio} onclick={() => onAbrirMes(m.mes)}>
-          <span class="arq-mes-nome">{m.nome}</span>
-          <span class="arq-mes-qtd">{m.qtdTxt}</span>
-          <span class="arq-mes-val">{m.valTxt}</span>
-          {#if m.alertaTxt}<span class="arq-mes-alerta">{m.alertaTxt}</span>{/if}
-        </button>
-      {/each}
-    </div>
+      <div class="arq-meses">
+        {#each dados.meses as m}
+          <button class="arq-mes {m.vazio ? 'arq-vazio' : ''}" disabled={m.vazio} onclick={() => onAbrirMes(m.mes)}>
+            <span class="arq-mes-nome">{m.nome}</span>
+            <span class="arq-mes-qtd">{m.qtdTxt}</span>
+            <span class="arq-mes-val">{m.valTxt}</span>
+            {#if m.alertaTxt}<span class="arq-mes-alerta">{m.alertaTxt}</span>{/if}
+          </button>
+        {/each}
+      </div>
     {/if}
     {#if dados.filtro && dados.temNotas}
       <div class="arq-ano">
@@ -341,13 +507,11 @@
       {/if}
     {/if}
   </div>
-
 {:else if nivel === 'folha'}
   <div class="db-container">
     {@render cabecalho('💼 Folha de pagamento', dados.cabecalhoSub)}
     <Folha {dados} {ano} {meses} {...folhaAcoes} />
   </div>
-
 {:else if nivel === 'mes'}
   <div class="db-container">
     {@render cabecalho(dados.cabecalhoTitulo, dados.cabecalhoSub)}
@@ -355,17 +519,32 @@
       {#if dados.resumo}
         <div class="arq-kpis">
           <div class="arq-kpi arq-kpi-total"><small>Total do mês</small><b>{dados.resumo.totalTxt}</b></div>
-          <div class="arq-kpi"><small>Notas</small><b>{dados.resumo.qtd}</b><span class={dados.resumo.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumo.anexoTxt}</span></div>
-          <div class="arq-kpi"><small>Maior gasto</small><b>{dados.resumo.maiorPct}</b><span>{dados.resumo.maiorNome}</span></div>
+          <div class="arq-kpi">
+            <small>Notas</small><b>{dados.resumo.qtd}</b><span class={dados.resumo.temAlerta ? 'arq-kpi-alerta' : ''}
+              >{dados.resumo.anexoTxt}</span
+            >
+          </div>
+          <div class="arq-kpi">
+            <small>Maior gasto</small><b>{dados.resumo.maiorPct}</b><span>{dados.resumo.maiorNome}</span>
+          </div>
         </div>
       {/if}
       {@render graficos('mes', meses[dados.mes - 1])}
       {@render filtros('Buscar nas notas do mês')}
       <div class="arq-bts">
-        <button class="btn btn-primary btn-full arq-bt-zip" style="min-height:50px" onclick={() => onBaixarZip(dados.mes)}>⬇️ Baixar ZIP ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button>
+        <button
+          class="btn btn-primary btn-full arq-bt-zip"
+          style="min-height:50px"
+          onclick={() => onBaixarZip(dados.mes)}
+          >⬇️ Baixar ZIP ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button
+        >
         {#if dados.relatorios}
-          <button class="btn btn-outline btn-full" style="min-height:50px" onclick={() => onBaixarRelatorio('pdf')}>📄 Relatório PDF</button>
-          <button class="btn btn-outline btn-full" style="min-height:50px" onclick={() => onBaixarRelatorio('xlsx')}>📊 Relatório Excel</button>
+          <button class="btn btn-outline btn-full" style="min-height:50px" onclick={() => onBaixarRelatorio('pdf')}
+            >📄 Relatório PDF</button
+          >
+          <button class="btn btn-outline btn-full" style="min-height:50px" onclick={() => onBaixarRelatorio('xlsx')}
+            >📊 Relatório Excel</button
+          >
         {/if}
       </div>
     {:else}

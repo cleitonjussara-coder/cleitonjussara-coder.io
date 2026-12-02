@@ -9,13 +9,15 @@ const path = require('path');
 const fs = require('fs');
 
 let entrada = '';
-process.stdin.on('data', d => (entrada += d));
+process.stdin.on('data', (d) => (entrada += d));
 process.stdin.on('end', () => {
   let arquivo;
   try {
     const j = JSON.parse(entrada);
     arquivo = (j.tool_response && j.tool_response.filePath) || (j.tool_input && j.tool_input.file_path);
-  } catch { return; }
+  } catch {
+    return;
+  }
   if (!arquivo || !fs.existsSync(arquivo)) return;
 
   const raiz = path.resolve(__dirname, '..');
@@ -24,9 +26,11 @@ process.stdin.on('end', () => {
 
   let cmd, args;
   if (/\.js$/.test(rel) && /^(rda-rdm-app|api)\//.test(rel)) {
-    cmd = process.execPath; args = ['--check', arquivo];
+    cmd = process.execPath;
+    args = ['--check', arquivo];
   } else if (/\.php$/.test(rel) && rel.startsWith('api/')) {
-    cmd = 'php'; args = ['-l', arquivo];
+    cmd = 'php';
+    args = ['-l', arquivo];
   } else return;
 
   const r = spawnSync(cmd, args, { encoding: 'utf8' });

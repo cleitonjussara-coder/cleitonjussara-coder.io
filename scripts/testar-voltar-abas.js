@@ -7,18 +7,24 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
-const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8');
+const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8').replace(/\r/g, '');
 const ini = app.indexOf('const NOME_VIEW = {');
 const fim = app.indexOf('/* ═══════════════════════════════════════════════════════════\n   VIEW: DESPESAS');
 if (ini < 0 || fim < 0) throw new Error('trecho da navegação não encontrado');
 const trecho = app.slice(ini, fim).replace(/^const |^let /gm, 'var ');
 
 let falhas = 0;
-const confere = (ok, texto) => { console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`); if (!ok) falhas++; };
+const confere = (ok, texto) => {
+  console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`);
+  if (!ok) falhas++;
+};
 
 function montar() {
-  const dom = new JSDOM(`<nav id="trilha-nav"></nav><button id="btn-inicio-rodape"></button><button id="btn-avancar"></button>
-    <button id="btn-voltar-rodape" style="display:none"></button><button id="btn-topo"></button><main id="app-content"></main>`, { runScripts: 'outside-only', url: 'http://localhost/' });
+  const dom = new JSDOM(
+    `<nav id="trilha-nav"></nav><button id="btn-inicio-rodape"></button><button id="btn-avancar"></button>
+    <button id="btn-voltar-rodape" style="display:none"></button><button id="btn-topo"></button><main id="app-content"></main>`,
+    { runScripts: 'outside-only', url: 'http://localhost/' }
+  );
   const w = dom.window;
   w.eval(`
     var $ = id => document.getElementById(id);
@@ -45,7 +51,7 @@ function montar() {
   w.eval(trecho);
   return w;
 }
-const ultimo = w => w.eval('desenhos[desenhos.length - 1]');
+const ultimo = (w) => w.eval('desenhos[desenhos.length - 1]');
 
 console.log('Equipe: a ficha volta aberta');
 {
@@ -72,7 +78,9 @@ console.log('Entrar pelo menu abre do começo');
 console.log('Despesas: a aba RDA/RDM e a forma de pagamento voltam');
 {
   const w = montar();
-  w.eval("switchView('inicio'); switchView('despesas'); _pagamentoCV = 'cartao'; _abaDespesa = 'RDM'; switchView('notas'); voltarView();");
+  w.eval(
+    "switchView('inicio'); switchView('despesas'); _pagamentoCV = 'cartao'; _abaDespesa = 'RDM'; switchView('notas'); voltarView();"
+  );
   confere(ultimo(w) === 'despesas:cartao:RDM', `Despesas volta na aba RDM do cartão (desenhou ${ultimo(w)})`);
   w.eval("switchView('perfil'); switchView('despesas');");
   confere(ultimo(w) === 'despesas:null:null', `pelo menu, Despesas abre do começo (desenhou ${ultimo(w)})`);
@@ -81,14 +89,22 @@ console.log('Despesas: a aba RDA/RDM e a forma de pagamento voltam');
 console.log('Trilha: mostra o caminho e volta até a tela tocada');
 {
   const w = montar();
-  w.eval("switchView('inicio'); switchView('equipe'); Gestor._id = 'u9'; switchView('arquivos'); Arquivos._colab = 'u9'; switchView('perfil');");
+  w.eval(
+    "switchView('inicio'); switchView('equipe'); Gestor._id = 'u9'; switchView('arquivos'); Arquivos._colab = 'u9'; switchView('perfil');"
+  );
   const t = w.document.getElementById('trilha-nav').textContent.replace(/\s+/g, ' ');
   confere(/Início›Equipe›Arquivos›Perfil/.test(t), `trilha com o caminho inteiro (${t.trim()})`);
-  const bEquipe = [...w.document.querySelectorAll('.trilha-item')].find(b => /Equipe/.test(b.textContent));
+  const bEquipe = [...w.document.querySelectorAll('.trilha-item')].find((b) => /Equipe/.test(b.textContent));
   confere(bEquipe.getAttribute('onclick') === "voltarPara('equipe')", 'o botão da trilha volta, não abre do zero');
   w.eval(bEquipe.getAttribute('onclick'));
-  confere(w.eval('viewAtual') === 'equipe' && ultimo(w) === 'equipe:u9', `tocar em Equipe volta à ficha (desenhou ${ultimo(w)})`);
-  confere(w.eval('_fwdViews.join(",")') === 'perfil,arquivos', `Avançar refaz o caminho: Arquivos e depois Perfil (${w.eval('_fwdViews.join(",")')})`);
+  confere(
+    w.eval('viewAtual') === 'equipe' && ultimo(w) === 'equipe:u9',
+    `tocar em Equipe volta à ficha (desenhou ${ultimo(w)})`
+  );
+  confere(
+    w.eval('_fwdViews.join(",")') === 'perfil,arquivos',
+    `Avançar refaz o caminho: Arquivos e depois Perfil (${w.eval('_fwdViews.join(",")')})`
+  );
   w.eval('avancarView()');
   confere(ultimo(w) === 'arquivos:u9:-', `Avançar abre a pasta de novo (desenhou ${ultimo(w)})`);
   w.eval('avancarView()');

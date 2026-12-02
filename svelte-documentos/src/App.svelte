@@ -31,8 +31,13 @@
   const temAvisoNovo = $derived(listaAvisos.some((a) => 'ciente_em' in a && !a.ciente_em && !a.cancelado_em));
 
   const titulos = $derived({
-    abrir: 'Documento', govbr: 'Assinar pelo gov.br', app: 'Assinar pelo app', painel: 'Painel de documentos',
-    enviar: 'Enviar documento', novoAviso: 'Novo aviso', aviso: gestao ? 'Acompanhar aviso' : 'Aviso',
+    abrir: 'Documento',
+    govbr: 'Assinar pelo gov.br',
+    app: 'Assinar pelo app',
+    painel: 'Painel de documentos',
+    enviar: 'Enviar documento',
+    novoAviso: 'Novo aviso',
+    aviso: gestao ? 'Acompanhar aviso' : 'Aviso',
   });
 
   async function carregar() {
@@ -93,7 +98,11 @@
     {#if atual.nome === 'inicio'}
       <div class="logo">PETERMANN<span>/DOCUMENTOS</span></div>
       {#if aoSair}
-        <button class="voltar" style="margin-left:auto;font-size:14px;width:auto;padding:0 14px;border-radius:22px" onclick={aoSair}>Sair</button>
+        <button
+          class="voltar"
+          style="margin-left:auto;font-size:14px;width:auto;padding:0 14px;border-radius:22px"
+          onclick={aoSair}>Sair</button
+        >
       {/if}
     {:else}
       <button class="voltar" onclick={() => voltar()} aria-label="Voltar">‹</button>
@@ -112,8 +121,20 @@
         </div>
       {/if}
       <div class="abas" role="tablist">
-        <button class="aba" class:on={aba === 'docs'} role="tab" aria-selected={aba === 'docs'} onclick={() => (aba = 'docs')}>Documentos</button>
-        <button class="aba" class:on={aba === 'avisos'} role="tab" aria-selected={aba === 'avisos'} onclick={() => (aba = 'avisos')}>
+        <button
+          class="aba"
+          class:on={aba === 'docs'}
+          role="tab"
+          aria-selected={aba === 'docs'}
+          onclick={() => (aba = 'docs')}>Documentos</button
+        >
+        <button
+          class="aba"
+          class:on={aba === 'avisos'}
+          role="tab"
+          aria-selected={aba === 'avisos'}
+          onclick={() => (aba = 'avisos')}
+        >
           Avisos{#if temAvisoNovo}<span class="bola" style="margin:0 0 0 6px" aria-label="aviso novo"></span>{/if}
         </button>
       </div>
@@ -123,25 +144,53 @@
         <div class="erro" role="alert">{erro}</div>
         <button class="btn sec peq" onclick={carregar}>Tentar de novo</button>
       {:else if aba === 'docs'}
-        <MeusDocumentos {gestao} documentos={lista}
-          onabrir={(id) => ir('abrir', { id })} onpainel={(id) => ir('painel', { id })} />
+        <MeusDocumentos
+          {gestao}
+          documentos={lista}
+          onabrir={(id) => ir('abrir', { id })}
+          onpainel={(id) => ir('painel', { id })}
+        />
       {:else}
         <Avisos {gestao} avisos={listaAvisos} onabrir={(id) => ir('aviso', { id })} />
       {/if}
-
     {:else if atual.nome === 'abrir'}
-      <AbrirDocumento id={atual.id} {usuario} {gestao} ongovbr={() => ir('govbr', { id: atual.id })} onapp={() => ir('app', { id: atual.id })}
-        onfeito={(m) => voltar(m)} />
+      <AbrirDocumento
+        id={atual.id}
+        {usuario}
+        {gestao}
+        ongovbr={() => ir('govbr', { id: atual.id })}
+        onapp={() => ir('app', { id: atual.id })}
+        onfeito={(m) => voltar(m)}
+      />
     {:else if atual.nome === 'govbr'}
-      <AssinarGovbr id={atual.id} onapp={() => substituir('app', { id: atual.id })} onfeito={() => voltarPara('inicio', 'Documento assinado pelo gov.br.')} />
+      <AssinarGovbr
+        id={atual.id}
+        onapp={() => substituir('app', { id: atual.id })}
+        onfeito={() => voltarPara('inicio', 'Documento assinado pelo gov.br.')}
+      />
     {:else if atual.nome === 'app'}
       <AssinarApp id={atual.id} {usuario} onfeito={() => voltarPara('inicio', 'Documento assinado pelo app.')} />
     {:else if atual.nome === 'painel'}
       <Painel id={atual.id} onfeito={(m) => voltarPara('inicio', m)} />
     {:else if atual.nome === 'enviar'}
-      <EnviarDocumento modo="documento" liberadoPara={liberadoPara} {carregarPdf} onfeito={(m) => { aba = 'docs'; voltarPara('inicio', m); }} />
+      <EnviarDocumento
+        modo="documento"
+        {liberadoPara}
+        {carregarPdf}
+        onfeito={(m) => {
+          aba = 'docs';
+          voltarPara('inicio', m);
+        }}
+      />
     {:else if atual.nome === 'novoAviso'}
-      <EnviarDocumento modo="aviso" liberadoPara={liberadoPara} onfeito={(m) => { aba = 'avisos'; voltarPara('inicio', m); }} />
+      <EnviarDocumento
+        modo="aviso"
+        {liberadoPara}
+        onfeito={(m) => {
+          aba = 'avisos';
+          voltarPara('inicio', m);
+        }}
+      />
     {:else if atual.nome === 'aviso'}
       <AvisoDetalhe id={atual.id} {gestao} onfeito={(m) => voltarPara('inicio', m)} />
     {/if}

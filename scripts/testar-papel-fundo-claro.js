@@ -5,46 +5,67 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const js = n => fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', n), 'utf8');
+const js = (n) => fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', n), 'utf8');
 const ctx = { window: {}, document: {}, console };
 vm.createContext(ctx);
 vm.runInContext(js('scanner.js'), ctx);
 vm.runInContext(js('recorte.js'), ctx);
 const { Scanner, Recorte } = ctx.window;
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 
-const W = 320, H = 430;
+const W = 320,
+  H = 430;
 function cena(pinta) {
   const d = new Uint8ClampedArray(W * H * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const v = pinta(x, y), i = (y * W + x) * 4;
-    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
-  }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const v = pinta(x, y),
+        i = (y * W + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
   return d;
 }
 const cupom = (x, y, claro) => {
   if (x < 95 || x > 225 || y < 50 || y > 390) return null;
-  return y % 9 < 2 && x > 108 && x < 212 ? 70 : claro;      // linhas de texto
+  return y % 9 < 2 && x > 108 && x < 212 ? 70 : claro; // linhas de texto
 };
 /* mapa no formato do Recorte._analisar, com o 1º limiar por Otsu */
 function mapa(d) {
-  const cinza = new Uint8Array(W * H), croma = new Uint8Array(W * H), hist = new Uint32Array(256);
-  for (let p = 0; p < W * H; p++) { cinza[p] = d[p * 4]; hist[cinza[p]]++; }
-  let tot = W * H, soma = 0;
+  const cinza = new Uint8Array(W * H),
+    croma = new Uint8Array(W * H),
+    hist = new Uint32Array(256);
+  for (let p = 0; p < W * H; p++) {
+    cinza[p] = d[p * 4];
+    hist[cinza[p]]++;
+  }
+  let tot = W * H,
+    soma = 0;
   for (let t = 0; t < 256; t++) soma += t * hist[t];
-  let sB = 0, pB = 0, melhor = -1, limiar = 128;
+  let sB = 0,
+    pB = 0,
+    melhor = -1,
+    limiar = 128;
   for (let t = 0; t < 256; t++) {
-    pB += hist[t]; if (!pB) continue;
-    const pF = tot - pB; if (!pF) break;
+    pB += hist[t];
+    if (!pB) continue;
+    const pF = tot - pB;
+    if (!pF) break;
     sB += t * hist[t];
     const e = pB * pF * (sB / pB - (soma - sB) / pF) ** 2;
-    if (e > melhor) { melhor = e; limiar = t; }
+    if (e > melhor) {
+      melhor = e;
+      limiar = t;
+    }
   }
   return { W, H, cinza, croma, hist, limiar };
 }
-const noCupom = r => r && r.x0 > 70 && r.x1 < 250;
-const centroX = q => q.reduce((s, c) => s + c.x, 0) / 4;
+const noCupom = (r) => r && r.x0 > 70 && r.x1 < 250;
+const centroX = (q) => q.reduce((s, c) => s + c.x, 0) / 4;
 
 console.log('Piso branco no canto, cupom menos claro no meio da mesa:');
 {

@@ -10,10 +10,17 @@
 ───────────────────────────────────────────────────────────── */
 window.OCR = (() => {
   let worker = null;
-  let ready  = false;
+  let ready = false;
 
-  const _d = s => String(s||'').replace(/\D/g,'');
-  const _pf = v => { const n = parseFloat(String(v||'').replace(/\.(?=\d{3}(?!\d))/g,'').replace(',','.')); return isNaN(n)?null:n; };
+  const _d = (s) => String(s || '').replace(/\D/g, '');
+  const _pf = (v) => {
+    const n = parseFloat(
+      String(v || '')
+        .replace(/\.(?=\d{3}(?!\d))/g, '')
+        .replace(',', '.')
+    );
+    return isNaN(n) ? null : n;
+  };
 
   /* ── Pré-processamento de imagem (canvas) ────────────── */
   function preprocessImage(blob, maxW = 1200) {
@@ -22,10 +29,14 @@ window.OCR = (() => {
       const url = URL.createObjectURL(blob);
       img.onload = () => {
         URL.revokeObjectURL(url);
-        let w = img.width, h = img.height;
-        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
-        const c  = document.createElement('canvas');
-        c.width  = w;
+        let w = img.width,
+          h = img.height;
+        if (w > maxW) {
+          h = Math.round((h * maxW) / w);
+          w = maxW;
+        }
+        const c = document.createElement('canvas');
+        c.width = w;
         c.height = h;
         const ctx = c.getContext('2d');
         // redimensiona
@@ -34,15 +45,18 @@ window.OCR = (() => {
         const idata = ctx.getImageData(0, 0, w, h);
         const d = idata.data;
         for (let i = 0; i < d.length; i += 4) {
-          const gray = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114;
+          const gray = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
           // contraste adaptativo: estica histograma simples
           const boosted = Math.min(255, Math.max(0, (gray - 40) * 1.4));
-          d[i] = d[i+1] = d[i+2] = boosted;
+          d[i] = d[i + 1] = d[i + 2] = boosted;
         }
         ctx.putImageData(idata, 0, 0);
         c.toBlob(resolve, 'image/jpeg', 0.85);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Falha ao carregar imagem')); };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Falha ao carregar imagem'));
+      };
       img.src = url;
     });
   }
@@ -51,16 +65,29 @@ window.OCR = (() => {
   let _tesseractLoaded = false;
 
   async function _ensureTesseract() {
-    if (typeof Tesseract !== 'undefined') { _tesseractLoaded = true; return; }
+    if (typeof Tesseract !== 'undefined') {
+      _tesseractLoaded = true;
+      return;
+    }
     if (_tesseractLoaded) return;
     return new Promise((res, rej) => {
       const s = document.createElement('script');
       /* versão FIXA (era @5): o jsDelivr serve versão exata com cache de 1 ano, então o que foi
          baixado uma vez sobrevive offline — importa agora que a IA lê primeiro e o Tesseract é reserva */
       _scriptCdn(s, 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      const tid = setTimeout(() => { s.remove(); rej(new Error('Tesseract.js demorou demais para carregar')); }, 25000);
-      s.onload  = () => { clearTimeout(tid); _tesseractLoaded = true; res(); };
-      s.onerror = () => { clearTimeout(tid); rej(new Error('Falha ao carregar Tesseract.js')); };
+      const tid = setTimeout(() => {
+        s.remove();
+        rej(new Error('Tesseract.js demorou demais para carregar'));
+      }, 25000);
+      s.onload = () => {
+        clearTimeout(tid);
+        _tesseractLoaded = true;
+        res();
+      };
+      s.onerror = () => {
+        clearTimeout(tid);
+        rej(new Error('Falha ao carregar Tesseract.js'));
+      };
       document.head.appendChild(s);
     });
   }
@@ -70,37 +97,59 @@ window.OCR = (() => {
   let _initP = null;
   function init() {
     if (ready) return Promise.resolve();
-    return _initP || (_initP = (async () => {
-      try {
-        await _ensureTesseract();
-        worker = await Tesseract.createWorker('por', 1, {
-          logger(m) {
-            if (m.status === 'recognizing text') {
-              const pct = Math.round(m.progress * 100);
-              window.dispatchEvent(new CustomEvent('ocr-progress', { detail: pct }));
-            }
-          },
-          errorHandler(e) { console.warn('OCR warn:', e); },
-        });
-        // PSM 6 = bloco uniforme de texto (cupom fiscal) — mais rápido que PSM 3
-        await worker.setParameters({
-          tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK,
-          // desabilita dicionários para acelerar (cupons têm muitos números)
-          load_system_dawg: 'F',
-          load_freq_dawg: 'F',
-        });
-        ready = true;
-      } finally { _initP = null; }
-    })());
+    return (
+      _initP ||
+      (_initP = (async () => {
+        try {
+          await _ensureTesseract();
+          worker = await Tesseract.createWorker('por', 1, {
+            logger(m) {
+              if (m.status === 'recognizing text') {
+                const pct = Math.round(m.progress * 100);
+                window.dispatchEvent(new CustomEvent('ocr-progress', { detail: pct }));
+              }
+            },
+            errorHandler(e) {
+              console.warn('OCR warn:', e);
+            },
+          });
+          // PSM 6 = bloco uniforme de texto (cupom fiscal) — mais rápido que PSM 3
+          await worker.setParameters({
+            tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK,
+            // desabilita dicionários para acelerar (cupons têm muitos números)
+            load_system_dawg: 'F',
+            load_freq_dawg: 'F',
+          });
+          ready = true;
+        } finally {
+          _initP = null;
+        }
+      })())
+    );
   }
 
   /* ── Parser principal ────────────────────────────────── */
   function parseFiscalText(text) {
     const raw = text || '';
     const oneLine = raw.replace(/\r?\n/g, ' ');
-    const lines   = raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
 
-    const r = { cnpj:null, valor:null, data:null, razao_social:null, chave:null, uf:null, numero:null, serie:null, placa:null, hora:null, portal_nfse:null };
+    const r = {
+      cnpj: null,
+      valor: null,
+      data: null,
+      razao_social: null,
+      chave: null,
+      uf: null,
+      numero: null,
+      serie: null,
+      placa: null,
+      hora: null,
+      portal_nfse: null,
+    };
 
     /* 0. Número e série impressos — cupom ("Nº 123456 Série 1", "NFC-e nº"),
        DANFE ("Nº 000.001.234  SÉRIE 001") e NFS-e ("Número da NFS-e: 2026123").
@@ -108,7 +157,7 @@ window.OCR = (() => {
     const numPats = [
       /N[úu]mero\s+da\s+NFS-?e[:\s]*([0-9.]{1,14})/i,
       /NFS-?e\s*n[º°o.]?\s*[:\s]*([0-9.]{1,14})/i,
-      /(?<!Lei\s)N[º°]\s*[:.]?\s*([0-9]{1,3}(?:\.[0-9]{3}){1,2}|[0-9]{3,9})\b/i,   // "Lei n° 12.741/2012" (tributos, rodapé de DANFSe/cupom) não é número de nota
+      /(?<!Lei\s)N[º°]\s*[:.]?\s*([0-9]{1,3}(?:\.[0-9]{3}){1,2}|[0-9]{3,9})\b/i, // "Lei n° 12.741/2012" (tributos, rodapé de DANFSe/cupom) não é número de nota
       /N[úu]mero\s*[:.]?\s*([0-9]{3,9})\b/i,
       /NFC-?e\s*n[º°o.]?\s*[:\s]*([0-9]{3,9})\b/i,
     ];
@@ -117,19 +166,33 @@ window.OCR = (() => {
     const k50 = (() => {
       for (const m of oneLine.matchAll(/(?<!\d)((?:\d ?){49}\d)(?!\d)/g)) {
         const c = m[1].replace(/\D/g, '');
-        const uf = c.slice(0, 2), mes = +c.slice(38, 40);
+        const uf = c.slice(0, 2),
+          mes = +c.slice(38, 40);
         /* build 585: só aceita com o dígito verificador certo — o DANFSe imprime a chave duas vezes (topo e rodapé);
            se o OCR errou um dígito numa, a outra ainda pode servir */
-        if (c.length === 50 && /^[12]$/.test(c.slice(8, 9)) && /^(1[1-7]|2[1-9]|3[1-3]|35|4[1-3]|5[0-3])$/.test(uf) && mes >= 1 && mes <= 12
-            && (!window.NFCE?.parseChaveNfse50 || window.NFCE.parseChaveNfse50(c))) return [m[0], c];
+        if (
+          c.length === 50 &&
+          /^[12]$/.test(c.slice(8, 9)) &&
+          /^(1[1-7]|2[1-9]|3[1-3]|35|4[1-3]|5[0-3])$/.test(uf) &&
+          mes >= 1 &&
+          mes <= 12 &&
+          (!window.NFCE?.parseChaveNfse50 || window.NFCE.parseChaveNfse50(c))
+        )
+          return [m[0], c];
       }
       return null;
     })();
-    if (k50) { r.chaveNfse = k50[1]; const n = String(parseInt(k50[1].slice(23, 36), 10)); if (n !== 'NaN' && n !== '0') r.numero = n; }
+    if (k50) {
+      r.chaveNfse = k50[1];
+      const n = String(parseInt(k50[1].slice(23, 36), 10));
+      if (n !== 'NaN' && n !== '0') r.numero = n;
+    }
     /* Recibo de pedágio: o número do recibo é o "SEQ No: 13E47631-C253-4255-A77E-50FBEBA7105F" (UUID, 27/10/2026).
        O OCR troca 0 por O nesse código; UUID é hexadecimal, então O volta a ser 0. */
     if (!r.numero) {
-      const seq = oneLine.match(/SEQ\.?\s*N[º°oO]?\.?\s*[:.]?\s*([0-9A-Z]{8}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{12})/i);
+      const seq = oneLine.match(
+        /SEQ\.?\s*N[º°oO]?\.?\s*[:.]?\s*([0-9A-Z]{8}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{12})/i
+      );
       if (seq) r.numero = seq[1].toUpperCase().replace(/O/g, '0');
     }
     /* Recibo da WAY 153 (05/11/2026): o número é o "DFE N: JLEE546J82JK", letras e números sem padrão fixo.
@@ -139,28 +202,36 @@ window.OCR = (() => {
          o site impresso no rodapé ("dfe.rotadosgraos.com.br") não pode virar número. */
       /* EPR Triângulo (09/11/2026): impressão fraca vira "OFE N:" / "0FE N;" — aceita D/O/0 e ; ou , no lugar dos dois-pontos.
          Se mesmo assim falhar, o mesmo código está em "Recibo:NLOLUCVB828M" (precisa ter letra e número). */
-      const dfe = oneLine.match(/\b[DO0]FE\s*(?:N[º°oO]?\.?\s*[:.;,]?|[:;])\s*([0-9A-Z]{6,20})\b/i)
-               || oneLine.match(/\bRecibo\s*[:;]\s*((?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-9A-Z]{8,20})\b/i);
+      const dfe =
+        oneLine.match(/\b[DO0]FE\s*(?:N[º°oO]?\.?\s*[:.;,]?|[:;])\s*([0-9A-Z]{6,20})\b/i) ||
+        oneLine.match(/\bRecibo\s*[:;]\s*((?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-9A-Z]{8,20})\b/i);
       if (dfe) r.numero = dfe[1].toUpperCase();
     }
     /* Starlink (25/11/2026, pedido do Cleiton): a empresa tem várias antenas e cada uma gera o seu recibo, com o mesmo valor e
        às vezes no mesmo dia. O número é a fatura "INV-DF-BRA-24033363-67467-46"; a conta "ACC-…" se repete todo mês e não serve. */
     const starlink = /STARLINK/i.test(oneLine);
     if (starlink && !r.numero) {
-      const inv = oneLine.match(/(?<![0-9A-Z])[I1l|]NV\s?-\s?((?:[A-Z]{2,4}\s?-\s?){0,3})(\d{4,12})\s?-\s?(\d{3,8})\s?-\s?(\d{1,4})(?!\d)/i);
+      const inv = oneLine.match(
+        /(?<![0-9A-Z])[I1l|]NV\s?-\s?((?:[A-Z]{2,4}\s?-\s?){0,3})(\d{4,12})\s?-\s?(\d{3,8})\s?-\s?(\d{1,4})(?!\d)/i
+      );
       if (inv) r.numero = `INV-${inv[1].replace(/\s/g, '').toUpperCase()}${inv[2]}-${inv[3]}-${inv[4]}`;
     }
     /* Placa do veículo no recibo de pedágio ("Placa: REM8H68"): antiga (ABC1234) ou Mercosul (ABC1D23). */
     /* EPR Triângulo (09/11/2026): o OCR lê a placa TXI1F14 como "TX11F14". Nas 3 primeiras posições só cabe letra,
        então 0/1/5/8 voltam a ser O/I/S/B (exige ao menos uma letra de verdade ali). */
     const mp = oneLine.match(/Placa\s*[:.]?\s*([A-Z0-9]{3})[\s-]?([0-9][A-Z0-9][0-9]{2})\b/i);
-    if (mp && /[A-Z]/i.test(mp[1])) r.placa = (mp[1].toUpperCase().replace(/[0158]/g, d => ({ 0: 'O', 1: 'I', 5: 'S', 8: 'B' })[d]) + mp[2]).toUpperCase();
+    if (mp && /[A-Z]/i.test(mp[1]))
+      r.placa = (
+        mp[1].toUpperCase().replace(/[0158]/g, (d) => ({ 0: 'O', 1: 'I', 5: 'S', 8: 'B' })[d]) + mp[2]
+      ).toUpperCase();
     /* Hora impressa ao lado da data: "04.11.2026 09:44:18" (pedágio EPR), "14/11/2026 · 16:10" (comprovante de cartão
        Stone) ou "Hora: 09:44". Desde 14/11/2026 em QUALQUER recibo (antes só pedágio): dois comprovantes da lavanderia de
        R$ 15,99 no mesmo dia (16:10 e 16:56) eram acusados de duplicata. Só é gravada em documento "Outro" (salvarNota). */
     {
-      const mh = oneLine.match(/\d{2}[/.-]\d{2}[/.-]\d{4}\s*[-·•|,]?\s*(?:[àa]s\s+)?([01]\d|2[0-3])[:h]([0-5]\d)(?:[:.]([0-5]\d))?/i)
-              || oneLine.match(/Hora\s*[:.]?\s*([01]\d|2[0-3])[:.h]([0-5]\d)(?:[:.]([0-5]\d))?/i);
+      const mh =
+        oneLine.match(
+          /\d{2}[/.-]\d{2}[/.-]\d{4}\s*[-·•|,]?\s*(?:[àa]s\s+)?([01]\d|2[0-3])[:h]([0-5]\d)(?:[:.]([0-5]\d))?/i
+        ) || oneLine.match(/Hora\s*[:.]?\s*([01]\d|2[0-3])[:.h]([0-5]\d)(?:[:.]([0-5]\d))?/i);
       if (mh) r.hora = `${mh[1]}:${mh[2]}` + (mh[3] ? `:${mh[3]}` : '');
     }
     /* Link para gerar a NFS-e, impresso no recibo de pedágio (05/11/2026): cada concessionária tem o seu.
@@ -168,34 +239,47 @@ window.OCR = (() => {
     if (/ped[áa]gio|\bDFE\b|SEQ\.?\s*N|Registro\s+de\s+Passagem|Pra[çc]a\s*:/i.test(oneLine)) {
       const site = /(?:h?t+ps?:\/+|www\.)(?:[a-z0-9-]+\.)+?(?:com|net|org)\.br(?:\/[a-z0-9._~\/-]*)?/i;
       /* só junta espaço depois de ponto quando vem outro pedaço de domínio: o ponto final da frase não pode colar na palavra seguinte */
-      const achado = oneLine.replace(/\s*\.\s+(?=[a-z0-9-]+\.)/gi, '.').match(site) || raw.replace(/\r?\n\s*/g, '').match(site);
+      const achado =
+        oneLine.replace(/\s*\.\s+(?=[a-z0-9-]+\.)/gi, '.').match(site) || raw.replace(/\r?\n\s*/g, '').match(site);
       if (achado) r.portal_nfse = 'https://' + achado[0].replace(/^h?t+ps?:\/+/i, '').replace(/[./]+$/, '');
     }
     for (const p of r.numero || starlink ? [] : numPats) {
       const m = oneLine.match(p);
-      if (m) { const n = _d(m[1]).replace(/^0+/, ''); if (n) { r.numero = n; break; } }
+      if (m) {
+        const n = _d(m[1]).replace(/^0+/, '');
+        if (n) {
+          r.numero = n;
+          break;
+        }
+      }
     }
     const ms = oneLine.match(/S[ée]rie\s*[:.]?\s*([0-9]{1,3})\b/i);
     if (ms) r.serie = ms[1].replace(/^0+/, '') || '0';
 
     // 1. Chave NFCe (44 dígitos)
-    const chaveM = oneLine.match(/\b(\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/);
+    const chaveM = oneLine.match(
+      /\b(\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/
+    );
     if (chaveM) {
       r.chave = _d(chaveM[1]);
       if (r.chave.length === 44) {
-        r.uf   = UF_MAP_44[r.chave.slice(0,2)] || null;
-        r.data = `20${r.chave.slice(2,4)}-${r.chave.slice(4,6)}-01`;
+        r.uf = UF_MAP_44[r.chave.slice(0, 2)] || null;
+        r.data = `20${r.chave.slice(2, 4)}-${r.chave.slice(4, 6)}-01`;
       }
     } else {
       const chaveRaw = oneLine.match(/\b(\d{44})\b/);
       if (chaveRaw) {
         r.chave = chaveRaw[1];
-        r.uf    = UF_MAP_44[r.chave.slice(0,2)] || null;
+        r.uf = UF_MAP_44[r.chave.slice(0, 2)] || null;
       }
     }
 
     /* chave de NFS-e (50) com espaços: os 44 primeiros dígitos NÃO são chave de NF-e (inventariam CNPJ/UF/mês falsos) */
-    if (r.chaveNfse) { r.chave = null; r.uf = null; r.data = null; }
+    if (r.chaveNfse) {
+      r.chave = null;
+      r.uf = null;
+      r.data = null;
+    }
 
     // 2. CNPJ
     const cnpjPats = [
@@ -206,10 +290,13 @@ window.OCR = (() => {
       /\b(\d{2}\.\d{3}\.\d{3}\/\d{4}\s+-\s?\d{2})\b/,
     ];
     for (const p of cnpjPats) {
-      const g = new RegExp(p.source, p.flags.replace('g','') + 'g');
+      const g = new RegExp(p.source, p.flags.replace('g', '') + 'g');
       for (const m of oneLine.matchAll(g)) {
-        const c = _d(m[1]||m[0]);
-        if (c.length===14) { r.cnpj=c; break; }
+        const c = _d(m[1] || m[0]);
+        if (c.length === 14) {
+          r.cnpj = c;
+          break;
+        }
       }
       if (r.cnpj) break;
     }
@@ -218,9 +305,19 @@ window.OCR = (() => {
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i].trim();
       const rsM = l.match(/(?:RAZ[AÃ]O\s*SOCIAL|NOME\s*(?:FANTASIA)?)[:\s]+(.{4,60})/i);
-      if (rsM) { r.razao_social = rsM[1].trim(); break; }
-      if (i > 0 && _d(lines[i-1]).length === 14 && l.length > 4 && l.length < 60
-          && !/\d{10,}/.test(l) && !/N[ÚU]MERO|CHAVE|DATA|COMPET|S[ÉE]RIE/.test(l) && l.toUpperCase() === l) {
+      if (rsM) {
+        r.razao_social = rsM[1].trim();
+        break;
+      }
+      if (
+        i > 0 &&
+        _d(lines[i - 1]).length === 14 &&
+        l.length > 4 &&
+        l.length < 60 &&
+        !/\d{10,}/.test(l) &&
+        !/N[ÚU]MERO|CHAVE|DATA|COMPET|S[ÉE]RIE/.test(l) &&
+        l.toUpperCase() === l
+      ) {
         r.razao_social = l;
         break;
       }
@@ -229,12 +326,12 @@ window.OCR = (() => {
     if (starlink) {
       const rs = oneLine.match(/STARLINK\s+BRA[ZS]IL\s+SERVI[CÇ]OS\s+DE\s+INTERNET\s+LTDA/i);
       if (rs) r.razao_social = 'STARLINK BRAZIL SERVICOS DE INTERNET LTDA';
-      r.cnpj = r.cnpj === '17117768000142' ? null : r.cnpj;        // "ID do IVA" é o CNPJ do CLIENTE (a própria empresa)
+      r.cnpj = r.cnpj === '17117768000142' ? null : r.cnpj; // "ID do IVA" é o CNPJ do CLIENTE (a própria empresa)
     }
 
     // 4. Valor — cascata
     const valorPats = [
-      /VALOR\s+DA\s+OPERA\S*\s*\/?\s*SERVI\S*[\s\S]{0,160}?R\$\s*(\d{1,3}(?:\.\d{3})+,\d{2}|[0-9]{1,7}[.,][0-9]{2})/i,   // NFS-e: o valor do serviço
+      /VALOR\s+DA\s+OPERA\S*\s*\/?\s*SERVI\S*[\s\S]{0,160}?R\$\s*(\d{1,3}(?:\.\d{3})+,\d{2}|[0-9]{1,7}[.,][0-9]{2})/i, // NFS-e: o valor do serviço
       /* 11/10/2026 (regra do Cleiton): o que vale é o valor PAGO, não o "valor total" dos itens. "Valor a pagar" já
          traz acréscimo/desconto/arredondamento e não traz troco; a coluna "Valor Pago" é o que saiu no cartão/dinheiro. */
       /VALOR\s+A\s+PAGAR\s*[R$:\s]*(\d{1,3}(?:\.\d{3})+,\d{2}|[0-9]{1,7}[.,][0-9]{2})/i,
@@ -255,18 +352,23 @@ window.OCR = (() => {
           const t = tr ? _pf(tr[1]) : null;
           if (t && v - t > 0) v = Math.round((v - t) * 100) / 100;
         }
-        if (v !== null && v > 0) { r.valor = v; break; }
+        if (v !== null && v > 0) {
+          r.valor = v;
+          break;
+        }
       }
     }
     /* Starlink: o "Subtotal" vem antes dos impostos e "Total devido" é zero depois de pago; vale "Pagamento" (ou "Custos totais") */
     if (starlink) {
-      const dinheiro = rot => _pf((oneLine.match(new RegExp(rot + '\\s*R\\$\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2})', 'i')) || [])[1] || '');
+      const dinheiro = (rot) =>
+        _pf((oneLine.match(new RegExp(rot + '\\s*R\\$\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2})', 'i')) || [])[1] || '');
       const pago = dinheiro('Pagamento') || dinheiro('Custos\\s+totais');
       if (pago > 0) r.valor = pago;
     }
     if (!r.valor) {
       const allVals = [...oneLine.matchAll(/([0-9]{1,7}[.,][0-9]{2})/g)]
-        .map(m => _pf(m[1])).filter(v => v !== null && v > 0 && v < 1000000);
+        .map((m) => _pf(m[1]))
+        .filter((v) => v !== null && v > 0 && v < 1000000);
       if (allVals.length) r.valor = Math.max(...allVals);
     }
 
@@ -278,12 +380,17 @@ window.OCR = (() => {
     ];
     for (const p of dataPats) {
       const m = oneLine.match(p);
-      if (m) { r.data = `${m[3]}-${m[2]}-${m[1]}`; break; }
+      if (m) {
+        r.data = `${m[3]}-${m[2]}-${m[1]}`;
+        break;
+      }
     }
     /* Starlink escreve a data por extenso: "Data da fatura: quarta-feira, 21 de outubro de 2026" */
     if (starlink) {
       const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-      const m = oneLine.match(/Data\s+da\s+fatura\s*[:;]?[^0-9]{0,30}(\d{1,2})\s+de\s+([a-zç]{3,9})\s+de\s[^]{0,60}?\b(20\d{2})\b/i);   // o ano pode cair na linha de baixo, depois da coluna ao lado
+      const m = oneLine.match(
+        /Data\s+da\s+fatura\s*[:;]?[^0-9]{0,30}(\d{1,2})\s+de\s+([a-zç]{3,9})\s+de\s[^]{0,60}?\b(20\d{2})\b/i
+      ); // o ano pode cair na linha de baixo, depois da coluna ao lado
       const i = m ? MES.indexOf(m[2].slice(0, 3).toLowerCase()) : -1;
       if (i >= 0) r.data = `${m[3]}-${String(i + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
     }
@@ -292,17 +399,42 @@ window.OCR = (() => {
   }
 
   const UF_MAP_44 = {
-    '11':'RO','12':'AC','13':'AM','14':'RR','15':'PA','16':'AP','17':'TO',
-    '21':'MA','22':'PI','23':'CE','24':'RN','25':'PB','26':'PE','27':'AL',
-    '28':'SE','29':'BA','31':'MG','32':'ES','33':'RJ','35':'SP',
-    '41':'PR','42':'SC','43':'RS','50':'MS','51':'MT','52':'GO','53':'DF'
+    11: 'RO',
+    12: 'AC',
+    13: 'AM',
+    14: 'RR',
+    15: 'PA',
+    16: 'AP',
+    17: 'TO',
+    21: 'MA',
+    22: 'PI',
+    23: 'CE',
+    24: 'RN',
+    25: 'PB',
+    26: 'PE',
+    27: 'AL',
+    28: 'SE',
+    29: 'BA',
+    31: 'MG',
+    32: 'ES',
+    33: 'RJ',
+    35: 'SP',
+    41: 'PR',
+    42: 'SC',
+    43: 'RS',
+    50: 'MS',
+    51: 'MT',
+    52: 'GO',
+    53: 'DF',
   };
 
   /* Processa Blob → imagem pré-processada → OCR rápido → parsing */
   async function processar(blob) {
     await init();
     const processed = await preprocessImage(blob);
-    const { data: { text } } = await worker.recognize(processed);
+    const {
+      data: { text },
+    } = await worker.recognize(processed);
     const parsed = parseFiscalText(text);
     return { text, ...parsed };
   }
@@ -316,9 +448,11 @@ window.OCR = (() => {
     const processed = await preprocessImage(blob, 1000);
     const { data } = await worker.recognize(processed, {}, { text: true, blocks: true });
     let palavras = Array.isArray(data?.words) ? data.words : null;
-    if (!palavras && Array.isArray(data?.blocks)) {            // v6+: palavras dentro dos blocos
+    if (!palavras && Array.isArray(data?.blocks)) {
+      // v6+: palavras dentro dos blocos
       palavras = [];
-      for (const b of data.blocks) for (const p of b.paragraphs || []) for (const l of p.lines || []) palavras.push(...(l.words || []));
+      for (const b of data.blocks)
+        for (const p of b.paragraphs || []) for (const l of p.lines || []) palavras.push(...(l.words || []));
     }
     if (palavras) {
       let s = 0;
@@ -339,37 +473,66 @@ window.OCR = (() => {
      `ref` = última leitura do veículo, para escolher entre candidatos. */
   async function _variantesOdometro(blob) {
     const img = await new Promise((res, rej) => {
-      const i = new Image(), url = URL.createObjectURL(blob);
-      i.onload = () => { URL.revokeObjectURL(url); res(i); };
-      i.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Falha ao carregar imagem')); };
+      const i = new Image(),
+        url = URL.createObjectURL(blob);
+      i.onload = () => {
+        URL.revokeObjectURL(url);
+        res(i);
+      };
+      i.onerror = () => {
+        URL.revokeObjectURL(url);
+        rej(new Error('Falha ao carregar imagem'));
+      };
       i.src = url;
     });
-    const W = 900, k = Math.min(4, W / img.width), w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const W = 900,
+      k = Math.min(4, W / img.width),
+      w = Math.round(img.width * k),
+      h = Math.round(img.height * k);
     const borda = Math.round(h * 0.25);
     const c = document.createElement('canvas');
-    c.width = w + 2 * borda; c.height = h + 2 * borda;
+    c.width = w + 2 * borda;
+    c.height = h + 2 * borda;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, borda, borda, w, h);
     const id = ctx.getImageData(borda, borda, w, h);
-    const d = id.data, n = w * h;
-    const g = new Uint8Array(n), hist = new Uint32Array(256);
-    for (let p = 0, i = 0; p < n; p++, i += 4) { g[p] = (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114) | 0; hist[g[p]]++; }
-    const pct = q => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= n * q) return v; } return 255; };
-    const lo = pct(0.02), hi = Math.max(lo + 1, pct(0.98)), meio = (lo + hi) / 2;
+    const d = id.data,
+      n = w * h;
+    const g = new Uint8Array(n),
+      hist = new Uint32Array(256);
+    for (let p = 0, i = 0; p < n; p++, i += 4) {
+      g[p] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+      hist[g[p]]++;
+    }
+    const pct = (q) => {
+      let a = 0;
+      for (let v = 0; v < 256; v++) {
+        a += hist[v];
+        if (a >= n * q) return v;
+      }
+      return 255;
+    };
+    const lo = pct(0.02),
+      hi = Math.max(lo + 1, pct(0.98)),
+      meio = (lo + hi) / 2;
     const gerar = (binario, inverso) => {
-      const o = ctx.createImageData(w, h), od = o.data;
+      const o = ctx.createImageData(w, h),
+        od = o.data;
       for (let p = 0, i = 0; p < n; p++, i += 4) {
-        let v = Math.min(255, Math.max(0, (g[p] - lo) * 255 / (hi - lo)));
+        let v = Math.min(255, Math.max(0, ((g[p] - lo) * 255) / (hi - lo)));
         if (binario) v = g[p] > meio ? 255 : 0;
         if (inverso) v = 255 - v;
-        od[i] = od[i+1] = od[i+2] = v; od[i+3] = 255;
+        od[i] = od[i + 1] = od[i + 2] = v;
+        od[i + 3] = 255;
       }
       const cv = document.createElement('canvas');
-      cv.width = w + 2 * borda; cv.height = h + 2 * borda;
+      cv.width = w + 2 * borda;
+      cv.height = h + 2 * borda;
       const cx = cv.getContext('2d');
-      cx.fillStyle = inverso ? '#000' : '#fff'; cx.fillRect(0, 0, cv.width, cv.height);   // margem clara em volta (dígito escuro), como o Tesseract prefere
+      cx.fillStyle = inverso ? '#000' : '#fff';
+      cx.fillRect(0, 0, cv.width, cv.height); // margem clara em volta (dígito escuro), como o Tesseract prefere
       cx.putImageData(o, borda, borda);
-      return new Promise(res => cv.toBlob(res, 'image/png'));
+      return new Promise((res) => cv.toBlob(res, 'image/png'));
     };
     return Promise.all([gerar(false, false), gerar(false, true), gerar(true, false), gerar(true, true)]);
   }
@@ -377,43 +540,59 @@ window.OCR = (() => {
   async function lerOdometro(blob, ref) {
     await init();
     const variantes = await _variantesOdometro(blob);
-    const votos = new Map();                       // valor → { n, conf }
+    const votos = new Map(); // valor → { n, conf }
     try {
-      await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE });
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE,
+      });
       for (const v of variantes) {
         if (!v) continue;
         const { data } = await worker.recognize(v);
         const conf = data?.confidence || 0;
         const achados = new Set();
         for (const linha of String(data?.text || '').split(/\r?\n/)) {
-          const junto = linha.replace(/\D/g, '');                       // "0 8 5 4 2 0" → "085420"
+          const junto = linha.replace(/\D/g, ''); // "0 8 5 4 2 0" → "085420"
           if (junto.length >= 3 && junto.length <= 7) achados.add(junto);
           for (const m of linha.matchAll(/\d{3,7}/g)) achados.add(m[0]);
         }
         for (const t of achados) {
           const num = parseInt(t, 10);
           const x = votos.get(num) || { n: 0, conf: 0 };
-          x.n++; x.conf = Math.max(x.conf, conf);
+          x.n++;
+          x.conf = Math.max(x.conf, conf);
           votos.set(num, x);
         }
         /* leitura confiante e plausível: não gasta as variantes que sobram (cada uma custa segundos no celular) */
-        const bom = [...votos.entries()].find(([valor, x]) => x.conf >= 80 && (!Number.isFinite(ref) || (valor >= ref && valor - ref <= 5000)));
+        const bom = [...votos.entries()].find(
+          ([valor, x]) => x.conf >= 80 && (!Number.isFinite(ref) || (valor >= ref && valor - ref <= 5000))
+        );
         if (bom) break;
       }
     } finally {
-      try { await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK }); } catch (_) {}   // devolve o leitor ao modo das notas
+      try {
+        await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK });
+      } catch (_) {} // devolve o leitor ao modo das notas
     }
     let lista = [...votos.entries()].map(([valor, x]) => ({ valor, n: x.n, conf: x.conf }));
     if (!lista.length) return { valor: null, candidatos: [] };
     /* com a última leitura do veículo, o plausível (igual ou até 5.000 km acima) ganha */
-    const plaus = Number.isFinite(ref) ? lista.filter(c => c.valor >= ref && c.valor - ref <= 5000) : [];
+    const plaus = Number.isFinite(ref) ? lista.filter((c) => c.valor >= ref && c.valor - ref <= 5000) : [];
     const base = plaus.length ? plaus : lista;
     base.sort((a, b) => b.n - a.n || b.conf - a.conf || String(b.valor).length - String(a.valor).length);
-    return { valor: base[0].valor, candidatos: lista.map(c => c.valor), plausivel: plaus.length > 0 || !Number.isFinite(ref) };
+    return {
+      valor: base[0].valor,
+      candidatos: lista.map((c) => c.valor),
+      plausivel: plaus.length > 0 || !Number.isFinite(ref),
+    };
   }
 
   async function terminate() {
-    if (worker) { await worker.terminate(); worker = null; ready = false; }
+    if (worker) {
+      await worker.terminate();
+      worker = null;
+      ready = false;
+    }
   }
 
   return { init, processar, parseFiscalText, pontuarLeitura, lerOdometro, terminate };

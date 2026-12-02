@@ -7,7 +7,12 @@ const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8').replace(/\r/g, '');
-const trecho = (de, ate) => { const i = app.indexOf(de); const f = app.indexOf(ate, i); if (i < 0 || f < 0) throw new Error('trecho: ' + de); return app.slice(i, f); };
+const trecho = (de, ate) => {
+  const i = app.indexOf(de);
+  const f = app.indexOf(ate, i);
+  if (i < 0 || f < 0) throw new Error('trecho: ' + de);
+  return app.slice(i, f);
+};
 
 let falhas = 0;
 const confere = (nome, veio, esperado) => {
@@ -17,8 +22,11 @@ const confere = (nome, veio, esperado) => {
 };
 
 const telas = ['ocr-overlay', 'qr-overlay', 'cam-nota-overlay', 'crop-overlay', 'ef-ov'];
-const dom = new JSDOM(telas.map(i => `<div id="${i}" style="display:none"></div>`).join('') +
-  '<div id="nota-form-overlay" class="full-overlay" style="display:none"></div>', { runScripts: 'outside-only' });
+const dom = new JSDOM(
+  telas.map((i) => `<div id="${i}" style="display:none"></div>`).join('') +
+    '<div id="nota-form-overlay" class="full-overlay" style="display:none"></div>',
+  { runScripts: 'outside-only' }
+);
 const w = dom.window;
 let escondido = false;
 Object.defineProperty(w.document, 'hidden', { get: () => escondido });
@@ -45,15 +53,26 @@ const bom = () => w._momentoBomParaRecarregar();
     ['salvando a nota', '_salvandoNota = true', '_salvandoNota = false'],
     ['salvando repasse', '_salvandoRepasse = true', '_salvandoRepasse = false'],
     ['formulário esperando a foto', '_formEsperandoLeitura = true', '_formEsperandoLeitura = false'],
-    ['lançamento de várias notas em andamento', 'window.LoteNotas = { ativo: true }', 'window.LoteNotas = { ativo: false }'],
-  ]) { w.eval(liga); confere(`${nome}: não`, bom(), false); w.eval(desliga); }
-  escondido = true; confere('app escondido (câmera do celular aberta): não', bom(), false); escondido = false;
+    [
+      'lançamento de várias notas em andamento',
+      'window.LoteNotas = { ativo: true }',
+      'window.LoteNotas = { ativo: false }',
+    ],
+  ]) {
+    w.eval(liga);
+    confere(`${nome}: não`, bom(), false);
+    w.eval(desliga);
+  }
+  escondido = true;
+  confere('app escondido (câmera do celular aberta): não', bom(), false);
+  escondido = false;
   confere('terminou tudo: sim', bom(), true);
 
   console.log('Foto sendo tratada');
   const p = w.onFotoNota({});
   confere('segura enquanto lê a foto', bom(), false);
-  w._solta(); await p;
+  w._solta();
+  await p;
   confere('libera ao terminar', bom(), true);
   await w.onFotoNotaChange({});
   confere('foto do formulário também segura', w._durante, true);

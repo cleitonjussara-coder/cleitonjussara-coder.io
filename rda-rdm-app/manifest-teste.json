@@ -35,10 +35,7 @@
       "purpose": "maskable"
     }
   ],
-  "categories": [
-    "finance",
-    "productivity"
-  ],
+  "categories": ["finance", "productivity"],
   "lang": "pt-BR",
   "prefer_related_applications": false,
   "related_applications": [

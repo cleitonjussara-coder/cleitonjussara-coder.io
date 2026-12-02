@@ -4,29 +4,57 @@
    + extração de valor da URL QR (parâmetro vNF / formato pipe)
 ───────────────────────────────────────────────────────────── */
 window.NFCE = (() => {
-
   const UF_MAP = {
-    '11':'RO','12':'AC','13':'AM','14':'RR','15':'PA','16':'AP','17':'TO',
-    '21':'MA','22':'PI','23':'CE','24':'RN','25':'PB','26':'PE','27':'AL',
-    '28':'SE','29':'BA','31':'MG','32':'ES','33':'RJ','35':'SP',
-    '41':'PR','42':'SC','43':'RS','50':'MS','51':'MT','52':'GO','53':'DF'
+    11: 'RO',
+    12: 'AC',
+    13: 'AM',
+    14: 'RR',
+    15: 'PA',
+    16: 'AP',
+    17: 'TO',
+    21: 'MA',
+    22: 'PI',
+    23: 'CE',
+    24: 'RN',
+    25: 'PB',
+    26: 'PE',
+    27: 'AL',
+    28: 'SE',
+    29: 'BA',
+    31: 'MG',
+    32: 'ES',
+    33: 'RJ',
+    35: 'SP',
+    41: 'PR',
+    42: 'SC',
+    43: 'RS',
+    50: 'MS',
+    51: 'MT',
+    52: 'GO',
+    53: 'DF',
   };
 
-  function digits(s) { return String(s || '').replace(/\D/g, ''); }
+  function digits(s) {
+    return String(s || '').replace(/\D/g, '');
+  }
 
   /* 26/09/2026: "algumas notas estão puxando o valor incorreto" — o formato
      de pipe do QR não é padronizado entre estados, e um campo que num
      estado é o valor pode ser outra coisa (hash, token) noutro. Sem essa
      trava, um número gigante (chave, hash) virava "valor" sem ninguém
      perceber. Nenhuma nota de verdade custa R$ 1 milhão. */
-  function valorPlausivel(v) { return typeof v === 'number' && !isNaN(v) && v > 0 && v < 1000000; }
+  function valorPlausivel(v) {
+    return typeof v === 'number' && !isNaN(v) && v > 0 && v < 1000000;
+  }
 
   /* 10/10/2026: parseFloat("69A3F5…") devolve 69 — o hash do QR (cHashQRCode), que vem na posição do
      valor em alguns formatos, começa com dígitos e virava "valor" 69 por cima da leitura certa da nota
      (cupom de GO, R$ 45,26). O campo só vale se a STRING INTEIRA for um valor: dígitos, e no máximo
      2 casas depois do separador. Qualquer outra coisa (hash, token, chave) devolve NaN. */
   function numeroDeValor(s) {
-    const m = String(s == null ? '' : s).trim().match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
+    const m = String(s == null ? '' : s)
+      .trim()
+      .match(/^(\d{1,7})(?:[.,](\d{1,2}))?$/);
     return m ? parseFloat(m[1] + '.' + (m[2] || '0')) : NaN;
   }
 
@@ -42,21 +70,20 @@ window.NFCE = (() => {
     const anoChave = 2000 + parseInt(c.slice(2, 4), 10);
     const mesChave = parseInt(c.slice(4, 6), 10);
     const agora = new Date();
-    const dataPlausivel = mesChave >= 1 && mesChave <= 12
-      && anoChave >= 2006 && anoChave <= agora.getFullYear() + 1;
+    const dataPlausivel = mesChave >= 1 && mesChave <= 12 && anoChave >= 2006 && anoChave <= agora.getFullYear() + 1;
     return {
-      chave  : c,
-      cUF    : c.slice(0, 2),
-      uf     : UF_MAP[c.slice(0, 2)] || c.slice(0, 2),
-      ano    : dataPlausivel ? anoChave : null,
-      mes    : dataPlausivel ? mesChave : null,
-      cnpj   : c.slice(6, 20),
-      modelo : c.slice(20, 22),   // 65 = NFCe  |  55 = NF-e
-      serie  : c.slice(22, 25),
-      numero : c.slice(25, 34),
-      tpEmis : c.slice(34, 35),   // 1 = normal
-      cNF    : c.slice(35, 43),
-      dv     : c.slice(43),
+      chave: c,
+      cUF: c.slice(0, 2),
+      uf: UF_MAP[c.slice(0, 2)] || c.slice(0, 2),
+      ano: dataPlausivel ? anoChave : null,
+      mes: dataPlausivel ? mesChave : null,
+      cnpj: c.slice(6, 20),
+      modelo: c.slice(20, 22), // 65 = NFCe  |  55 = NF-e
+      serie: c.slice(22, 25),
+      numero: c.slice(25, 34),
+      tpEmis: c.slice(34, 35), // 1 = normal
+      cNF: c.slice(35, 43),
+      dv: c.slice(43),
     };
   }
 
@@ -67,8 +94,12 @@ window.NFCE = (() => {
      (Cássia/MG e Goiás). Sem isso, a IA ou o OCR trocavam um dígito e o app gravava uma chave que não existe.
      Devolve null se não fizer sentido. */
   function dvNfse50Ok(c) {
-    let soma = 0, peso = 2;
-    for (let i = 48; i >= 0; i--) { soma += +c[i] * peso; peso = peso === 9 ? 2 : peso + 1; }
+    let soma = 0,
+      peso = 2;
+    for (let i = 48; i >= 0; i--) {
+      soma += +c[i] * peso;
+      peso = peso === 9 ? 2 : peso + 1;
+    }
     const r = soma % 11;
     return +c[49] === (r < 2 ? 0 : 11 - r);
   }
@@ -81,11 +112,12 @@ window.NFCE = (() => {
     if (!UF_MAP[c.slice(0, 2)] || (tpInsc !== '1' && tpInsc !== '2')) return null;
     if (mes < 1 || mes > 12 || ano < 2023 || ano > new Date().getFullYear() + 1) return null;
     return {
-      chave : c,
-      uf    : UF_MAP[c.slice(0, 2)],
-      cnpj  : tpInsc === '2' ? c.slice(9, 23) : '',
+      chave: c,
+      uf: UF_MAP[c.slice(0, 2)],
+      cnpj: tpInsc === '2' ? c.slice(9, 23) : '',
       numero: String(parseInt(c.slice(23, 36), 10)),
-      ano, mes,
+      ano,
+      mes,
       qr_url: 'https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=' + c,
     };
   }
@@ -99,20 +131,28 @@ window.NFCE = (() => {
    *  (GO) ?chave=44digits&p=...
    */
   function parseQRUrl(url) {
-    let chave = null, valor = null, cnpj = null, data = null, consumidor = null;
+    let chave = null,
+      valor = null,
+      cnpj = null,
+      data = null,
+      consumidor = null;
     try {
       const safe = url.startsWith('http') ? url : 'https://' + url.replace(/^\/\//, '');
       const u = new URL(safe);
 
       // estados usam nomes diferentes p/ o parâmetro da chave: chave, chNFe, chaveAcesso...
-      chave = u.searchParams.get('chave')
-           || u.searchParams.get('chNFe')
-           || u.searchParams.get('chaveAcesso')
-           || u.searchParams.get('chamada')
-           || null;
+      chave =
+        u.searchParams.get('chave') ||
+        u.searchParams.get('chNFe') ||
+        u.searchParams.get('chaveAcesso') ||
+        u.searchParams.get('chamada') ||
+        null;
       /* 03/10/2026: a chave da NFS-e nacional tem 50 dígitos. Cortar em 44 gerava uma
          "chave" falsa (CNPJ, UF e mês inventados) — só vale a de exatamente 44. */
-      if (chave) { const cc = digits(chave); chave = cc.length === 44 ? cc : null; }
+      if (chave) {
+        const cc = digits(chave);
+        chave = cc.length === 44 ? cc : null;
+      }
 
       /* Consumidor da nota (24/09/2026): quando a venda identifica quem
          comprou, o QR carrega o cDest — CPF (11) ou CNPJ (14). Não havendo,
@@ -140,9 +180,9 @@ window.NFCE = (() => {
 
             const aamm = digits(parts[1] || '');
             if (aamm.length === 4) {
-              const aa = 2000 + parseInt(aamm.slice(0,2), 10);
+              const aa = 2000 + parseInt(aamm.slice(0, 2), 10);
               const mm = parseInt(aamm.slice(2), 10);
-              if (mm >= 1 && mm <= 12) data = `${aa}-${String(mm).padStart(2,'0')}-01`;
+              if (mm >= 1 && mm <= 12) data = `${aa}-${String(mm).padStart(2, '0')}-01`;
             }
           }
 
@@ -177,7 +217,7 @@ window.NFCE = (() => {
           }
           // fallback: qualquer valor monetário no pipe
           if (!valor) {
-            parts.forEach(pt => {
+            parts.forEach((pt) => {
               const m = pt.match(/^([0-9]{1,6})[.,]([0-9]{2})$/);
               if (m) {
                 const v = parseFloat(m[1] + '.' + m[2]);
@@ -203,14 +243,14 @@ window.NFCE = (() => {
     // último recurso: procura 44 dígitos seguidos em qualquer parte da URL
     // (não em link de NFS-e: lá os dígitos são de uma chave de 50 e o corte inventa outra)
     if (!chave && !/nfse/i.test(String(url))) {
-      const m = String(url).replace(/[^\d]/g, '').match(/\d{44}/);
+      const m = String(url)
+        .replace(/[^\d]/g, '')
+        .match(/\d{44}/);
       if (m) chave = m[0];
     }
 
     const parsed = chave ? parseChave44(chave) : null;
-    const result = parsed
-      ? { ...parsed, valor: valor || parsed.valor || null }
-      : { valor: valor || null };
+    const result = parsed ? { ...parsed, valor: valor || parsed.valor || null } : { valor: valor || null };
 
     // enriquece com fallbacks do pipe (CNPJ e data que nao vieram da chave)
     if (cnpj && !result.cnpj) result.cnpj = cnpj;
@@ -228,7 +268,7 @@ window.NFCE = (() => {
     }
     const raw = digits(text);
     if (raw.length === 44) return parseChave44(raw);
-    if (raw.length === 50) return null;   // chave de NFS-e nacional: não é NF-e/NFC-e
+    if (raw.length === 50) return null; // chave de NFS-e nacional: não é NF-e/NFC-e
     // pode ser URL sem protocolo
     if (text.includes('nfce') || text.includes('sefaz')) {
       return parseQRUrl('https://' + text);
