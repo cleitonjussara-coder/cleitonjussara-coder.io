@@ -515,10 +515,25 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     zip: (colaboradorId, ano) => req('GET', '/documentos/folha/zip', { query: { colaborador_id: colaboradorId, ano }, blob: true, timeout: 300_000 }),
   };
 
-  /* Custo da folha por pessoa e mês (29/11/2026): direto no servidor, sem fila offline. */
+  /* Total da folha por mês (01/12/2026): direto no servidor, sem fila offline. valor null apaga o mês. */
   const custoFolha = {
     ano: ano => req('GET', '/custo-folha', { query: { ano } }),   // prazo comum: curto demais, a Equipe abria sem a folha em rede lenta
-    salvar: body => req('PUT', '/custo-folha', { body }),
+    salvarTotal: ({ ano, mes, valor }) => req('PUT', '/custo-folha/total', { body: { ano, mes, valor } }),
+  };
+
+  /* Notas extras do faturamento (01/12/2026): despesas lançadas à mão, fora das notas da equipe. */
+  const notasExtras = {
+    ano: ano => req('GET', '/notas-extras', { query: { ano } }),
+    criar: body => req('POST', '/notas-extras', { body }),
+    editar: (id, body) => req('PUT', `/notas-extras/${encodeURIComponent(id)}`, { body }),
+    apagar: id => req('DELETE', `/notas-extras/${encodeURIComponent(id)}`),
+    soma: (ids, soma) => req('PUT', '/notas-extras/soma', { body: { ids, soma } }),
+  };
+
+  /* Notas fora do faturamento (01/12/2026): lista de ids e marcação em lote. */
+  const faturamentoFora = {
+    lista: () => req('GET', '/faturamento/fora'),
+    marcar: (ids, fora) => req('PUT', '/faturamento/fora', { body: { ids, fora } }),
   };
 
   /* Pedido de justificativa (19/10/2026): o gestor pede pelo Rastreio, o colaborador responde pelo sino.
@@ -585,5 +600,5 @@ globalThis.API = (() => {      // globalThis: o mesmo arquivo roda na página e 
     set: (c, data) => req('PUT', `/cnpj/${c}`, { body: data }),
   };
 
-  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, convites, justificativas, avisosCorrecao, conferencias: CONFERIDO_LIGADO ? conferencias : null, fechamento };
+  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, notasExtras, faturamentoFora, convites, justificativas, avisosCorrecao, conferencias: CONFERIDO_LIGADO ? conferencias : null, fechamento };
 })();
