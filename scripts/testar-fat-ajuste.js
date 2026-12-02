@@ -171,8 +171,25 @@ const mudar = (sel, v) => { const i = el.querySelector(sel); if (i.type === 'che
   confere(lotes.join() === '500,500,201' && salvo !== null, `manda em lotes de 500 (${lotes.join()})`);
   el2.remove();
 
+  console.log('Nota sem colaborador não se confunde com "Todas as pessoas"');
+  {
+    const el3 = w.document.createElement('div'); w.document.body.appendChild(el3);
+    const sem = [{ id: 's1', user_id: '', valor: 10, data: '2026-03-01' }, { id: 's2', user_id: 'a', valor: 20, data: '2026-03-02' }];
+    w.FatAjuste.desenhar({ el: el3, cabecalho: '', mes: 3, ano: 2026, notas: sem, fora: new w.Set(), nomeDe: id => id ? 'Ana' : '', categoriaDe: () => ({ chave: 'outros', rotulo: 'Outros' }),
+      sb: { faturamentoFora: { marcar: async () => ({ ids: [] }) } }, aoSalvar: () => {}, aoVoltar: () => {} });
+    const sel = el3.querySelector('select.fa-pessoa');
+    const valores = [...sel.options].map(o => o.value);
+    confere(valores.filter(v => v === '').length === 1 && valores.includes('__sem__'), 'opção própria para o faturamento geral (' + valores.join('|') + ')');
+    sel.value = '__sem__'; sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    const ids = [...el3.querySelectorAll('.fa-item')].map(l => l.dataset.id);
+    confere(ids.join() === 's1', 'filtrar o faturamento geral mostra só a nota sem colaborador (' + ids.join() + ')');
+    sel.value = ''; sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+    confere(el3.querySelectorAll('.fa-item').length === 2, 'Todas as pessoas mostra as duas');
+    el3.remove();
+  }
+
   console.log('Aba Pessoas: nota fora continua gasto da pessoa');
-  fora = ['n1'];   // Ana: n1 R$ 100 (dela) marcada fora, n2 R$ 40 pago pela empresa
+  fora = ['n1', 'n3'];   // Ana: n1 R$ 100 (dela) fora, n2 R$ 40 pago pela empresa (faturamento 40); Bia: n3 R$ 200 fora (faturamento 0): pelo gasto Bia vem antes, pelo faturamento seria a Ana
   await carregar(); G.eqAba('pessoas');
   const ana = el.querySelector('.colab-card[data-uid="a"]');
   confere(ana.querySelector('.eqp-gasto b').textContent === dinheiro(100), `número grande é o gasto da Ana (${ana.querySelector('.eqp-gasto b').textContent})`);
@@ -181,7 +198,7 @@ const mudar = (sel, v) => { const i = el.querySelector(sel); if (i.type === 'che
   const prev = [...ana.querySelectorAll('.colab-previa .colab-resumo')].find(d => d.textContent.includes('Faturamento'));
   confere(prev && prev.querySelector('b').textContent === dinheiro(40), `prévia 🧮 Faturamento = ${prev?.querySelector('b').textContent}`);
   const ordem = [...el.querySelectorAll('.colab-list > .colab-card[data-uid]')].map(c => c.dataset.uid);
-  confere(ordem.indexOf('b') < ordem.indexOf('a'), 'Maior gasto ordena pelo gasto (Bia 200 antes de Ana 100)');
+  confere(ordem.indexOf('b') >= 0 && ordem.indexOf('b') < ordem.indexOf('a'), 'Maior gasto ordena pelo gasto, não pelo faturamento (Bia gasto 200 e faturamento 0 antes de Ana gasto 100 e faturamento 40)');
   G.eqAba('resumo');
 
   console.log('Falha ao carregar');

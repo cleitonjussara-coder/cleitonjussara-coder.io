@@ -94,7 +94,7 @@ window.NotasExtras = (() => {
   function _ligarForm(c) {
     const campos = [...c.el.querySelectorAll('[data-nx-f]')];
     const ler = () => { campos.forEach(i => { _form[i.dataset.nxF] = i.type === 'checkbox' ? i.checked : i.value; }); };
-    campos.forEach(i => i.addEventListener(i.type === 'checkbox' || i.tagName === 'SELECT' ? 'change' : 'input', () => { ler(); _form.erro = ''; c.el.querySelector('.nx-erro').textContent = ''; }));
+    campos.forEach(i => i.addEventListener(i.type === 'checkbox' || i.tagName === 'SELECT' ? 'change' : 'input', () => { ler(); _form.erro = ''; const el = c.el.querySelector('.nx-erro'); if (el) el.textContent = ''; }));
     c.el.querySelector('.nx-cancelar').addEventListener('click', () => { _form = null; desenhar(c); });
     c.el.querySelector('.nx-salvar').addEventListener('click', () => { ler(); _salvar(); });
   }
@@ -111,7 +111,7 @@ window.NotasExtras = (() => {
   /* devolve o corpo pronto ou escreve o motivo no formulário */
   function _corpo() {
     const f = _form;
-    const erro = m => { f.erro = m; _tela.el.querySelector('.nx-erro').textContent = m; return null; };
+    const erro = m => { f.erro = m; const el = _tela?.el?.querySelector('.nx-erro'); if (el) el.textContent = m; return null; };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return erro('Informe a data.');
     if (!String(f.descricao).trim()) return erro('Informe a descrição.');
     const v = window.CustoFolha.ler(f.valor);
@@ -145,7 +145,7 @@ window.NotasExtras = (() => {
       f.erro = 'Não salvou: ' + (e?.message || 'erro') + '. O que você digitou continua aqui.';
       botao.disabled = false;
       botao.textContent = 'Salvar';
-      c.el.querySelector('.nx-erro').textContent = f.erro;
+      const el = c.el.querySelector('.nx-erro'); if (el) el.textContent = f.erro;
     }
   }
 

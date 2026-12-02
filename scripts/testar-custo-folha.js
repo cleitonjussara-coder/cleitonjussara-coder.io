@@ -106,6 +106,9 @@ const espera = () => new Promise(r => setTimeout(r, 20));
   await carregar();   // redesenho vindo de fora (sincronização, voltar à tela)
   G.abrirCustoFolha();
   confere(campo().value === '2.000,50' && C.temRascunho() === true, 'redesenhar não apaga o digitado');
+  digitar('1&amp;2 \"x\" <b>');
+  await carregar(); G.abrirCustoFolha();
+  confere(campo().value === '1&amp;2 \"x\" <b>', 'o digitado com & aspas e < volta igual (escapado pelo esc): ' + campo().value);
   digitar('');
   el.querySelector('.cf-repetir').click(); await espera();
   confere(campo().value === '1.600,50' && gravados.length === 0, 'repetir preenche o vazio com o total de fevereiro e não grava sozinho (' + campo().value + ')');

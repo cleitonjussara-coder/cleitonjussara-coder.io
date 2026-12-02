@@ -87,6 +87,12 @@ const zera = () => { chamadas.length = 0; avisos.length = 0; mudou = []; };
   campo('categoria').value = 'impostos'; campo('categoria').dispatchEvent(new w.Event('change', { bubbles: true }));
   falhaRede = true; el.querySelector('.nx-salvar').click(); await espera();
   confere(chamadas.length === 0 && campo('valor').value === '1.234,50' && el.querySelector('.nx-erro').textContent.includes('Não salvou'), 'falha de rede mantém o digitado');
+  /* tela fechada no meio do salvamento: o erro não pode virar TypeError (.nx-erro some junto com a tela) */
+  const criarOrig = sb.notasExtras.criar; let naoTratado = null; const aoRejeitar = e => { naoTratado = e; }; process.once('unhandledRejection', aoRejeitar);
+  sb.notasExtras.criar = async () => { el.innerHTML = ''; throw new Error('caiu depois de fechar'); };
+  w.document.getElementById('app'); pintar(); el.querySelector('.nx-salvar').click(); await espera(); await espera();
+  confere(naoTratado === null, 'falha com a tela já fechada não dá erro: ' + (naoTratado && naoTratado.message));
+  process.removeListener('unhandledRejection', aoRejeitar); sb.notasExtras.criar = criarOrig; pintar();
   falhaRede = false; el.querySelector('.nx-salvar').click(); await espera();
   const criar = chamadas.find(c => c[0] === 'criar');
   confere(criar && JSON.stringify(criar[1]) === JSON.stringify({ data: '2026-03-15', descricao: 'Cartório novo', categoria: 'impostos', valor: 1234.5, soma_faturamento: false }), 'nota nova manda soma_faturamento:false: ' + JSON.stringify(criar && criar[1]));

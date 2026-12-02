@@ -12,6 +12,9 @@ window.FatAjuste = (() => {
 
   let _c = null;                 // o que a tela aberta recebeu
   let _chave = null;             // mês aberto: trocar de mês limpa filtros e seleção
+  /* nota sem colaborador não pode ter valor '' no filtro: '' é "Todas as pessoas" */
+  const SEM = '__sem__';
+  const _chavePessoa = n => String(n.user_id || '') || SEM;
   let _f = { pessoa: '', cat: '', soFora: false, busca: '' };
   const _sel = new Set();
   let _ocupado = false, _msg = '';
@@ -20,7 +23,7 @@ window.FatAjuste = (() => {
   function _visiveis() {
     const b = semAcento(_f.busca).trim();
     return _c.notas.filter(n => {
-      if (_f.pessoa && String(n.user_id || '') !== _f.pessoa) return false;
+      if (_f.pessoa && _chavePessoa(n) !== _f.pessoa) return false;
       if (_f.cat && _c.categoriaDe(n).chave !== _f.cat) return false;
       if (_f.soFora && !_foraDe(n)) return false;
       if (!b) return true;
@@ -37,7 +40,7 @@ window.FatAjuste = (() => {
     const ids = new Set(_c.notas.map(n => String(n.id)));
     [..._sel].forEach(id => { if (!ids.has(id)) _sel.delete(id); });   // nota que sumiu (apagada) sai da seleção
 
-    const pessoas = [...new Map(_c.notas.map(n => [String(n.user_id || ''), _c.nomeDe(n.user_id)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    const pessoas = [...new Map(_c.notas.map(n => [_chavePessoa(n), n.user_id ? _c.nomeDe(n.user_id) : 'Faturamento geral (sem colaborador)'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
     const cats = [...new Map(_c.notas.map(n => { const k = _c.categoriaDe(n); return [k.chave, k.rotulo]; })).entries()].sort((a, b) => a[1].localeCompare(b[1]));
     const opc = (v, t, atual) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(t)}</option>`;
     c.el.innerHTML = `<div class="eqp cf fa">

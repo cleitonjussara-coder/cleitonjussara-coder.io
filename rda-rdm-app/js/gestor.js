@@ -854,7 +854,7 @@ Dá para desmarcar uma por uma depois.`,
     const cats = CATEGORIAS_TODAS.map(c => {
       const dela = paraCats.filter(n => _chaveCategoriaDetalhe(n) === c.chave);
       const extrasDela = extrasPer.filter(x => x.categoria === c.chave);
-      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _r2(_eqSoma(dela) + _eqSoma(extrasDela)), qtd: dela.length + extrasDela.length };
+      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _r2(_eqSoma(dela) + _eqSoma(extrasDela)), valNotas: _r2(_eqSoma(dela)), qtd: dela.length + extrasDela.length };
     }).filter(c => c.qtd > 0).sort((a, b) => b.val - a.val);
 
     const ranking = _eqRanking(lista);
@@ -942,9 +942,12 @@ Dá para desmarcar uma por uma depois.`,
   /* marca/desmarca a soma das notas extras do período; o servidor devolve a lista do ano, que substitui a guardada */
   let _nxOcupado = false;
   async function _somarExtrasIds(ids, soma) {
-    if (!_eq || _nxOcupado || !ids.length || !_eqExtrasLista()) return;
+    if (!_eq || !ids.length || !_eqExtrasLista()) return;
+    if (_nxOcupado) { toast('Aguarde, salvando a nota extra…'); return; }
     const atual = _eq, ano = atual.ano;
     _nxOcupado = true;
+    /* trava as caixas já, antes da espera: um segundo toque não fica sem resposta */
+    document.querySelectorAll('.fat-nx, .fat-nx-todas, .fat-nx-nenhuma').forEach(e => { e.disabled = true; });
     let lista = null, erro = null;
     try {
       for (let i = 0; i < ids.length; i += 500) lista = await atual.sb.notasExtras.soma(ids.slice(i, i + 500), soma);
@@ -985,12 +988,13 @@ Dá para desmarcar uma por uma depois.`,
       : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>')
       + (offline || !c.daEmpresa || !window.NotasExtras || !_eqExtrasLista() || !c.extrasQtd ? ''
         : `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela nx-parcela" onclick="Gestor.abrirNotasExtras()"><small>📁 Notas extras · ${_eqQtd(c.extrasQtd, 'nota', 'notas')}</small><b>${brl(c.extras)}</b></button></div>`);
-    const linhaCat = (rot, val, cor, classes, acao, extra) => `<button class="eqp-cat ${classes}" ${extra} onclick="${acao}">
-            <span class="eqp-cat-l"><span>${rot}</span><b>${brl(val)} <small>${c.totalCats > 0 ? Math.round(val / c.totalCats * 100) : 0}%</small>${c.antCat && extra ? ' ' + chipDelta(val, _r2(c.antCat.get(classes.split(' ')[0]) || 0), false) : ''}</b></span>
+    /* valNotas: o chip compara só as notas (a lista do período anterior não traz as extras dele), então a linha passa o valor sem as extras */
+    const linhaCat = (rot, val, cor, classes, acao, extra, valNotas = val) => `<button class="eqp-cat ${classes}" ${extra} onclick="${acao}">
+            <span class="eqp-cat-l"><span>${rot}</span><b>${brl(val)} <small>${c.totalCats > 0 ? Math.round(val / c.totalCats * 100) : 0}%</small>${c.antCat && extra ? ' ' + chipDelta(valNotas, _r2(c.antCat.get(classes.split(' ')[0]) || 0), false) : ''}</b></span>
             <span class="eqp-track"><span style="width:${Math.max(3, Math.round(val / maxCat * 100))}%;background:${cor}"></span></span>
           </button>`;
     const linhasCat = c.cats.map(k => ({ val: k.val, html: linhaCat(`${k.ico} ${esc(k.nome)}`, k.val, k.cor,
-      `${k.chave} ${_eqF.cat === k.chave ? 'on' : ''} ${_eqF.cat && _eqF.cat !== k.chave ? 'off' : ''}`, `Gestor.eqFiltro('cat','${k.chave}')`, `aria-pressed="${_eqF.cat === k.chave}"`) }));
+      `${k.chave} ${_eqF.cat === k.chave ? 'on' : ''} ${_eqF.cat && _eqF.cat !== k.chave ? 'off' : ''}`, `Gestor.eqFiltro('cat','${k.chave}')`, `aria-pressed="${_eqF.cat === k.chave}"`, k.valNotas) }));
     if (c.folhaCat > 0) {
       linhasCat.push({ val: c.folhaCat, html: linhaCat('💼 Folha de pagamento', c.folhaCat, '#86efac', `cf-cat ${_eqF.cat ? 'off' : ''}`, 'Gestor.abrirCustoFolha()', '') });
       linhasCat.sort((a, b) => b.val - a.val);

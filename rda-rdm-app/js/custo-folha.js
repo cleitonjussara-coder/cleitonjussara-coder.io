@@ -7,6 +7,7 @@ window.CustoFolha = (() => {
   const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const numero = v => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 
+  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   /* null = campo vazio; NaN = não dá para entender (nunca adivinha nem arredonda) */
   function ler(texto) {
     let t = String(texto ?? '').replace(/R\$|\s/g, '');
@@ -59,7 +60,7 @@ window.CustoFolha = (() => {
     c.el.innerHTML = `<div class="eqp cf">${topo}
       <button type="button" class="btn btn-outline btn-full cf-repetir">📋 Repetir o total de ${NOMES[ant.mes - 1]}</button>
       <div class="db-card cf-unico"><label class="cf-linha"><span><b>Total da folha de ${NOMES[c.mes - 1]}</b><small class="cf-falta"></small></span>
-        <input class="inp" data-cf="total" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${_texto(c).replace(/"/g, '&quot;')}"></label></div>
+        <input class="inp" data-cf="total" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${esc(_texto(c))}"></label></div>
       <button type="button" class="btn btn-primary btn-full cf-salvar">Salvar</button>
     </div>`;
     const campo = c.el.querySelector('input[data-cf]');
