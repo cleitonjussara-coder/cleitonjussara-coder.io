@@ -304,6 +304,40 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         @unlink($xlsx);
     }
 
+    public function test_lista_da_pasta_marca_a_nota_fora(): void
+    {
+        $fora = $this->cenario();
+        Sanctum::actingAs($this->gestor);
+
+        $notas = collect($this->getJson('/api/arquivos/notas?faturamento=1&ano='.self::ANO.'&mes=3')->assertOk()->json('notas'))->keyBy('razao_social');
+        $this->assertTrue($notas['HOTEL FORA']['fora']);
+        $this->assertSame($fora->id, $notas['HOTEL FORA']['id']);
+        $this->assertFalse($notas['HOTEL EMPRESA']['fora']);
+        /* a pasta do colaborador não leva a marca (só a gestão vê o "fora") */
+        $doPaulo = $this->getJson('/api/arquivos/notas?user_id='.$this->paulo->id.'&ano='.self::ANO.'&mes=3')->assertOk()->json('notas');
+        $this->assertArrayNotHasKey('fora', $doPaulo[0]);
+    }
+
+    public function test_total_da_pasta_e_igual_ao_total_geral_da_planilha_mesmo_com_nota_aguardando_conferencia(): void
+    {
+        $this->cenario();
+        \App\Models\MesFechado::create(['ano' => self::ANO, 'mes' => 3, 'fechado_em' => now()]);
+        $atrasada = $this->nota($this->paulo, ['razao_social' => 'POSTO ATRASADO', 'valor' => 287.49]);
+        $atrasada->forceFill(['fora_fechamento_em' => now()])->save();
+        Sanctum::actingAs($this->gestor);
+
+        $r = $this->getJson('/api/arquivos/resumo?ano='.self::ANO)->assertOk();
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor);
+        $totalGeral = (float) array_values(array_filter($this->linhas($ss, 'RESUMO'), fn ($l) => $l[0] === 'TOTAL GERAL'))[0][12];
+        $marco = (float) $this->totalDaAba($this->linhas($ss, 'Mar'));
+        $ss->disconnectWorksheets();
+
+        $this->assertEqualsWithDelta(10500.75, $totalGeral, 0.001, 'a nota que aguarda conferência não entra na planilha');
+        $this->assertEqualsWithDelta($totalGeral, $r->json('faturamento.total'), 0.001);
+        $this->assertEqualsWithDelta($marco, collect($r->json('faturamento.meses'))->firstWhere('mes', 3)['total'], 0.001);
+        $this->assertSame(3, $r->json('faturamento.qtd'), 'o arquivo da nota que aguarda continua contado na pasta');
+    }
+
     public function test_colaborador_comum_continua_barrado(): void
     {
         $this->cenario();

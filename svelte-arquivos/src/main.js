@@ -105,7 +105,8 @@ async function renderColabs(s) {
   const semAnexo = cs.reduce((s, c) => s + (c.qtd - c.com_anexo), 0);
 
   const f = resumo.faturamento;
-  const faturamento = f ? { sub: f.qtd ? `${f.qtd} nota${f.qtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}` : `sem notas em ${ano}` } : null;
+  /* build 686: o total da pasta já soma folha e notas extras; ano só com folha mostra o total, não "sem notas" */
+  const faturamento = f ? { sub: f.qtd || f.total ? `${f.qtd} nota${f.qtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}` : `sem notas em ${ano}` } : null;
   const cabecalhoSub = `${totalNotas} nota${totalNotas === 1 ? '' : 's'} em ${ano} · ${brl(totalValor)}${semAnexo ? ` · <b style="color:#ffd166">${semAnexo} sem anexo</b>` : ''}`;
   /* Saldo que a empresa deve (28/10/2026): faixas de cor pelo valor — até R$ 1.000 amarelo, até R$ 3.000 laranja, acima vermelho */
   const saldoDe = c => {
@@ -183,7 +184,7 @@ async function renderMeses(s) {
   mostrar('meses', {
     veFolha: !c.faturamento && c.role !== 'contabilidade' && !!dep.veFolha?.(),
     cabecalhoTitulo: `📁 ${esc(c.nome || c.email)}`,
-    cabecalhoSub: c.qtd ? '' : `0 notas em ${ano}`,
+    cabecalhoSub: c.qtd || c.total ? '' : `0 notas em ${ano}`,
     temNotas: !!c.qtd,
     comAnexo: c.com_anexo,
     ehFaturamento: !!c.faturamento,
@@ -196,16 +197,27 @@ async function renderMeses(s) {
     podeExcluir: !!c.faturamento && !!dep.podeExcluir?.(),
     dataMin: `${ano}-01-01`,
     dataMax: `${ano}-12-31`,
-    resumoAno: c.qtd ? {
+    resumoAno: c.qtd || c.total ? {
       totalTxt: brl(c.total),
       qtd: c.qtd,
-      anexoTxt: c.qtd - c.com_anexo ? `${c.qtd - c.com_anexo} sem anexo` : 'todas com anexo',
+      anexoTxt: !c.qtd ? 'sem notas' : c.qtd - c.com_anexo ? `${c.qtd - c.com_anexo} sem anexo` : 'todas com anexo',
       temAlerta: !!(c.qtd - c.com_anexo),
+      inclTxt: inclTxt(c.folha, c.extras, c.fora_qtd, c.fora_total),
     } : null,
   });
 }
 
 const FILTRO_VAZIO = { busca: '', cat: '', de: '', ate: '' };
+/* build 686: o que o total da pasta Faturamento traz além das notas, e as notas fora que ele não soma */
+function inclTxt(folha, extras, foraQtd, foraTotal) {
+  const { brl } = dep;
+  const partes = [];
+  if (folha > 0) partes.push(`folha ${brl(folha)}`);
+  if (extras > 0) partes.push(`notas extras ${brl(extras)}`);
+  const inclui = partes.length ? `inclui ${partes.join(' · ')}` : '';
+  const fora = foraQtd ? `${foraQtd} nota${foraQtd === 1 ? '' : 's'} fora do faturamento (${brl(foraTotal || 0)}) não soma${foraQtd === 1 ? '' : 'm'}` : '';
+  return [inclui, fora].filter(Boolean).join(' · ');
+}
 const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /* Blocos da pasta modelo, na ordem oficial. Cada nota vira uma linha da lista: data, nome inteiro e valor. */
@@ -227,6 +239,8 @@ function agrupar(ns) {
       nome: n.razao_social || n.arquivo || 'Sem nome',
       razao: (n.razao_social || '').trim(),
       valor: Number(n.valor) || 0,
+      fora: !!n.fora,                                   // build 686: fora do faturamento — fica na lista, não soma
+      conta: n.fora ? 0 : Number(n.valor) || 0,
       busca: semAcento(`${n.razao_social || ''} ${n.numero || ''} ${n.arquivo || ''}`),
     })),
   }));
@@ -254,7 +268,16 @@ async function renderMes(s) {
   lista = l;
   const ns = lista.notas || [];
   const { brl, esc } = dep;
-  const total = ns.reduce((s, n) => s + (n.valor || 0), 0);
+  /* build 686: na pasta Faturamento o total do mês é o do servidor (o da Planilha): notas menos as fora + folha + notas
+     extras que somam. A nota fora continua na lista, riscada, sem somar. */
+  if (colab.faturamento && (!resumo || resumo.ano !== ano)) {
+    try { const r = await dep.sb.arquivos.resumo(ano); if (s !== seq) return; resumo = r; } catch { /* sem o resumo, soma a lista */ }
+  }
+  const doMes = colab.faturamento ? (resumo?.faturamento?.meses || []).find(m => m.mes === mes) : null;
+  const fora = ns.filter(n => n.fora);
+  const somaNotas = ns.reduce((s, n) => s + (n.fora ? 0 : Number(n.valor) || 0), 0);
+  const total = doMes ? doMes.total : somaNotas;
+  const incl = colab.faturamento ? inclTxt(doMes?.folha, doMes?.extras, fora.length, fora.reduce((s, n) => s + (Number(n.valor) || 0), 0)) : '';
   const comAnexo = ns.filter(n => n.foto_path).length;
 
   const mm = String(mes).padStart(2, '0');
@@ -263,23 +286,27 @@ async function renderMes(s) {
   /* Categorias recolhidas e painel em todas as pastas (05/11/2026): cada pasta só mostra as categorias que têm nota.
      Os relatórios são só do Faturamento: os da API não existem por colaborador. */
   const recolher = !!ns.length;
-  const somaDe = g => g.itens.reduce((s, n) => s + n.valor, 0);
+  const somaDe = g => g.itens.reduce((s, n) => s + n.conta, 0);
   const maior = recolher ? grupos.reduce((a, g) => (somaDe(g) > somaDe(a) ? g : a)) : null;
+  const comResumo = recolher || !!doMes?.total || !!incl;
   const semAnexo = ns.length - comAnexo;
   mostrar('mes', {
     cabecalhoTitulo: `📁 ${esc(colab.nome || colab.email)} · ${dep.MESES_LONGO[mes]}`,
-    cabecalhoSub: recolher ? '' : `${ns.length} nota${ns.length === 1 ? '' : 's'} · ${brl(total)} · ${comAnexo} com anexo`,
+    cabecalhoSub: comResumo ? '' : `${ns.length} nota${ns.length === 1 ? '' : 's'} · ${brl(total)} · ${comAnexo} com anexo`,
     recolher,
     relatorios: !!colab.faturamento && recolher,
+    ehFaturamento: !!colab.faturamento,
     abertas: abertasMes,
     graficosAbertos,
-    resumo: recolher ? {
+    resumo: comResumo ? {
       totalTxt: brl(total),
       qtd: ns.length,
-      anexoTxt: semAnexo ? `${semAnexo} sem anexo` : 'todas com anexo',
+      anexoTxt: !ns.length ? 'sem notas' : semAnexo ? `${semAnexo} sem anexo` : 'todas com anexo',
       temAlerta: !!semAnexo,
-      maiorPct: total > 0 ? (somaDe(maior) / total * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—',
-      maiorNome: maior.nome.replace('RDM · ', ''),
+      /* maior gasto entre as categorias das notas (a folha e os extras não têm nota na lista) */
+      maiorPct: maior && somaNotas > 0 ? (somaDe(maior) / somaNotas * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—',
+      maiorNome: maior ? maior.nome.replace('RDM · ', '') : '',
+      inclTxt: incl,
     } : null,
     temNotas: !!ns.length,
     comAnexo,

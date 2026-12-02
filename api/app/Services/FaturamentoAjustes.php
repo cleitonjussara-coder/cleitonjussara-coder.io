@@ -45,6 +45,22 @@ class FaturamentoAjustes
         return $q->whereIn('id', fn (Builder $s) => $s->select('nota_id')->from('notas_fora_faturamento'));
     }
 
+    /** Dos ids pedidos, os marcados "fora do faturamento", como [id => true]. */
+    public static function foraEntre(array $ids): array
+    {
+        if (! $ids || ! self::temTabelas()) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk(array_values($ids), 500) as $parte) {
+            foreach (DB::table('notas_fora_faturamento')->whereIn('nota_id', $parte)->pluck('nota_id') as $id) {
+                $out[$id] = true;
+            }
+        }
+
+        return $out;
+    }
+
     /** [mes => valor] dos meses com folha digitada (do ano, ou só do mês pedido). */
     public static function folha(int $ano, ?int $mes = null): array
     {

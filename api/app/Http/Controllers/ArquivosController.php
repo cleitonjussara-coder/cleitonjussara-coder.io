@@ -79,7 +79,8 @@ class ArquivosController extends Controller
                 $porMes[(int) $l->mes] = ['mes' => (int) $l->mes, 'qtd' => (int) $l->qtd, 'total' => 0.0, 'com_anexo' => (int) $l->com_anexo, 'folha' => 0.0, 'extras' => 0.0];
             }
             $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => 0.0];
-            foreach (FaturamentoAjustes::semFora($base())->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
+            /* o valor é o da Planilha de Faturamento: sem as fora e sem a nota que aguarda conferência (noRelatorio) */
+            foreach (FaturamentoAjustes::semFora($base()->noRelatorio())->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
                 $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
                 $porMes[(int) $l->mes]['total'] += (float) $l->total;
             }
@@ -200,6 +201,9 @@ class ArquivosController extends Controller
             $notas = $q->orderBy('data')->orderBy('created_at')->get();
         }
 
+        /* build 686: na pasta Faturamento cada nota diz se está marcada "fora do faturamento" — o arquivo continua na
+           lista, mas a tela não soma o valor dela */
+        $foraIds = $fat ? FaturamentoAjustes::foraEntre($notas->pluck('id')->all()) : [];
         $out = [];
         foreach ($notas as $n) {
             $temArq = $this->fotos->existe($n->foto_path);
@@ -214,7 +218,7 @@ class ArquivosController extends Controller
                 'mini_url' => $temArq && in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) ? $this->urls->urlMini($n->foto_path) : null,
                 'arquivo' => $temArq ? PastaModelo::nomeArquivo($n, $ext) : null,
                 'pasta' => $fat ? PastaModelo::pastaSob('Faturamento', $n) : PastaModelo::pastaDaNota($alvo, $n),
-            ];
+            ] + ($fat ? ['fora' => isset($foraIds[$n->id])] : []);
         }
 
         if ($fat) {
