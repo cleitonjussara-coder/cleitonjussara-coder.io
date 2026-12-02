@@ -23,7 +23,7 @@ const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg)
     try { await fn(); } catch (e) { confere(false, nome + ' lançou ' + e.message); return; }
     const c = chamadas[0] || {};
     const u = c.url || '';
-    const certo = c.method === metodo && u.includes(caminho) && (corpo === undefined ? !c.body : c.body === JSON.stringify(corpo));
+    const certo = c.method === metodo && u.slice(u.indexOf('/api') + 4) === caminho && (corpo === undefined ? !c.body : c.body === JSON.stringify(corpo));
     confere(certo, `${nome} -> ${c.method} ${u.replace(/^.*\/api/, '')} ${c.body || ''}`);
   };
   await caso('custoFolha.ano', () => API.custoFolha.ano(2026), 'GET', '/custo-folha?ano=2026');
