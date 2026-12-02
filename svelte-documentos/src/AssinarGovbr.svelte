@@ -74,8 +74,12 @@
   <div class="num">2</div>
   <div>
     <h3>Abrir o assinador gov.br</h3>
-    <div class="caixa-info" style="margin-bottom:6px">Abre assinador.iti.br em outra aba. Assine lá e baixe o PDF assinado.</div>
-    <a class="btn sec peq" href="https://assinador.iti.br" target="_blank" rel="noopener noreferrer">Abrir o assinador gov.br</a>
+    <div class="caixa-info" style="margin-bottom:6px">
+      Abre assinador.iti.br em outra aba. Assine lá e baixe o PDF assinado.
+    </div>
+    <a class="btn sec peq" href="https://assinador.iti.br" target="_blank" rel="noopener noreferrer"
+      >Abrir o assinador gov.br</a
+    >
   </div>
 </div>
 
@@ -88,7 +92,9 @@
       <input type="file" accept="application/pdf,.pdf" onchange={escolher} style="display:none" />
     </label>
     {#if arquivo}<div class="caixa-info" style="margin-bottom:8px;overflow-wrap:anywhere">{arquivo.name}</div>{/if}
-    <button class="btn pri peq" disabled={!arquivo || enviando} onclick={enviar}>{enviando ? 'Conferindo a assinatura…' : 'Enviar o PDF assinado'}</button>
+    <button class="btn pri peq" disabled={!arquivo || enviando} onclick={enviar}
+      >{enviando ? 'Conferindo a assinatura…' : 'Enviar o PDF assinado'}</button
+    >
   </div>
 </div>
 

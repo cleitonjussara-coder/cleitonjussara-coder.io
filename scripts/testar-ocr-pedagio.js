@@ -6,7 +6,13 @@ const vm = require('vm');
 const fs = require('fs');
 const path = require('path');
 const w = {};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'ocr.js'), 'utf8'), { window: w, document: {}, console, setTimeout, CustomEvent: function () {} });
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'ocr.js'), 'utf8'), {
+  window: w,
+  document: {},
+  console,
+  setTimeout,
+  CustomEvent: function () {},
+});
 
 const rotaDosGraos = (via, hora, id) => `***BOA VIAGEM***
 DOC. FISCAL EQUIVALENTE - IN 1731/17 Art.2
@@ -48,22 +54,80 @@ Quantidade: 1
 Valor total: R$ 15,99`;
 
 const casos = [
-  ['EPR Indianópolis 11:47', epr('11:47:02', 'P4 - INDIANOPOLIS', 'NLOLUCVB828M', 'TXI1F14'),
-    { numero: 'NLOLUCVB828M', cnpj: '48127012000108', placa: 'TXI1F14', hora: '11:47:02', valor: 14, data: '2026-10-08', portal_nfse: 'https://www.eprtriangulo.com.br' }],
-  ['EPR Monte Carmelo 12:42', epr('12:42:50', 'P3 - MONTE CARMELO', 'SHTL9GVB8262', 'TXI1F14'),
-    { numero: 'SHTL9GVB8262', placa: 'TXI1F14', hora: '12:42:50', valor: 14, data: '2026-10-08' }],
-  ['EPR "DFE N:" lido como "OFE N;"', epr('11:47:02', 'P4', 'NLOLUCVB828M', 'TXI1F14').replace('DFE N:', 'OFE N;'), { numero: 'NLOLUCVB828M' }],
-  ['EPR sem a linha do DFE (só Recibo:)', epr('11:47:02', 'P4', 'NLOLUCVB828M', 'TXI1F14').replace(/DFE N: \S+/, ''), { numero: 'NLOLUCVB828M' }],
-  ['EPR placa lida como TX11F14', epr('11:47:02', 'P4 - INDIANOPOLIS', 'NLOLUCVB828M', 'TX11F14'), { placa: 'TXI1F14' }],
-  ['Rota dos Grãos 11:12', rotaDosGraos('03 Norte', '11:12:51', 'MNTQHC2B81IM'),
-    { numero: 'MNTQHC2B81IM', cnpj: '41315638000107', placa: 'UVK4H82', hora: '11:12:51', valor: 10.9, data: '2026-10-01' }],
-  ['Rota dos Grãos 17:48', rotaDosGraos('06 Sul', '17:48:34', 'PKPM242B8334'),
-    { numero: 'PKPM242B8334', cnpj: '41315638000107', placa: 'UVK4H82', hora: '17:48:34', valor: 10.9, data: '2026-10-01' }],
-  ['WAY 153 (DFE N:) continua', 'PEDAGIO WAY 153\nDFE N: JLEE546J82JK\nPlaca: REM8H68', { numero: 'JLEE546J82JK', placa: 'REM8H68' }],
+  [
+    'EPR Indianópolis 11:47',
+    epr('11:47:02', 'P4 - INDIANOPOLIS', 'NLOLUCVB828M', 'TXI1F14'),
+    {
+      numero: 'NLOLUCVB828M',
+      cnpj: '48127012000108',
+      placa: 'TXI1F14',
+      hora: '11:47:02',
+      valor: 14,
+      data: '2026-10-08',
+      portal_nfse: 'https://www.eprtriangulo.com.br',
+    },
+  ],
+  [
+    'EPR Monte Carmelo 12:42',
+    epr('12:42:50', 'P3 - MONTE CARMELO', 'SHTL9GVB8262', 'TXI1F14'),
+    { numero: 'SHTL9GVB8262', placa: 'TXI1F14', hora: '12:42:50', valor: 14, data: '2026-10-08' },
+  ],
+  [
+    'EPR "DFE N:" lido como "OFE N;"',
+    epr('11:47:02', 'P4', 'NLOLUCVB828M', 'TXI1F14').replace('DFE N:', 'OFE N;'),
+    { numero: 'NLOLUCVB828M' },
+  ],
+  [
+    'EPR sem a linha do DFE (só Recibo:)',
+    epr('11:47:02', 'P4', 'NLOLUCVB828M', 'TXI1F14').replace(/DFE N: \S+/, ''),
+    { numero: 'NLOLUCVB828M' },
+  ],
+  [
+    'EPR placa lida como TX11F14',
+    epr('11:47:02', 'P4 - INDIANOPOLIS', 'NLOLUCVB828M', 'TX11F14'),
+    { placa: 'TXI1F14' },
+  ],
+  [
+    'Rota dos Grãos 11:12',
+    rotaDosGraos('03 Norte', '11:12:51', 'MNTQHC2B81IM'),
+    {
+      numero: 'MNTQHC2B81IM',
+      cnpj: '41315638000107',
+      placa: 'UVK4H82',
+      hora: '11:12:51',
+      valor: 10.9,
+      data: '2026-10-01',
+    },
+  ],
+  [
+    'Rota dos Grãos 17:48',
+    rotaDosGraos('06 Sul', '17:48:34', 'PKPM242B8334'),
+    {
+      numero: 'PKPM242B8334',
+      cnpj: '41315638000107',
+      placa: 'UVK4H82',
+      hora: '17:48:34',
+      valor: 10.9,
+      data: '2026-10-01',
+    },
+  ],
+  [
+    'WAY 153 (DFE N:) continua',
+    'PEDAGIO WAY 153\nDFE N: JLEE546J82JK\nPlaca: REM8H68',
+    { numero: 'JLEE546J82JK', placa: 'REM8H68' },
+  ],
   ['site dfe.xxx.com.br não vira número', 'PRACA PEDAGIO: X\nhttp://dfe.rotadosgraos.com.br', { numero: null }],
   /* 14/11/2026: comprovantes Stone da lavanderia, R$ 15,99 no mesmo dia — só a hora separa (antes só lia hora em pedágio) */
-  ['Stone lavanderia 16:10', stone('16:10', '043564', 'Lavagem'), { hora: '16:10', cnpj: '53801766000131', data: '2026-11-14' }],
-  ['Stone lavanderia 16:56', stone('16:56', '075933', 'Secagem'), { hora: '16:56', cnpj: '53801766000131', data: '2026-11-14' }],
+  [
+    'Stone lavanderia 16:10',
+    stone('16:10', '043564', 'Lavagem'),
+    { hora: '16:10', cnpj: '53801766000131', data: '2026-11-14' },
+  ],
+  [
+    'Stone lavanderia 16:56',
+    stone('16:56', '075933', 'Secagem'),
+    { hora: '16:56', cnpj: '53801766000131', data: '2026-11-14' },
+  ],
   ['Stone com ponto lido como -', stone('16:56', '075933', 'Secagem').replace('·', '-'), { hora: '16:56' }],
 ];
 let falhas = 0;
@@ -75,5 +139,8 @@ for (const [nome, texto, esperado] of casos) {
     console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} · ${k}: ${JSON.stringify(r[k])} (esperado ${JSON.stringify(v)})`);
   }
 }
-if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
+if (falhas) {
+  console.error(`\n${falhas} falha(s)`);
+  process.exit(1);
+}
 console.log('\ntudo certo');

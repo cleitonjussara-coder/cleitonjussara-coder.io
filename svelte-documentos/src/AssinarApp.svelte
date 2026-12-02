@@ -55,7 +55,10 @@
     const campo = ev.currentTarget; // depois do await o evento perde o currentTarget
     const r = await copiarArquivo(campo.files?.[0]);
     campo.value = '';
-    if (r.erro) { erro = r.erro; return; }
+    if (r.erro) {
+      erro = r.erro;
+      return;
+    }
     const f = r.arquivo;
     if (!f) return;
     if (selfieUrl) URL.revokeObjectURL(selfieUrl);
@@ -117,7 +120,9 @@
 </div>
 
 {#if semCpf}
-  <div class="erro" role="alert">Seu cadastro não tem CPF. Preencha o CPF em Perfil (menu ☰ → Perfil) e volte aqui para assinar.</div>
+  <div class="erro" role="alert">
+    Seu cadastro não tem CPF. Preencha o CPF em Perfil (menu ☰ → Perfil) e volte aqui para assinar.
+  </div>
 {/if}
 
 <div class="campo">
@@ -126,8 +131,16 @@
 </div>
 <div class="campo">
   <label for="cpf">Seu CPF</label>
-  <input id="cpf" class="in" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"
-    value={cpf} oninput={digitarCpf} />
+  <input
+    id="cpf"
+    class="in"
+    inputmode="numeric"
+    autocomplete="off"
+    placeholder="000.000.000-00"
+    maxlength="14"
+    value={cpf}
+    oninput={digitarCpf}
+  />
 </div>
 
 <div class="campo">
@@ -142,7 +155,22 @@
       {#if selfieUrl}
         <img src={selfieUrl} alt="Sua selfie" />
       {:else}
-        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#2D6A4F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.6" /></svg>
+        <svg
+          width="38"
+          height="38"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#2D6A4F"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          ><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle
+            cx="12"
+            cy="13"
+            r="3.6"
+          /></svg
+        >
       {/if}
     </span>
     <span class="tx"><b>{selfie ? 'Tirar outra' : 'Tirar selfie'}</b>câmera da frente</span>
@@ -160,13 +188,26 @@
       <span class:f={codigo.length > 3} class:foco={foco && codigo.length === 3}>{codigo[3] ?? ''}</span>
       <span class:f={codigo.length > 4} class:foco={foco && codigo.length === 4}>{codigo[4] ?? ''}</span>
       <span class:f={codigo.length > 5} class:foco={foco && codigo.length === 5}>{codigo[5] ?? ''}</span>
-      <input id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value={codigo}
-        oninput={digitos} onfocus={() => (foco = true)} onblur={() => (foco = false)} aria-label="Código de 6 dígitos" />
+      <input
+        id="cod"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        value={codigo}
+        oninput={digitos}
+        onfocus={() => (foco = true)}
+        onblur={() => (foco = false)}
+        aria-label="Código de 6 dígitos"
+      />
     </div>
-    <button class="link verde" disabled={enviandoCodigo} onclick={pedirCodigo}>{enviandoCodigo ? 'Enviando…' : 'Reenviar código'}</button>
+    <button class="link verde" disabled={enviandoCodigo} onclick={pedirCodigo}
+      >{enviandoCodigo ? 'Enviando…' : 'Reenviar código'}</button
+    >
   {:else}
     <span class="lbl" style="font-size:14px;font-weight:700;color:var(--text2)">Código por e-mail</span>
-    <button class="btn sec peq" disabled={enviandoCodigo} onclick={pedirCodigo}>{enviandoCodigo ? 'Enviando…' : 'Enviar código para ' + (email || 'o meu e-mail')}</button>
+    <button class="btn sec peq" disabled={enviandoCodigo} onclick={pedirCodigo}
+      >{enviandoCodigo ? 'Enviando…' : 'Enviar código para ' + (email || 'o meu e-mail')}</button
+    >
   {/if}
 </div>
 
@@ -182,4 +223,6 @@
 
 {#if erro}<div class="erro" role="alert">{erro}</div>{/if}
 
-<button class="btn pri" disabled={enviando || semCpf || !aceite || !aceito} onclick={assinar}>{enviando ? 'Assinando…' : 'Assinar documento'}</button>
+<button class="btn pri" disabled={enviando || semCpf || !aceite || !aceito} onclick={assinar}
+  >{enviando ? 'Assinando…' : 'Assinar documento'}</button
+>

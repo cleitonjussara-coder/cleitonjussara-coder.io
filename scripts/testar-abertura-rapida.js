@@ -8,7 +8,10 @@ const path = require('path');
 const vm = require('vm');
 
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 const FONTE = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'api.js'), 'utf8');
 const PERFIL = { id: 'u1', nome: 'Ana', role: 'colaborador', confirmado_em: '2026-10-01' };
 
@@ -16,22 +19,39 @@ function carregar({ guardado, atrasoMs, status = 200, corpo = { ...PERFIL, nome:
   const ls = new Map(Object.entries(guardado || {}));
   const eventos = [];
   const sb = {
-    console, setTimeout, clearTimeout, AbortController, URLSearchParams,
+    console,
+    setTimeout,
+    clearTimeout,
+    AbortController,
+    URLSearchParams,
     location: { hostname: 'app.exemplo', hash: '', search: '', pathname: '/' },
     history: { replaceState() {} },
-    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) },
-    fetch: (url, op) => new Promise((ok, falha) => {
-      const t = setTimeout(() => ok({ status, ok: status < 300, headers: { get: () => null }, text: async () => JSON.stringify(corpo) }), atrasoMs);
-      op?.signal?.addEventListener?.('abort', () => { clearTimeout(t); const e = new Error('abort'); e.name = 'AbortError'; falha(e); });
-    }),
+    localStorage: {
+      getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+      setItem: (k, v) => ls.set(k, String(v)),
+      removeItem: (k) => ls.delete(k),
+    },
+    fetch: (url, op) =>
+      new Promise((ok, falha) => {
+        const t = setTimeout(
+          () => ok({ status, ok: status < 300, headers: { get: () => null }, text: async () => JSON.stringify(corpo) }),
+          atrasoMs
+        );
+        op?.signal?.addEventListener?.('abort', () => {
+          clearTimeout(t);
+          const e = new Error('abort');
+          e.name = 'AbortError';
+          falha(e);
+        });
+      }),
   };
   sb.window = sb;
   vm.createContext(sb);
   vm.runInContext(FONTE, sb);
-  sb.API.auth.onChange(ev => eventos.push(ev));
+  sb.API.auth.onChange((ev) => eventos.push(ev));
   return { API: sb.API, ls, eventos };
 }
-const espera = ms => new Promise(r => setTimeout(r, ms));
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   {
@@ -53,12 +73,23 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
     confere(boot.user?.nome === 'Ana Nova', '1º acesso (sem perfil guardado) espera o servidor');
   }
   {
-    const a = carregar({ guardado: { api_token: 't1', api_user: JSON.stringify(PERFIL) }, atrasoMs: 3000, status: 401, corpo: { message: 'Unauthenticated.' } });
+    const a = carregar({
+      guardado: { api_token: 't1', api_user: JSON.stringify(PERFIL) },
+      atrasoMs: 3000,
+      status: 401,
+      corpo: { message: 'Unauthenticated.' },
+    });
     const boot = await a.API.auth.init();
     confere(boot.user?.id === 'u1', 'token vencido: abre com o perfil guardado...');
     await espera(800);
-    confere(!a.ls.has('api_token') && a.eventos.includes('SIGNED_OUT'), '...e o 401 que chega depois derruba a sessão (volta ao login)');
+    confere(
+      !a.ls.has('api_token') && a.eventos.includes('SIGNED_OUT'),
+      '...e o 401 que chega depois derruba a sessão (volta ao login)'
+    );
   }
   console.log(falhas ? `\n${falhas} caso(s) FALHARAM` : '\nTudo certo');
   process.exit(falhas ? 1 : 0);
-})().catch(e => { console.error('ERRO NO TESTE:', e); process.exit(1); });
+})().catch((e) => {
+  console.error('ERRO NO TESTE:', e);
+  process.exit(1);
+});

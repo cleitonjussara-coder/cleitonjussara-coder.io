@@ -25,8 +25,18 @@
      e, no piloto (liberadoPara 'gestao'), só gestor e admin.
      Sem o campo confirmado_em (coluna ainda não migrada) ninguém conta como pendente, como no servidor. */
   const confirmado = (c) => !('confirmado_em' in c) || !!c.confirmado_em;
-  const elegiveis = $derived(gente.filter((c) => c.ativo !== false && confirmado(c) && c.role !== 'contabilidade' && (liberadoPara !== 'gestao' || c.role === 'gestor' || c.role === 'admin')));
-  const visiveis = $derived(elegiveis.filter((c) => !busca.trim() || c.nome.toLowerCase().includes(busca.trim().toLowerCase())));
+  const elegiveis = $derived(
+    gente.filter(
+      (c) =>
+        c.ativo !== false &&
+        confirmado(c) &&
+        c.role !== 'contabilidade' &&
+        (liberadoPara !== 'gestao' || c.role === 'gestor' || c.role === 'admin')
+    )
+  );
+  const visiveis = $derived(
+    elegiveis.filter((c) => !busca.trim() || c.nome.toLowerCase().includes(busca.trim().toLowerCase()))
+  );
   const qtdMarcados = $derived(elegiveis.filter((c) => marcados[c.id]).length);
 
   onMount(async () => {
@@ -54,7 +64,8 @@
     if (modo === 'documento' && !arquivo) erro = 'Escolha o arquivo PDF.';
     else if (!titulo.trim()) erro = 'Informe o título.';
     else if (modo === 'aviso' && !texto.trim()) erro = 'Escreva o aviso.';
-    else if (!todos && qtdMarcados === 0) erro = `Escolha quem vai receber, ou marque ${liberadoPara === 'gestao' ? 'Toda a gestão' : 'Todos'}.`;
+    else if (!todos && qtdMarcados === 0)
+      erro = `Escolha quem vai receber, ou marque ${liberadoPara === 'gestao' ? 'Toda a gestão' : 'Todos'}.`;
     if (erro) return;
 
     const f = new FormData();
@@ -99,16 +110,35 @@
   {#if arquivo}
     <span style="overflow-wrap:anywhere">{arquivo.name}</span><small>toque para trocar</small>
   {:else}
-    {modo === 'documento' ? 'Escolher o PDF' : 'Anexar um arquivo (opcional)'}<small>{modo === 'documento' ? 'somente PDF, até 10 MB' : 'PDF, JPEG ou PNG, até 10 MB'}</small>
+    {modo === 'documento' ? 'Escolher o PDF' : 'Anexar um arquivo (opcional)'}<small
+      >{modo === 'documento' ? 'somente PDF, até 10 MB' : 'PDF, JPEG ou PNG, até 10 MB'}</small
+    >
   {/if}
-  <input type="file" accept={modo === 'documento' ? 'application/pdf,.pdf' : 'application/pdf,image/jpeg,image/png'} onchange={escolher} style="display:none" />
+  <input
+    type="file"
+    accept={modo === 'documento' ? 'application/pdf,.pdf' : 'application/pdf,image/jpeg,image/png'}
+    onchange={escolher}
+    style="display:none"
+  />
 </label>
 
 {#if modo === 'documento'}
   <div class="campo">
     <span style="font-size:14px;font-weight:700;color:var(--text2)">Tipo</span>
-    <button class="rad" onclick={() => { tipo = 'contrato'; local = null; }}><i class:on={tipo === 'contrato'}></i>Contrato (pede assinatura)</button>
-    <button class="rad" onclick={() => { tipo = 'ciencia'; local = null; }}><i class:on={tipo === 'ciencia'}></i>Holerite ou ciência</button>
+    <button
+      class="rad"
+      onclick={() => {
+        tipo = 'contrato';
+        local = null;
+      }}><i class:on={tipo === 'contrato'}></i>Contrato (pede assinatura)</button
+    >
+    <button
+      class="rad"
+      onclick={() => {
+        tipo = 'ciencia';
+        local = null;
+      }}><i class:on={tipo === 'ciencia'}></i>Holerite ou ciência</button
+    >
   </div>
 {/if}
 
@@ -139,7 +169,10 @@
   <span style="font-size:14px;font-weight:700;color:var(--text2)">Destinatários</span>
   <button class="dest" onclick={() => (todos = !todos)}>
     <span class="cx" class:on={todos}>{todos ? '✓' : ''}</span>
-    <span class="n">{#if liberadoPara === 'gestao'}<b>Toda a gestão</b> ({elegiveis.length}){:else}<b>Todos</b> ({elegiveis.length} colaboradores ativos){/if}</span>
+    <span class="n"
+      >{#if liberadoPara === 'gestao'}<b>Toda a gestão</b> ({elegiveis.length}){:else}<b>Todos</b> ({elegiveis.length} colaboradores
+        ativos){/if}</span
+    >
   </button>
   {#if !todos}
     <input class="in" type="search" placeholder="Buscar por nome" bind:value={busca} style="margin:4px 0" />

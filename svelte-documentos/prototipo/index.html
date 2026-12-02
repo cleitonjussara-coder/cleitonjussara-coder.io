@@ -1,300 +1,1092 @@
 <!doctype html>
 <html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Protótipo - Documentos e Avisos</title>
-<style>
-:root{
-  --primary:#2D6A4F;--primary-d:#1B4332;--primary-l:#40916C;--secondary:#74C69D;
-  --accent:#F4A261;--accent-d:#E76F51;--danger:#D62828;
-  --bg:#F0F4F1;--surface:#fff;--surface2:#F8FAF9;--text:#1C2B20;--text2:#5A6E60;--border:#D4E2D8;
-  --shadow:0 2px 10px rgba(0,0,0,.08);--radius:12px;--radius-sm:8px;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable Text','Segoe UI',Roboto,'Helvetica Neue',system-ui,sans-serif;
-  color:var(--text);background:#dfe6e1;font-size:16px;line-height:1.4;padding:24px}
-h1.pagina{font-size:22px;margin-bottom:4px}
-p.nota{font-size:14px;color:var(--text2);margin-bottom:20px}
-.vitrine{display:flex;flex-wrap:wrap;gap:28px 24px;align-items:flex-start}
-.item{display:flex;flex-direction:column;gap:8px}
-.item>h2{font-size:15px;font-weight:700;color:var(--primary-d)}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Protótipo - Documentos e Avisos</title>
+    <style>
+      :root {
+        --primary: #2d6a4f;
+        --primary-d: #1b4332;
+        --primary-l: #40916c;
+        --secondary: #74c69d;
+        --accent: #f4a261;
+        --accent-d: #e76f51;
+        --danger: #d62828;
+        --bg: #f0f4f1;
+        --surface: #fff;
+        --surface2: #f8faf9;
+        --text: #1c2b20;
+        --text2: #5a6e60;
+        --border: #d4e2d8;
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        --radius: 12px;
+        --radius-sm: 8px;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', Roboto,
+          'Helvetica Neue', system-ui, sans-serif;
+        color: var(--text);
+        background: #dfe6e1;
+        font-size: 16px;
+        line-height: 1.4;
+        padding: 24px;
+      }
+      h1.pagina {
+        font-size: 22px;
+        margin-bottom: 4px;
+      }
+      p.nota {
+        font-size: 14px;
+        color: var(--text2);
+        margin-bottom: 20px;
+      }
+      .vitrine {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px 24px;
+        align-items: flex-start;
+      }
+      .item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .item > h2 {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--primary-d);
+      }
 
-/* moldura do celular */
-.tel{width:360px;height:740px;background:var(--bg);border:8px solid #222;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.25);box-sizing:content-box}
-.tel.deitado{width:740px;height:360px}
-.hdr{flex:none;background:linear-gradient(135deg,var(--primary-d),var(--primary));color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;min-height:52px}
-.hdr .voltar{width:44px;height:44px;display:grid;place-items:center;font-size:22px;border-radius:50%;background:rgba(255,255,255,.14);flex:none}
-.hdr .logo{font-weight:800;font-size:17px;white-space:nowrap;letter-spacing:.2px}
-.hdr .logo span{color:var(--secondary)}
-.hdr .tit{font-weight:700;font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.corpo{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px;display:flex;flex-direction:column;gap:12px}
+      /* moldura do celular */
+      .tel {
+        width: 360px;
+        height: 740px;
+        background: var(--bg);
+        border: 8px solid #222;
+        border-radius: 30px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        box-sizing: content-box;
+      }
+      .tel.deitado {
+        width: 740px;
+        height: 360px;
+      }
+      .hdr {
+        flex: none;
+        background: linear-gradient(135deg, var(--primary-d), var(--primary));
+        color: #fff;
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 52px;
+      }
+      .hdr .voltar {
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.14);
+        flex: none;
+      }
+      .hdr .logo {
+        font-weight: 800;
+        font-size: 17px;
+        white-space: nowrap;
+        letter-spacing: 0.2px;
+      }
+      .hdr .logo span {
+        color: var(--secondary);
+      }
+      .hdr .tit {
+        font-weight: 700;
+        font-size: 17px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .corpo {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
 
-/* peças */
-.abas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:4px}
-.aba{min-height:44px;display:grid;place-items:center;border-radius:var(--radius-sm);font-weight:700;font-size:15px;color:var(--text2);position:relative}
-.aba.on{background:var(--primary);color:#fff}
-.cartao{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px;min-width:0}
-.cartao.lista{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:start;min-height:44px}
-.cartao h3{font-size:16px;font-weight:700;overflow-wrap:anywhere}
-.meta{font-size:14px;color:var(--text2);margin-top:2px}
-.selo{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
-.selo.lar{background:#FDE9D6;color:#A8541C}
-.selo.ver{background:#D8F0E3;color:var(--primary-d)}
-.selo.verm{background:#FBDADA;color:var(--danger)}
-.selo.cinza{background:#E6ECE8;color:var(--text2)}
-.bola{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--accent-d);margin-right:6px;vertical-align:middle}
-.titulo-sec{font-size:14px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.04em}
-.btn{min-height:48px;width:100%;border:0;border-radius:var(--radius);font:inherit;font-weight:800;font-size:16px;padding:10px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;text-align:center}
-.btn small{font-size:14px;font-weight:500;opacity:.9}
-.btn.pri{background:var(--primary);color:#fff;box-shadow:0 6px 16px rgba(45,106,79,.28)}
-.btn.sec{background:#fff;color:var(--primary-d);border:2px solid var(--primary)}
-.btn.perigo{background:#fff;color:var(--danger);border:2px solid var(--danger)}
-.btn.laranja{background:var(--accent);color:#3a2000}
-.link{min-height:44px;display:grid;place-items:center;color:var(--danger);font-weight:700;font-size:15px;text-decoration:underline}
-.link.verde{color:var(--primary)}
-.pdf{background:#cfd6d1;border:1px solid #b9c3bc;border-radius:var(--radius-sm);height:250px;padding:18px 20px;display:flex;flex-direction:column;gap:9px;overflow:hidden}
-.pdf i{display:block;height:7px;background:#9aa7a0;border-radius:3px}
-.pdf i.t{height:11px;width:55%;background:#7d8b83;margin-bottom:6px}
-.pdf i.c{width:70%}.pdf i.m{width:85%}
-.pdf .rot{font-size:14px;color:var(--text2);margin-top:auto;text-align:center}
-.caixa-info{font-size:14px;color:var(--text2)}
-.passo{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:start}
-.num{width:36px;height:36px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;display:grid;place-items:center;font-size:16px}
-.passo h3{font-size:16px;margin-bottom:6px}
-.erro{background:#FBDADA;border:1.5px solid var(--danger);color:#7b1414;border-radius:var(--radius-sm);padding:10px 12px;font-size:14px;font-weight:600}
-.campo{display:flex;flex-direction:column;gap:4px;min-width:0}
-.campo label{font-size:14px;font-weight:700;color:var(--text2)}
-.campo .in{min-height:44px;background:#fff;border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;font-size:16px;display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.campo .in.ro{background:var(--surface2);color:var(--text2)}
-.quadro{position:relative;background:#fff;border:2px solid var(--primary);border-radius:var(--radius-sm);height:150px;overflow:hidden;
-  /* touch-action:none -- na implementação real o canvas leva touch-action:none para o dedo não rolar a página ao desenhar */
-  touch-action:none}
-.quadro svg{position:absolute;inset:0;width:100%;height:100%}
-.quadro .guia{position:absolute;left:14px;right:14px;bottom:30px;border-top:1.5px dashed #9aa7a0}
-.quadro .dica{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:14px;color:var(--text2)}
-.linha2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.btn.peq{min-height:44px;font-size:15px}
-.selfie{display:flex;align-items:center;gap:14px}
-.selfie .circ{width:84px;height:84px;border-radius:50%;background:var(--surface2);border:2px dashed var(--primary-l);display:grid;place-items:center;flex:none}
-.selfie .tx{min-width:0;font-size:14px;color:var(--text2)}
-.selfie .tx b{display:block;font-size:16px;color:var(--text)}
-.dig{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.dig span{min-height:48px;border:1.5px solid var(--border);background:#fff;border-radius:var(--radius-sm);display:grid;place-items:center;font-size:20px;font-weight:700}
-.dig span.f{border-color:var(--primary)}
-.contadores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.cont{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 2px;text-align:center;min-width:0}
-.cont b{display:block;font-size:22px;color:var(--primary-d)}
-.cont.vm b{color:var(--danger)}
-.cont span{font-size:14px;color:var(--text2);display:block;overflow-wrap:anywhere;line-height:1.15}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--border);background:#fff;font-size:14px;font-weight:700;display:grid;place-items:center;color:var(--text2)}
-.chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
-.pessoa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);min-height:56px}
-.pessoa:last-child{border-bottom:0}
-.pessoa b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pessoa .meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}
-.rad{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
-.rad i{width:22px;height:22px;border-radius:50%;border:2px solid var(--primary);flex:none;position:relative}
-.rad i.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
-.cx{width:24px;height:24px;border:2px solid var(--primary);border-radius:6px;flex:none;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:800;line-height:1}
-.cx.on{background:var(--primary)}
-.dest{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;border-bottom:1px solid var(--border)}
-.dest span.n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.envio{border:2px dashed var(--primary-l);border-radius:var(--radius);background:#fff;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;color:var(--primary-d);text-align:center;padding:8px}
-.envio small{font-weight:500;color:var(--text2);font-size:14px}
-.duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.texto-aviso{font-size:15px;line-height:1.5}
-.barra{height:12px;background:#E6ECE8;border-radius:6px;overflow:hidden}
-.barra div{height:100%;width:80%;background:var(--primary-l)}
-.dois-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.dois-col .lst{min-width:0}
-.dois-col h4{font-size:14px;margin-bottom:4px;color:var(--primary-d)}
-.dois-col p{font-size:14px;min-height:30px;border-bottom:1px solid var(--border);padding:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.anexo{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:700;color:var(--primary-d)}
-.deit-corpo{flex:1;min-height:0;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.deit-corpo .quadro{flex:1;height:auto;min-height:0}
-.deit-corpo .btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.deit-corpo .btns .btn{min-height:44px;flex-direction:row}
-</style>
-</head>
-<body>
-<h1 class="pagina">Protótipo estático: Documentos e Avisos</h1>
-<p class="nota">Sem lógica nem API. Dados fictícios. Cada tela está numa moldura de celular 360 x 740 px (a tela 6 está deitada, 740 x 360).</p>
+      /* peças */
+      .abas {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        background: var(--surface);
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius);
+        padding: 4px;
+      }
+      .aba {
+        min-height: 44px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--radius-sm);
+        font-weight: 700;
+        font-size: 15px;
+        color: var(--text2);
+        position: relative;
+      }
+      .aba.on {
+        background: var(--primary);
+        color: #fff;
+      }
+      .cartao {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 12px;
+        min-width: 0;
+      }
+      .cartao.lista {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px 10px;
+        align-items: start;
+        min-height: 44px;
+      }
+      .cartao h3 {
+        font-size: 16px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+      .meta {
+        font-size: 14px;
+        color: var(--text2);
+        margin-top: 2px;
+      }
+      .selo {
+        display: inline-block;
+        font-size: 14px;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .selo.lar {
+        background: #fde9d6;
+        color: #a8541c;
+      }
+      .selo.ver {
+        background: #d8f0e3;
+        color: var(--primary-d);
+      }
+      .selo.verm {
+        background: #fbdada;
+        color: var(--danger);
+      }
+      .selo.cinza {
+        background: #e6ece8;
+        color: var(--text2);
+      }
+      .bola {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--accent-d);
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .titulo-sec {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text2);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .btn {
+        min-height: 48px;
+        width: 100%;
+        border: 0;
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 800;
+        font-size: 16px;
+        padding: 10px 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        cursor: pointer;
+        text-align: center;
+      }
+      .btn small {
+        font-size: 14px;
+        font-weight: 500;
+        opacity: 0.9;
+      }
+      .btn.pri {
+        background: var(--primary);
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(45, 106, 79, 0.28);
+      }
+      .btn.sec {
+        background: #fff;
+        color: var(--primary-d);
+        border: 2px solid var(--primary);
+      }
+      .btn.perigo {
+        background: #fff;
+        color: var(--danger);
+        border: 2px solid var(--danger);
+      }
+      .btn.laranja {
+        background: var(--accent);
+        color: #3a2000;
+      }
+      .link {
+        min-height: 44px;
+        display: grid;
+        place-items: center;
+        color: var(--danger);
+        font-weight: 700;
+        font-size: 15px;
+        text-decoration: underline;
+      }
+      .link.verde {
+        color: var(--primary);
+      }
+      .pdf {
+        background: #cfd6d1;
+        border: 1px solid #b9c3bc;
+        border-radius: var(--radius-sm);
+        height: 250px;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        overflow: hidden;
+      }
+      .pdf i {
+        display: block;
+        height: 7px;
+        background: #9aa7a0;
+        border-radius: 3px;
+      }
+      .pdf i.t {
+        height: 11px;
+        width: 55%;
+        background: #7d8b83;
+        margin-bottom: 6px;
+      }
+      .pdf i.c {
+        width: 70%;
+      }
+      .pdf i.m {
+        width: 85%;
+      }
+      .pdf .rot {
+        font-size: 14px;
+        color: var(--text2);
+        margin-top: auto;
+        text-align: center;
+      }
+      .caixa-info {
+        font-size: 14px;
+        color: var(--text2);
+      }
+      .passo {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
+      }
+      .num {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+        font-size: 16px;
+      }
+      .passo h3 {
+        font-size: 16px;
+        margin-bottom: 6px;
+      }
+      .erro {
+        background: #fbdada;
+        border: 1.5px solid var(--danger);
+        color: #7b1414;
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .campo {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .campo label {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text2);
+      }
+      .campo .in {
+        min-height: 44px;
+        background: #fff;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .campo .in.ro {
+        background: var(--surface2);
+        color: var(--text2);
+      }
+      .quadro {
+        position: relative;
+        background: #fff;
+        border: 2px solid var(--primary);
+        border-radius: var(--radius-sm);
+        height: 150px;
+        overflow: hidden;
+        /* touch-action:none -- na implementação real o canvas leva touch-action:none para o dedo não rolar a página ao desenhar */
+        touch-action: none;
+      }
+      .quadro svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .quadro .guia {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        bottom: 30px;
+        border-top: 1.5px dashed #9aa7a0;
+      }
+      .quadro .dica {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 6px;
+        text-align: center;
+        font-size: 14px;
+        color: var(--text2);
+      }
+      .linha2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .btn.peq {
+        min-height: 44px;
+        font-size: 15px;
+      }
+      .selfie {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .selfie .circ {
+        width: 84px;
+        height: 84px;
+        border-radius: 50%;
+        background: var(--surface2);
+        border: 2px dashed var(--primary-l);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .selfie .tx {
+        min-width: 0;
+        font-size: 14px;
+        color: var(--text2);
+      }
+      .selfie .tx b {
+        display: block;
+        font-size: 16px;
+        color: var(--text);
+      }
+      .dig {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .dig span {
+        min-height: 48px;
+        border: 1.5px solid var(--border);
+        background: #fff;
+        border-radius: var(--radius-sm);
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .dig span.f {
+        border-color: var(--primary);
+      }
+      .contadores {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .cont {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 8px 2px;
+        text-align: center;
+        min-width: 0;
+      }
+      .cont b {
+        display: block;
+        font-size: 22px;
+        color: var(--primary-d);
+      }
+      .cont.vm b {
+        color: var(--danger);
+      }
+      .cont span {
+        font-size: 14px;
+        color: var(--text2);
+        display: block;
+        overflow-wrap: anywhere;
+        line-height: 1.15;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 999px;
+        border: 1.5px solid var(--border);
+        background: #fff;
+        font-size: 14px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        color: var(--text2);
+      }
+      .chip.on {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .pessoa {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 8px;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border);
+        min-height: 56px;
+      }
+      .pessoa:last-child {
+        border-bottom: 0;
+      }
+      .pessoa b {
+        font-size: 16px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pessoa .meta {
+        grid-column: 1/-1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin: 0;
+      }
+      .rad {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 15px;
+      }
+      .rad i {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--primary);
+        flex: none;
+        position: relative;
+      }
+      .rad i.on::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .cx {
+        width: 24px;
+        height: 24px;
+        border: 2px solid var(--primary);
+        border-radius: 6px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1;
+      }
+      .cx.on {
+        background: var(--primary);
+      }
+      .dest {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        font-size: 15px;
+        border-bottom: 1px solid var(--border);
+      }
+      .dest span.n {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .envio {
+        border: 2px dashed var(--primary-l);
+        border-radius: var(--radius);
+        background: #fff;
+        min-height: 84px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        font-weight: 700;
+        color: var(--primary-d);
+        text-align: center;
+        padding: 8px;
+      }
+      .envio small {
+        font-weight: 500;
+        color: var(--text2);
+        font-size: 14px;
+      }
+      .duas {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+      }
+      .texto-aviso {
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      .barra {
+        height: 12px;
+        background: #e6ece8;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .barra div {
+        height: 100%;
+        width: 80%;
+        background: var(--primary-l);
+      }
+      .dois-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .dois-col .lst {
+        min-width: 0;
+      }
+      .dois-col h4 {
+        font-size: 14px;
+        margin-bottom: 4px;
+        color: var(--primary-d);
+      }
+      .dois-col p {
+        font-size: 14px;
+        min-height: 30px;
+        border-bottom: 1px solid var(--border);
+        padding: 4px 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .anexo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--primary-d);
+      }
+      .deit-corpo {
+        flex: 1;
+        min-height: 0;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .deit-corpo .quadro {
+        flex: 1;
+        height: auto;
+        min-height: 0;
+      }
+      .deit-corpo .btns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .deit-corpo .btns .btn {
+        min-height: 44px;
+        flex-direction: row;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="pagina">Protótipo estático: Documentos e Avisos</h1>
+    <p class="nota">
+      Sem lógica nem API. Dados fictícios. Cada tela está numa moldura de celular 360 x 740 px (a tela 6 está deitada,
+      740 x 360).
+    </p>
 
-<div class="vitrine">
-
-<!-- 1 -->
-<div class="item"><h2>1. Meus documentos (colaborador)</h2>
-<div class="tel">
-  <div class="hdr"><div class="logo">PETERMANN<span>/DOCUMENTOS</span></div></div>
-  <div class="corpo">
-    <div class="abas"><div class="aba on">Documentos</div><div class="aba">Avisos <span class="bola" style="margin:0 0 0 6px"></span></div></div>
-    <div class="cartao lista"><div><h3>Contrato de prestação de serviço</h3><div class="meta">Contrato · enviado em 10/11/2026</div></div><span class="selo lar">Para assinar</span></div>
-    <div class="cartao lista"><div><h3>Holerite outubro/2026</h3><div class="meta">Holerite-Ciência · enviado em 10/11/2026</div></div><span class="selo lar">Para conferir</span></div>
-    <div class="cartao lista"><div><h3>Termo de uso de veículo</h3><div class="meta">Contrato · enviado em 28/10/2026</div></div><span class="selo ver">Assinado</span></div>
-    <div class="cartao lista"><div><h3>Holerite setembro/2026</h3><div class="meta">Holerite-Ciência · enviado em 05/10/2026</div></div><span class="selo ver">Ciente</span></div>
-    <div class="cartao lista"><div><h3>Aditivo de jornada</h3><div class="meta">Contrato · enviado em 15/09/2026</div></div><span class="selo verm">Recusado</span></div>
-    <div class="titulo-sec">Aviso novo</div>
-    <div class="cartao lista"><div><h3><span class="bola"></span>Mudança no horário de campo</h3><div class="meta">Aviso · 10/11/2026</div></div><span class="selo cinza">Novo</span></div>
-  </div>
-</div></div>
-
-<!-- 2 -->
-<div class="item"><h2>2. Abrir documento: holerite (ciência)</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Holerite outubro/2026</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Holerite outubro/2026</h3><div class="meta">Maria Exemplo · Petermann &amp; Morais</div><div class="meta">Enviado em 10/11/2026 09:15</div></div>
-    <div class="pdf"><i class="t"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><span class="rot">Prévia do PDF</span></div>
-    <div class="caixa-info">Leia o documento acima. O botão fica ativo depois que você abrir o PDF.</div>
-    <button class="btn pri">Li e estou ciente</button>
-    <div class="link">Recusar</div>
-  </div>
-</div></div>
-
-<!-- 3 -->
-<div class="item"><h2>3. Abrir documento: contrato</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Contrato de prestação de serviço</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Contrato de prestação de serviço</h3><div class="meta">Maria Exemplo · Petermann &amp; Morais</div><div class="meta">Enviado em 10/11/2026 09:15</div></div>
-    <div class="pdf"><i class="t"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><span class="rot">Prévia do PDF</span></div>
-    <button class="btn pri">Assinar pelo gov.br<small>precisa de conta gov.br prata ou ouro</small></button>
-    <button class="btn sec">Assinar pelo app<small>não tenho gov.br prata/ouro</small></button>
-    <div class="link">Recusar</div>
-  </div>
-</div></div>
-
-<!-- 4 -->
-<div class="item"><h2>4. Assinar pelo gov.br (passo a passo)</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Assinar pelo gov.br</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Contrato de prestação de serviço</h3><div class="meta">Faça os 3 passos abaixo, na ordem.</div></div>
-    <div class="cartao passo"><div class="num">1</div><div><h3>Baixar o PDF</h3><button class="btn sec peq">Baixar o PDF</button></div></div>
-    <div class="cartao passo"><div class="num">2</div><div><h3>Abrir o assinador gov.br</h3><div class="caixa-info" style="margin-bottom:6px">Abre assinador.iti.br em outra aba. Assine lá e baixe o PDF assinado.</div><button class="btn sec peq">Abrir o assinador gov.br</button></div></div>
-    <div class="cartao passo"><div class="num">3</div><div><h3>Enviar o PDF assinado</h3><button class="btn pri peq">Escolher o arquivo e enviar</button></div></div>
-    <div class="erro">A assinatura é de outro CPF.</div>
-    <div class="link verde">Prefiro assinar pelo app</div>
-  </div>
-</div></div>
-
-<!-- 5 -->
-<div class="item"><h2>5. Assinar pelo app</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Assinar pelo app</div></div>
-  <div class="corpo">
-    <div class="campo"><label>Nome completo</label><div class="in">Maria Exemplo</div></div>
-    <div class="campo"><label>CPF</label><div class="in ro">***.456.789-**</div></div>
-    <div class="campo"><label>Sua assinatura</label>
-      <div class="quadro">
-        <svg viewBox="0 0 320 150" preserveAspectRatio="none" aria-hidden="true"><path d="M30 95 C45 40, 62 38, 66 74 C69 98, 84 100, 96 62 C104 38, 112 40, 114 66 C116 92, 134 96, 148 72 C158 56, 170 70, 164 84 C176 62, 196 52, 206 70 C214 86, 232 90, 252 58 C262 44, 270 48, 262 64 C256 78, 270 84, 292 66" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div class="guia"></div><div class="dica">Assine aqui com o dedo</div>
+    <div class="vitrine">
+      <!-- 1 -->
+      <div class="item">
+        <h2>1. Meus documentos (colaborador)</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="logo">PETERMANN<span>/DOCUMENTOS</span></div>
+          </div>
+          <div class="corpo">
+            <div class="abas">
+              <div class="aba on">Documentos</div>
+              <div class="aba">Avisos <span class="bola" style="margin: 0 0 0 6px"></span></div>
+            </div>
+            <div class="cartao lista">
+              <div>
+                <h3>Contrato de prestação de serviço</h3>
+                <div class="meta">Contrato · enviado em 10/11/2026</div>
+              </div>
+              <span class="selo lar">Para assinar</span>
+            </div>
+            <div class="cartao lista">
+              <div>
+                <h3>Holerite outubro/2026</h3>
+                <div class="meta">Holerite-Ciência · enviado em 10/11/2026</div>
+              </div>
+              <span class="selo lar">Para conferir</span>
+            </div>
+            <div class="cartao lista">
+              <div>
+                <h3>Termo de uso de veículo</h3>
+                <div class="meta">Contrato · enviado em 28/10/2026</div>
+              </div>
+              <span class="selo ver">Assinado</span>
+            </div>
+            <div class="cartao lista">
+              <div>
+                <h3>Holerite setembro/2026</h3>
+                <div class="meta">Holerite-Ciência · enviado em 05/10/2026</div>
+              </div>
+              <span class="selo ver">Ciente</span>
+            </div>
+            <div class="cartao lista">
+              <div>
+                <h3>Aditivo de jornada</h3>
+                <div class="meta">Contrato · enviado em 15/09/2026</div>
+              </div>
+              <span class="selo verm">Recusado</span>
+            </div>
+            <div class="titulo-sec">Aviso novo</div>
+            <div class="cartao lista">
+              <div>
+                <h3><span class="bola"></span>Mudança no horário de campo</h3>
+                <div class="meta">Aviso · 10/11/2026</div>
+              </div>
+              <span class="selo cinza">Novo</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="linha2"><button class="btn sec peq">Limpar</button><button class="btn pri peq">Pronto</button></div>
-    </div>
-    <div class="campo"><label>Selfie</label>
-      <div class="selfie"><div class="circ"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#2D6A4F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg></div>
-      <div class="tx"><b>Tirar selfie</b>câmera da frente</div></div>
-    </div>
-    <div class="campo"><label>Código enviado para m***@email.com</label>
-      <div class="dig"><span class="f">4</span><span class="f">8</span><span class="f">1</span><span></span><span></span><span></span></div>
-      <div class="link verde" style="min-height:44px">Reenviar código</div>
-    </div>
-    <button class="btn pri">Assinar documento</button>
-  </div>
-</div></div>
 
-<!-- 6 -->
-<div class="item"><h2>6. Assinatura pelo app com o celular deitado</h2>
-<div class="tel deitado">
-  <div class="deit-corpo">
-    <div class="quadro">
-      <svg viewBox="0 0 700 250" preserveAspectRatio="none" aria-hidden="true"><path d="M70 170 C95 70, 130 66, 138 130 C144 180, 176 182, 200 112 C216 70, 232 74, 236 120 C240 166, 276 170, 304 124 C322 94, 346 116, 334 146 C358 100, 396 84, 416 122 C432 152, 470 158, 510 100 C530 72, 548 80, 534 108 C524 130, 550 140, 600 112" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div class="guia"></div><div class="dica">Assine aqui com o dedo</div>
-    </div>
-    <div class="btns"><button class="btn sec">Limpar</button><button class="btn pri">Pronto</button></div>
-  </div>
-</div></div>
+      <!-- 2 -->
+      <div class="item">
+        <h2>2. Abrir documento: holerite (ciência)</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Holerite outubro/2026</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Holerite outubro/2026</h3>
+              <div class="meta">Maria Exemplo · Petermann &amp; Morais</div>
+              <div class="meta">Enviado em 10/11/2026 09:15</div>
+            </div>
+            <div class="pdf">
+              <i class="t"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i
+              ><i class="m"></i><i></i><i class="c"></i><i class="m"></i><span class="rot">Prévia do PDF</span>
+            </div>
+            <div class="caixa-info">Leia o documento acima. O botão fica ativo depois que você abrir o PDF.</div>
+            <button class="btn pri">Li e estou ciente</button>
+            <div class="link">Recusar</div>
+          </div>
+        </div>
+      </div>
 
-<!-- 7 -->
-<div class="item"><h2>7. Painel do gestor (por documento)</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Painel de documentos</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Contrato de prestação de serviço</h3><div class="meta">Contrato · enviado em 10/11/2026</div></div>
-    <div class="contadores">
-      <div class="cont"><b>25</b><span>Enviados</span></div>
-      <div class="cont"><b>18</b><span>Visualizados</span></div>
-      <div class="cont"><b>12</b><span>Concluídos</span></div>
-      <div class="cont vm"><b>1</b><span>Recusados</span></div>
-    </div>
-    <div class="chips"><span class="chip on">Todos</span><span class="chip">Não abriram</span><span class="chip">Abriram e não assinaram</span><span class="chip">Concluídos</span></div>
-    <div class="cartao" style="padding:4px 12px">
-      <div class="pessoa"><b>Maria Exemplo</b><span class="selo ver">Assinado</span><div class="meta">10/11/2026 14:32 <span class="selo cinza">gov.br</span></div></div>
-      <div class="pessoa"><b>João Amostra</b><span class="selo ver">Assinado</span><div class="meta">10/11/2026 13:05 <span class="selo cinza">pelo app</span></div></div>
-      <div class="pessoa"><b>Ana Teste</b><span class="selo lar">Visualizado</span><div class="meta">10/11/2026 11:20</div></div>
-      <div class="pessoa"><b>Carlos Modelo</b><span class="selo verm">Recusado</span><div class="meta">10/11/2026 10:02</div></div>
-      <div class="pessoa"><b>Paula Fictícia</b><span class="selo cinza">Enviado</span><div class="meta">10/11/2026 09:15</div></div>
-    </div>
-    <button class="btn laranja">Lembrar pendentes</button>
-    <button class="btn perigo">Cancelar documento</button>
-  </div>
-</div></div>
+      <!-- 3 -->
+      <div class="item">
+        <h2>3. Abrir documento: contrato</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Contrato de prestação de serviço</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Contrato de prestação de serviço</h3>
+              <div class="meta">Maria Exemplo · Petermann &amp; Morais</div>
+              <div class="meta">Enviado em 10/11/2026 09:15</div>
+            </div>
+            <div class="pdf">
+              <i class="t"></i><i class="m"></i><i></i><i class="c"></i><i class="m"></i><i></i><i class="c"></i
+              ><i class="m"></i><i></i><i class="c"></i><i class="m"></i><span class="rot">Prévia do PDF</span>
+            </div>
+            <button class="btn pri">Assinar pelo gov.br<small>precisa de conta gov.br prata ou ouro</small></button>
+            <button class="btn sec">Assinar pelo app<small>não tenho gov.br prata/ouro</small></button>
+            <div class="link">Recusar</div>
+          </div>
+        </div>
+      </div>
 
-<!-- 8 -->
-<div class="item"><h2>8. Enviar documento (contabilidade)</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Enviar documento</div></div>
-  <div class="corpo">
-    <div class="envio">Escolher o PDF<small>somente PDF, até 10 MB</small></div>
-    <div class="campo"><label>Tipo</label>
-      <div class="rad"><i class="on"></i>Contrato (pede assinatura)</div>
-      <div class="rad"><i></i>Holerite ou ciência</div>
-    </div>
-    <div class="campo"><label>Título</label><div class="in">Contrato de prestação de serviço</div></div>
-    <div class="campo"><label>Competência (mês/ano)</label><div class="in">11/2026</div></div>
-    <div class="campo"><label>Destinatários</label>
-      <div class="dest"><span class="cx"></span><span class="n"><b>Todos</b> (25 colaboradores ativos)</span></div>
-      <div class="in" style="margin:4px 0">Buscar por nome</div>
-      <div class="dest"><span class="cx on">✓</span><span class="n">Maria Exemplo</span></div>
-      <div class="dest"><span class="cx on">✓</span><span class="n">João Amostra</span></div>
-      <div class="dest"><span class="cx"></span><span class="n">Ana Teste</span></div>
-    </div>
-    <button class="btn pri">Enviar</button>
-  </div>
-</div></div>
+      <!-- 4 -->
+      <div class="item">
+        <h2>4. Assinar pelo gov.br (passo a passo)</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Assinar pelo gov.br</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Contrato de prestação de serviço</h3>
+              <div class="meta">Faça os 3 passos abaixo, na ordem.</div>
+            </div>
+            <div class="cartao passo">
+              <div class="num">1</div>
+              <div>
+                <h3>Baixar o PDF</h3>
+                <button class="btn sec peq">Baixar o PDF</button>
+              </div>
+            </div>
+            <div class="cartao passo">
+              <div class="num">2</div>
+              <div>
+                <h3>Abrir o assinador gov.br</h3>
+                <div class="caixa-info" style="margin-bottom: 6px">
+                  Abre assinador.iti.br em outra aba. Assine lá e baixe o PDF assinado.
+                </div>
+                <button class="btn sec peq">Abrir o assinador gov.br</button>
+              </div>
+            </div>
+            <div class="cartao passo">
+              <div class="num">3</div>
+              <div>
+                <h3>Enviar o PDF assinado</h3>
+                <button class="btn pri peq">Escolher o arquivo e enviar</button>
+              </div>
+            </div>
+            <div class="erro">A assinatura é de outro CPF.</div>
+            <div class="link verde">Prefiro assinar pelo app</div>
+          </div>
+        </div>
+      </div>
 
-<!-- 9a -->
-<div class="item"><h2>9a. Avisos: tela do colaborador</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Aviso</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Mudança no horário de campo</h3><div class="meta">Enviado por Gestão · 10/11/2026 08:00</div></div>
-    <div class="cartao texto-aviso">A partir de segunda-feira, 16/11, o início das atividades em campo passa para as 7h. Confira o horário da sua equipe e avise o gestor se houver algum impedimento.</div>
-    <div class="cartao"><div class="anexo">📎 Escala-semana-46.pdf</div></div>
-    <button class="btn pri">Estou ciente</button>
-  </div>
-</div></div>
+      <!-- 5 -->
+      <div class="item">
+        <h2>5. Assinar pelo app</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Assinar pelo app</div>
+          </div>
+          <div class="corpo">
+            <div class="campo">
+              <label>Nome completo</label>
+              <div class="in">Maria Exemplo</div>
+            </div>
+            <div class="campo">
+              <label>CPF</label>
+              <div class="in ro">***.456.789-**</div>
+            </div>
+            <div class="campo">
+              <label>Sua assinatura</label>
+              <div class="quadro">
+                <svg viewBox="0 0 320 150" preserveAspectRatio="none" aria-hidden="true">
+                  <path
+                    d="M30 95 C45 40, 62 38, 66 74 C69 98, 84 100, 96 62 C104 38, 112 40, 114 66 C116 92, 134 96, 148 72 C158 56, 170 70, 164 84 C176 62, 196 52, 206 70 C214 86, 232 90, 252 58 C262 44, 270 48, 262 64 C256 78, 270 84, 292 66"
+                    fill="none"
+                    stroke="#000"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <div class="guia"></div>
+                <div class="dica">Assine aqui com o dedo</div>
+              </div>
+              <div class="linha2">
+                <button class="btn sec peq">Limpar</button><button class="btn pri peq">Pronto</button>
+              </div>
+            </div>
+            <div class="campo">
+              <label>Selfie</label>
+              <div class="selfie">
+                <div class="circ">
+                  <svg
+                    width="38"
+                    height="38"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#2D6A4F"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+                    <circle cx="12" cy="13" r="3.6" />
+                  </svg>
+                </div>
+                <div class="tx"><b>Tirar selfie</b>câmera da frente</div>
+              </div>
+            </div>
+            <div class="campo">
+              <label>Código enviado para m***@email.com</label>
+              <div class="dig">
+                <span class="f">4</span><span class="f">8</span><span class="f">1</span><span></span><span></span
+                ><span></span>
+              </div>
+              <div class="link verde" style="min-height: 44px">Reenviar código</div>
+            </div>
+            <button class="btn pri">Assinar documento</button>
+          </div>
+        </div>
+      </div>
 
-<!-- 9b -->
-<div class="item"><h2>9b. Avisos: tela do remetente</h2>
-<div class="tel">
-  <div class="hdr"><div class="voltar">‹</div><div class="tit">Acompanhar aviso</div></div>
-  <div class="corpo">
-    <div class="cartao"><h3>Mudança no horário de campo</h3><div class="meta">Enviado em 10/11/2026 08:00</div></div>
-    <div class="cartao"><h3 style="margin-bottom:6px">Leram 20 de 25</h3><div class="barra"><div></div></div></div>
-    <div class="dois-col">
-      <div class="lst"><h4>Leram (20)</h4><p>Maria Exemplo</p><p>João Amostra</p><p>Ana Teste</p><p>Carlos Modelo</p><p>…</p></div>
-      <div class="lst"><h4>Não leram (5)</h4><p>Paula Fictícia</p><p>Rui Imaginário</p><p>Lia Demonstra</p><p>Davi Padrão</p><p>Eva Cenário</p></div>
+      <!-- 6 -->
+      <div class="item">
+        <h2>6. Assinatura pelo app com o celular deitado</h2>
+        <div class="tel deitado">
+          <div class="deit-corpo">
+            <div class="quadro">
+              <svg viewBox="0 0 700 250" preserveAspectRatio="none" aria-hidden="true">
+                <path
+                  d="M70 170 C95 70, 130 66, 138 130 C144 180, 176 182, 200 112 C216 70, 232 74, 236 120 C240 166, 276 170, 304 124 C322 94, 346 116, 334 146 C358 100, 396 84, 416 122 C432 152, 470 158, 510 100 C530 72, 548 80, 534 108 C524 130, 550 140, 600 112"
+                  fill="none"
+                  stroke="#000"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <div class="guia"></div>
+              <div class="dica">Assine aqui com o dedo</div>
+            </div>
+            <div class="btns"><button class="btn sec">Limpar</button><button class="btn pri">Pronto</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7 -->
+      <div class="item">
+        <h2>7. Painel do gestor (por documento)</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Painel de documentos</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Contrato de prestação de serviço</h3>
+              <div class="meta">Contrato · enviado em 10/11/2026</div>
+            </div>
+            <div class="contadores">
+              <div class="cont"><b>25</b><span>Enviados</span></div>
+              <div class="cont"><b>18</b><span>Visualizados</span></div>
+              <div class="cont"><b>12</b><span>Concluídos</span></div>
+              <div class="cont vm"><b>1</b><span>Recusados</span></div>
+            </div>
+            <div class="chips">
+              <span class="chip on">Todos</span><span class="chip">Não abriram</span
+              ><span class="chip">Abriram e não assinaram</span><span class="chip">Concluídos</span>
+            </div>
+            <div class="cartao" style="padding: 4px 12px">
+              <div class="pessoa">
+                <b>Maria Exemplo</b><span class="selo ver">Assinado</span>
+                <div class="meta">10/11/2026 14:32 <span class="selo cinza">gov.br</span></div>
+              </div>
+              <div class="pessoa">
+                <b>João Amostra</b><span class="selo ver">Assinado</span>
+                <div class="meta">10/11/2026 13:05 <span class="selo cinza">pelo app</span></div>
+              </div>
+              <div class="pessoa">
+                <b>Ana Teste</b><span class="selo lar">Visualizado</span>
+                <div class="meta">10/11/2026 11:20</div>
+              </div>
+              <div class="pessoa">
+                <b>Carlos Modelo</b><span class="selo verm">Recusado</span>
+                <div class="meta">10/11/2026 10:02</div>
+              </div>
+              <div class="pessoa">
+                <b>Paula Fictícia</b><span class="selo cinza">Enviado</span>
+                <div class="meta">10/11/2026 09:15</div>
+              </div>
+            </div>
+            <button class="btn laranja">Lembrar pendentes</button>
+            <button class="btn perigo">Cancelar documento</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 -->
+      <div class="item">
+        <h2>8. Enviar documento (contabilidade)</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Enviar documento</div>
+          </div>
+          <div class="corpo">
+            <div class="envio">Escolher o PDF<small>somente PDF, até 10 MB</small></div>
+            <div class="campo">
+              <label>Tipo</label>
+              <div class="rad"><i class="on"></i>Contrato (pede assinatura)</div>
+              <div class="rad"><i></i>Holerite ou ciência</div>
+            </div>
+            <div class="campo">
+              <label>Título</label>
+              <div class="in">Contrato de prestação de serviço</div>
+            </div>
+            <div class="campo">
+              <label>Competência (mês/ano)</label>
+              <div class="in">11/2026</div>
+            </div>
+            <div class="campo">
+              <label>Destinatários</label>
+              <div class="dest">
+                <span class="cx"></span><span class="n"><b>Todos</b> (25 colaboradores ativos)</span>
+              </div>
+              <div class="in" style="margin: 4px 0">Buscar por nome</div>
+              <div class="dest"><span class="cx on">✓</span><span class="n">Maria Exemplo</span></div>
+              <div class="dest"><span class="cx on">✓</span><span class="n">João Amostra</span></div>
+              <div class="dest"><span class="cx"></span><span class="n">Ana Teste</span></div>
+            </div>
+            <button class="btn pri">Enviar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 9a -->
+      <div class="item">
+        <h2>9a. Avisos: tela do colaborador</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Aviso</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Mudança no horário de campo</h3>
+              <div class="meta">Enviado por Gestão · 10/11/2026 08:00</div>
+            </div>
+            <div class="cartao texto-aviso">
+              A partir de segunda-feira, 16/11, o início das atividades em campo passa para as 7h. Confira o horário da
+              sua equipe e avise o gestor se houver algum impedimento.
+            </div>
+            <div class="cartao"><div class="anexo">📎 Escala-semana-46.pdf</div></div>
+            <button class="btn pri">Estou ciente</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 9b -->
+      <div class="item">
+        <h2>9b. Avisos: tela do remetente</h2>
+        <div class="tel">
+          <div class="hdr">
+            <div class="voltar">‹</div>
+            <div class="tit">Acompanhar aviso</div>
+          </div>
+          <div class="corpo">
+            <div class="cartao">
+              <h3>Mudança no horário de campo</h3>
+              <div class="meta">Enviado em 10/11/2026 08:00</div>
+            </div>
+            <div class="cartao">
+              <h3 style="margin-bottom: 6px">Leram 20 de 25</h3>
+              <div class="barra"><div></div></div>
+            </div>
+            <div class="dois-col">
+              <div class="lst">
+                <h4>Leram (20)</h4>
+                <p>Maria Exemplo</p>
+                <p>João Amostra</p>
+                <p>Ana Teste</p>
+                <p>Carlos Modelo</p>
+                <p>…</p>
+              </div>
+              <div class="lst">
+                <h4>Não leram (5)</h4>
+                <p>Paula Fictícia</p>
+                <p>Rui Imaginário</p>
+                <p>Lia Demonstra</p>
+                <p>Davi Padrão</p>
+                <p>Eva Cenário</p>
+              </div>
+            </div>
+            <button class="btn laranja">Lembrar quem não leu</button>
+            <button class="btn perigo">Cancelar aviso</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <button class="btn laranja">Lembrar quem não leu</button>
-    <button class="btn perigo">Cancelar aviso</button>
-  </div>
-</div></div>
-
-</div>
-</body>
+  </body>
 </html>

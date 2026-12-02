@@ -10,12 +10,23 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 const JS = path.join(__dirname, '..', 'rda-rdm-app', 'js');
-const fonte = n => fs.readFileSync(path.join(JS, n), 'utf8');
+const fonte = (n) => fs.readFileSync(path.join(JS, n), 'utf8');
 const app = fonte('app.js');
-const trecho = (de, ate) => { const i = app.indexOf(de); const f = app.indexOf(ate, i); if (i < 0 || f < 0) throw new Error('trecho: ' + de); return app.slice(i, f); };
+const trecho = (de, ate) => {
+  const i = app.indexOf(de);
+  const f = app.indexOf(ate, i);
+  if (i < 0 || f < 0) throw new Error('trecho: ' + de);
+  return app.slice(i, f);
+};
 let falhas = 0;
-const confere = (ok, texto) => { console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`); if (!ok) falhas++; };
-const limpa = t => String(t || '').replace(/\s+/g, ' ').trim();
+const confere = (ok, texto) => {
+  console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`);
+  if (!ok) falhas++;
+};
+const limpa = (t) =>
+  String(t || '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 function base() {
   const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'outside-only' });
@@ -39,11 +50,62 @@ function base() {
   return w;
 }
 
-const pedidoPago = { id: 'p1', user_id: 'u1', tipo: 'RDM', kind: 'request', valor: 150, data: '2026-11-17', mes: 11, ano: 2026, descricao: 'Pedágio', atendido_em: '2026-11-17 10:00:00' };
-const pedidoAberto = { id: 'p2', user_id: 'u2', tipo: 'RDM', kind: 'request', valor: 300, data: '2026-11-16', mes: 11, ano: 2026, descricao: 'Combustível' };
-const pedidoAberto2 = { id: 'p3', user_id: 'u1', tipo: 'RDA', kind: 'request', valor: 80, data: '2026-11-15', mes: 11, ano: 2026 };
-const recebidoDoPedido = { id: 'r1', user_id: 'u1', tipo: 'RDM', kind: 'received', valor: 150, data: '2026-11-17', mes: 11, ano: 2026, descricao: 'Repasse', pedido_id: 'p1' };
-const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received', valor: 300, data: '2026-11-04', mes: 11, ano: 2026, descricao: 'Repasse' };
+const pedidoPago = {
+  id: 'p1',
+  user_id: 'u1',
+  tipo: 'RDM',
+  kind: 'request',
+  valor: 150,
+  data: '2026-11-17',
+  mes: 11,
+  ano: 2026,
+  descricao: 'Pedágio',
+  atendido_em: '2026-11-17 10:00:00',
+};
+const pedidoAberto = {
+  id: 'p2',
+  user_id: 'u2',
+  tipo: 'RDM',
+  kind: 'request',
+  valor: 300,
+  data: '2026-11-16',
+  mes: 11,
+  ano: 2026,
+  descricao: 'Combustível',
+};
+const pedidoAberto2 = {
+  id: 'p3',
+  user_id: 'u1',
+  tipo: 'RDA',
+  kind: 'request',
+  valor: 80,
+  data: '2026-11-15',
+  mes: 11,
+  ano: 2026,
+};
+const recebidoDoPedido = {
+  id: 'r1',
+  user_id: 'u1',
+  tipo: 'RDM',
+  kind: 'received',
+  valor: 150,
+  data: '2026-11-17',
+  mes: 11,
+  ano: 2026,
+  descricao: 'Repasse',
+  pedido_id: 'p1',
+};
+const recebidoAvulso = {
+  id: 'r2',
+  user_id: 'u1',
+  tipo: 'RDM',
+  kind: 'received',
+  valor: 300,
+  data: '2026-11-04',
+  mes: 11,
+  ano: 2026,
+  descricao: 'Repasse',
+};
 
 (async () => {
   console.log('Repasses e recargas');
@@ -53,20 +115,32 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
       colaboradores: { listTodos: async () => [{ id: 'u1', nome: 'Romário' }, { id: 'u2', nome: 'José' }] } };`);
     w.eval(fonte('repasses-equipe.js'));
     w.RepassesEquipe.render();
-    await new Promise(r => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 20));
     const el = w.document.getElementById('app-content');
     const faixa = el.querySelector('.rep-faixa-pedidos');
-    confere(!!faixa && /2 pedidos abertos/.test(faixa.textContent) && /R\$ 380,00/.test(faixa.textContent), `faixa dos pedidos abertos: "${limpa(faixa && faixa.textContent)}"`);
-    confere(faixa && /abrirNotificacoes\('pedido'\)/.test(faixa.getAttribute('onclick')), 'a faixa abre o sino só com os pedidos');
+    confere(
+      !!faixa && /2 pedidos abertos/.test(faixa.textContent) && /R\$ 380,00/.test(faixa.textContent),
+      `faixa dos pedidos abertos: "${limpa(faixa && faixa.textContent)}"`
+    );
+    confere(
+      faixa && /abrirNotificacoes\('pedido'\)/.test(faixa.getAttribute('onclick')),
+      'a faixa abre o sino só com os pedidos'
+    );
     const itens = [...el.querySelectorAll('.cdet-rep')];
     confere(itens.length === 2, `lista só com os 2 recebidos (sem os pedidos): ${itens.length}`);
     const selo = el.querySelector('.rep-selo-pedido');
-    confere(!!selo && /pago pelo sino · pedido de 17\/11\/2026 “Pedágio”/.test(selo.textContent), `selo no recebido do pedido: "${limpa(selo && selo.textContent)}"`);
+    confere(
+      !!selo && /pago pelo sino · pedido de 17\/11\/2026 “Pedágio”/.test(selo.textContent),
+      `selo no recebido do pedido: "${limpa(selo && selo.textContent)}"`
+    );
     confere(el.querySelectorAll('.rep-selo-pedido').length === 1, 'repasse avulso fica sem selo');
     confere(/Total da lista: R\$ 450,00/.test(limpa(el.textContent)), 'total só dos recebidos (R$ 450,00)');
     w.RepassesEquipe.pessoa('u1');
     const f2 = el.querySelector('.rep-faixa-pedidos');
-    confere(!!f2 && /1 pedido aberto de Romário · R\$ 80,00/.test(limpa(f2.textContent)), `com uma pessoa escolhida, só os pedidos dela: "${limpa(f2 && f2.textContent)}"`);
+    confere(
+      !!f2 && /1 pedido aberto de Romário · R\$ 80,00/.test(limpa(f2.textContent)),
+      `com uma pessoa escolhida, só os pedidos dela: "${limpa(f2 && f2.textContent)}"`
+    );
   }
 
   console.log('Sino filtrado em pedidos');
@@ -86,12 +160,19 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
     const ov = w.document.getElementById('notif-overlay');
     const tit = limpa(ov.querySelector('h3').textContent);
     confere(tit === '💸 Pedidos de repasse (2) · R$ 380,00', `título com o total: "${tit}"`);
-    confere(ov.querySelectorAll('.notif-item').length === 2 && !ov.querySelector('.notif-item.cartao'), 'só os pedidos, sem o aviso de cartão');
+    confere(
+      ov.querySelectorAll('.notif-item').length === 2 && !ov.querySelector('.notif-item.cartao'),
+      'só os pedidos, sem o aviso de cartão'
+    );
     confere(/Ver todas as notificações \(3\)/.test(ov.textContent), 'botão para ver todas');
     ov.remove();
     w.abrirNotificacoes();
     const ov2 = w.document.getElementById('notif-overlay');
-    confere(/Notificações \(3\)/.test(ov2.querySelector('h3').textContent) && ov2.querySelectorAll('.notif-item').length === 3, 'o sino normal continua com tudo');
+    confere(
+      /Notificações \(3\)/.test(ov2.querySelector('h3').textContent) &&
+        ov2.querySelectorAll('.notif-item').length === 3,
+      'o sino normal continua com tudo'
+    );
   }
 
   console.log('Aviso de devedores');
@@ -109,16 +190,29 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
         { id: 'u3', nome: 'Ana', valor: 700, rda: 0, cv: false },
       ];
     `);
-    w.eval(trecho('function _avisoEquipeDevedoraHTML() {', '\nfunction ') );
+    w.eval(trecho('function _avisoEquipeDevedoraHTML() {', '\nfunction '));
     const div = w.document.createElement('div');
     div.innerHTML = w._avisoEquipeDevedoraHTML();
-    const linha = nome => [...div.querySelectorAll('.res-eq-linha')].find(l => l.textContent.includes(nome));
-    const btns = l => [...l.querySelectorAll('button')].map(b => limpa(b.textContent));
-    const jose = btns(linha('José')), rom = btns(linha('Romário')), ana = btns(linha('Ana'));
-    confere(jose[0] === '✔ Pagar o pedido de R$ 300,00 (RDM)' && !jose.some(t => t.includes('💵 Repasse RDM')), `José tem pedido RDM aberto: ${jose.join(' | ')}`);
-    confere(rom[0] === '💵 Repasse RDM' && rom[1] === '✔ Pagar o pedido de R$ 80,00 (RDA)', `Romário: RDM livre, RDA com pedido: ${rom.join(' | ')}`);
+    const linha = (nome) => [...div.querySelectorAll('.res-eq-linha')].find((l) => l.textContent.includes(nome));
+    const btns = (l) => [...l.querySelectorAll('button')].map((b) => limpa(b.textContent));
+    const jose = btns(linha('José')),
+      rom = btns(linha('Romário')),
+      ana = btns(linha('Ana'));
+    confere(
+      jose[0] === '✔ Pagar o pedido de R$ 300,00 (RDM)' && !jose.some((t) => t.includes('💵 Repasse RDM')),
+      `José tem pedido RDM aberto: ${jose.join(' | ')}`
+    );
+    confere(
+      rom[0] === '💵 Repasse RDM' && rom[1] === '✔ Pagar o pedido de R$ 80,00 (RDA)',
+      `Romário: RDM livre, RDA com pedido: ${rom.join(' | ')}`
+    );
     confere(ana[0] === '💵 Repasse RDM', `Ana sem pedido segue com o botão de repasse: ${ana.join(' | ')}`);
-    confere(/abrirModalAtenderPedido\(this\.dataset\.pedido\)/.test(linha('José').querySelector('.res-eq-pagar').getAttribute('onclick')), 'o botão abre a janela de pagar o pedido');
+    confere(
+      /abrirModalAtenderPedido\(this\.dataset\.pedido\)/.test(
+        linha('José').querySelector('.res-eq-pagar').getAttribute('onclick')
+      ),
+      'o botão abre a janela de pagar o pedido'
+    );
   }
 
   console.log('Recusar com motivo (Lote 3, 18/11/2026)');
@@ -138,9 +232,16 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
     Object.defineProperty(w.navigator, 'onLine', { value: true, configurable: true });
     w.eval(trecho('async function _recusarPedido(id, btn) {', '\nfunction dispensarNotificacao'));
     await w._recusarPedido(pedidoAberto.id, null);
-    const ch = w.eval('_chamadas'), jan = w.eval('_janela');
-    confere(ch.length === 1 && ch[0][0] === 'recusar' && ch[0][1] === pedidoAberto.id && ch[0][2] === 'Pedido em dobro', `chama /recusar com o motivo: ${JSON.stringify(ch)}`);
-    confere(/José/.test(jan.titulo) && jan.campos[0].sugestoes.includes('Já foi pago'), `janela pergunta o motivo com sugestões: "${jan.titulo}"`);
+    const ch = w.eval('_chamadas'),
+      jan = w.eval('_janela');
+    confere(
+      ch.length === 1 && ch[0][0] === 'recusar' && ch[0][1] === pedidoAberto.id && ch[0][2] === 'Pedido em dobro',
+      `chama /recusar com o motivo: ${JSON.stringify(ch)}`
+    );
+    confere(
+      /José/.test(jan.titulo) && jan.campos[0].sugestoes.includes('Já foi pago'),
+      `janela pergunta o motivo com sugestões: "${jan.titulo}"`
+    );
     w.eval('pedirCampos = async () => null; _chamadas = [];');
     await w._recusarPedido(pedidoAberto.id, null);
     confere(w.eval('_chamadas').length === 0, 'cancelar a janela não recusa nada');
@@ -150,9 +251,31 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
   {
     const w = base();
     const agora = new Date().toISOString();
-    const recusado = { ...pedidoAberto, user_id: 'u2', deleted: true, recusado_em: agora, recusado_por: 'g1', recusado_por_nome: 'Cleiton', motivo_recusa: 'Pedido em dobro' };
-    const semMotivo = { ...pedidoAberto2, id: 'p9', user_id: 'u2', deleted: true, recusado_em: agora, recusado_por: 'g1' };
-    const antigo = { ...pedidoAberto2, id: 'p8', user_id: 'u2', deleted: true, recusado_em: '2026-09-01T10:00:00Z', motivo_recusa: 'velho' };
+    const recusado = {
+      ...pedidoAberto,
+      user_id: 'u2',
+      deleted: true,
+      recusado_em: agora,
+      recusado_por: 'g1',
+      recusado_por_nome: 'Cleiton',
+      motivo_recusa: 'Pedido em dobro',
+    };
+    const semMotivo = {
+      ...pedidoAberto2,
+      id: 'p9',
+      user_id: 'u2',
+      deleted: true,
+      recusado_em: agora,
+      recusado_por: 'g1',
+    };
+    const antigo = {
+      ...pedidoAberto2,
+      id: 'p8',
+      user_id: 'u2',
+      deleted: true,
+      recusado_em: '2026-09-01T10:00:00Z',
+      motivo_recusa: 'velho',
+    };
     const deOutro = { ...pedidoAberto2, id: 'p7', user_id: 'u1', deleted: true, recusado_em: agora };
     const apagadoComum = { ...pedidoAberto2, id: 'p6', user_id: 'u2', deleted: true };
     w.eval(`
@@ -166,8 +289,19 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
       var _usaCartao = () => false; var _abriuForm = null; var abrirFormRepasse = (...a) => { _abriuForm = a; };
       var _pintarSinoPush = () => {}; var _pintarSinoEquipe = () => {};
     `);
-    const memoria = {};   // about:blank do jsdom não tem localStorage
-    Object.defineProperty(w, 'localStorage', { configurable: true, value: { getItem: k => memoria[k] ?? null, setItem: (k, v) => { memoria[k] = String(v); }, removeItem: k => { delete memoria[k]; } } });
+    const memoria = {}; // about:blank do jsdom não tem localStorage
+    Object.defineProperty(w, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k) => memoria[k] ?? null,
+        setItem: (k, v) => {
+          memoria[k] = String(v);
+        },
+        removeItem: (k) => {
+          delete memoria[k];
+        },
+      },
+    });
     const pedaco = (de, ate) => trecho(de, ate);
     w.eval(pedaco('let repassesRecusados = [];', '\nlet repassesEquipe'));
     w.eval(pedaco('function _notifVistos()', '\nfunction _repassePendente'));
@@ -178,30 +312,47 @@ const recebidoAvulso = { id: 'r2', user_id: 'u1', tipo: 'RDM', kind: 'received',
     w.eval(pedaco('let _sinoFiltro = null;', '/* ═══'));
     w.eval(pedaco('function dispensarNotificacao(id)', '\nfunction dispensarTodasNotificacoes'));
     await w.atualizarNotificacoes();
-    const itens = w._notificacoes().filter(i => i.tipo === 'recusado');
-    confere(itens.length === 2, `só as recusas recentes do próprio colaborador: ${itens.map(i => i.id).join(', ')}`);
-    const it = itens.find(i => i.id === 'recusa:p2');
+    const itens = w._notificacoes().filter((i) => i.tipo === 'recusado');
+    confere(itens.length === 2, `só as recusas recentes do próprio colaborador: ${itens.map((i) => i.id).join(', ')}`);
+    const it = itens.find((i) => i.id === 'recusa:p2');
     confere(it && it.titulo === 'Seu pedido de R$ 300,00 (RDM) foi recusado', `título: "${it && it.titulo}"`);
-    confere(it && /16\/11\/2026 · Combustível · recusado por Cleiton hoje 10:15/.test(it.sub), `quem e quando: "${it && it.sub}"`);
-    const s9 = itens.find(i => i.id === 'recusa:p9');
+    confere(
+      it && /16\/11\/2026 · Combustível · recusado por Cleiton hoje 10:15/.test(it.sub),
+      `quem e quando: "${it && it.sub}"`
+    );
+    const s9 = itens.find((i) => i.id === 'recusa:p9');
     confere(s9 && /recusado pela gestão/.test(s9.sub) && s9.motivo === '', 'sem nome nem motivo: "pela gestão"');
     w.abrirNotificacoes();
     const ov = w.document.getElementById('notif-overlay');
     const card = ov.querySelector('.notif-item.recusado');
-    confere(!!card && /Motivo: “Pedido em dobro”/.test(card.textContent) && /🚫/.test(card.textContent), 'cartão vermelho com o motivo');
-    const bts = [...card.querySelectorAll('button')].map(b => limpa(b.textContent));
+    confere(
+      !!card && /Motivo: “Pedido em dobro”/.test(card.textContent) && /🚫/.test(card.textContent),
+      'cartão vermelho com o motivo'
+    );
+    const bts = [...card.querySelectorAll('button')].map((b) => limpa(b.textContent));
     confere(bts.join(' | ') === '💸 Pedir de novo | OK, vi', `botões: ${bts.join(' | ')}`);
-    const clicar = b => w.eval(`(function(){ ${b.getAttribute('onclick')} })`).call(b);   // onclick inline não roda no jsdom outside-only
+    const clicar = (b) => w.eval(`(function(){ ${b.getAttribute('onclick')} })`).call(b); // onclick inline não roda no jsdom outside-only
     clicar(card.querySelector('button'));
-    confere(w.eval('_abriuForm') && w.eval('_abriuForm[0]') === 'requested' && !w.document.getElementById('notif-overlay'), 'Pedir de novo abre o pedido de repasse');
+    confere(
+      w.eval('_abriuForm') && w.eval('_abriuForm[0]') === 'requested' && !w.document.getElementById('notif-overlay'),
+      'Pedir de novo abre o pedido de repasse'
+    );
     w.abrirNotificacoes();
-    const ok = [...w.document.querySelectorAll('#notif-overlay .notif-item.recusado button')].find(b => /OK, vi/.test(b.textContent));
+    const ok = [...w.document.querySelectorAll('#notif-overlay .notif-item.recusado button')].find((b) =>
+      /OK, vi/.test(b.textContent)
+    );
     clicar(ok);
-    await new Promise(r => setTimeout(r, 10));
-    const restam = w._notificacoes().filter(i => i.tipo === 'recusado').map(i => i.id);
+    await new Promise((r) => setTimeout(r, 10));
+    const restam = w
+      ._notificacoes()
+      .filter((i) => i.tipo === 'recusado')
+      .map((i) => i.id);
     confere(restam.length === 1 && restam[0] === 'recusa:p9', `OK, vi tira só aquele aviso: ${restam.join(', ')}`);
   }
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\ntudo ok');
   process.exit(falhas ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

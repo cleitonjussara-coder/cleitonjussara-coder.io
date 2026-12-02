@@ -79,7 +79,12 @@
     const c = canvas.getContext('2d');
     c.fillStyle = '#fff';
     c.fillRect(0, 0, canvas.width, canvas.height);
-    pintar(c, canvas.width, canvas.height, ESPESSURA * (canvas.width / (canvas.getBoundingClientRect().width || canvas.width)));
+    pintar(
+      c,
+      canvas.width,
+      canvas.height,
+      ESPESSURA * (canvas.width / (canvas.getBoundingClientRect().width || canvas.width))
+    );
   }
 
   function pintar(c, w, h, espessura) {
@@ -104,7 +109,10 @@
 
   function ponto(ev) {
     const r = canvas.getBoundingClientRect();
-    return { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+    return {
+      x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)),
+    };
   }
 
   function comecar(ev) {
@@ -219,8 +227,14 @@
     </div>
   {/if}
   <div class="quadro" bind:this={caixa}>
-    <canvas bind:this={canvas} aria-label="Quadro para desenhar a assinatura com o dedo"
-      onpointerdown={comecar} onpointermove={mover} onpointerup={terminar} onpointercancel={terminar}></canvas>
+    <canvas
+      bind:this={canvas}
+      aria-label="Quadro para desenhar a assinatura com o dedo"
+      onpointerdown={comecar}
+      onpointermove={mover}
+      onpointerup={terminar}
+      onpointercancel={terminar}
+    ></canvas>
     <div class="guia"></div>
     <div class="dica">{temTraco ? '' : 'Assine aqui com o dedo'}</div>
   </div>

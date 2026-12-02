@@ -12,8 +12,12 @@ export async function copiarArquivo(f) {
   try {
     const bytes = await f.arrayBuffer();
     if (!bytes.byteLength) throw new Error('vazio');
-    return { arquivo: new File([bytes], f.name, { type: f.type || 'application/octet-stream', lastModified: f.lastModified }) };
+    return {
+      arquivo: new File([bytes], f.name, { type: f.type || 'application/octet-stream', lastModified: f.lastModified }),
+    };
   } catch {
-    return { erro: 'Não foi possível ler o arquivo. Baixe-o para o celular (Arquivos ou Downloads) e escolha de novo.' };
+    return {
+      erro: 'Não foi possível ler o arquivo. Baixe-o para o celular (Arquivos ou Downloads) e escolha de novo.',
+    };
   }
 }

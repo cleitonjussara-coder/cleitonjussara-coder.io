@@ -1,9 +1,17 @@
 'use strict';
 /* Leitura do recibo da Starlink no aparelho (25/11/2026).    node scripts/testar-ocr-starlink.js */
-const vm = require('vm'), fs = require('fs'), path = require('path');
+const vm = require('vm'),
+  fs = require('fs'),
+  path = require('path');
 const w = {};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'ocr.js'), 'utf8'), { window: w, document: {}, console, setTimeout, CustomEvent: function () {} });
-const recibo = inv => `STARLINK Recibo
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'ocr.js'), 'utf8'), {
+  window: w,
+  document: {},
+  console,
+  setTimeout,
+  CustomEvent: function () {},
+});
+const recibo = (inv) => `STARLINK Recibo
 ID do IVA: 17117768000142 ${inv}
 Attn: Petermann 3 Morais Data da fatura: quarta-feira, 21 de outubro de
 Localização: -16.0362, -47.4393 2026
@@ -33,9 +41,13 @@ for (const [nome, inv, numero] of [
 ]) {
   const r = w.OCR.parseFiscalText(recibo(inv));
   for (const [k, v] of Object.entries({ ...comum, numero })) {
-    const ok = r[k] === v; if (!ok) falhas++;
+    const ok = r[k] === v;
+    if (!ok) falhas++;
     console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} · ${k}: ${JSON.stringify(r[k])} (esperado ${JSON.stringify(v)})`);
   }
 }
-if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
+if (falhas) {
+  console.error(`\n${falhas} falha(s)`);
+  process.exit(1);
+}
 console.log('\ntudo certo');

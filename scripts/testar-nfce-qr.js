@@ -11,7 +11,11 @@ const fs = require('fs');
 const path = require('path');
 
 const w = {};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'nfce.js'), 'utf8'), { window: w, URL, console });
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'nfce.js'), 'utf8'), {
+  window: w,
+  URL,
+  console,
+});
 const NFCE = w.NFCE;
 
 const chave = '52260905764979000198650020002561181002761186';
@@ -34,5 +38,8 @@ for (const [nome, url, esperado] of casos) {
   if (!ok) falhas++;
   console.log(`${ok ? 'ok  ' : 'FALHA'} ${nome}: valor=${r.valor} (esperado ${esperado})`);
 }
-if (falhas) { console.error(`\n${falhas} falha(s)`); process.exit(1); }
+if (falhas) {
+  console.error(`\n${falhas} falha(s)`);
+  process.exit(1);
+}
 console.log('\ntudo certo');

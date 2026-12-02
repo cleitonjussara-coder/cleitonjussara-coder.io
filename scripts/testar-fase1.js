@@ -6,12 +6,20 @@ const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'app.js'), 'utf8').replace(/\r/g, '');
-const trecho = (de, ate) => { const i = app.indexOf(de); const f = app.indexOf(ate, i + de.length); if (i < 0 || f < 0) throw new Error('trecho: ' + de); return app.slice(i, f); };
-const var_ = t => t.replace(/^(const|let) /gm, 'var ');
+const trecho = (de, ate) => {
+  const i = app.indexOf(de);
+  const f = app.indexOf(ate, i + de.length);
+  if (i < 0 || f < 0) throw new Error('trecho: ' + de);
+  return app.slice(i, f);
+};
+const var_ = (t) => t.replace(/^(const|let) /gm, 'var ');
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 
-const janela = html => {
+const janela = (html) => {
   const w = new JSDOM(html || '<div></div>', { runScripts: 'outside-only', url: 'http://localhost/' }).window;
   w.eval(`
     var $ = id => document.getElementById(id);
@@ -28,9 +36,30 @@ const janela = html => {
 /* ── 1. falha ao salvar não é muda e não perde a foto ───────────── */
 async function salvar() {
   console.log('1. Salvar nota quando o aparelho não guarda a foto');
-  const campos = ['nf-id', 'nf-tipo', 'nf-valor', 'nf-data', 'nf-owner-id', 'nf-consumidor', 'nf-chave', 'nf-cnpj', 'nf-razao', 'nf-obs',
-    'nf-numero', 'nf-serie', 'nf-qr-url', 'nf-documento', 'nf-subtipo', 'nf-hora', 'nf-placa', 'nf-portal', 'nf-pagamento', 'nf-uf', 'nf-metodo'];
-  const w = janela(campos.map(i => `<input id="${i}">`).join('') + '<button id="nf-btn-salvar"></button>');
+  const campos = [
+    'nf-id',
+    'nf-tipo',
+    'nf-valor',
+    'nf-data',
+    'nf-owner-id',
+    'nf-consumidor',
+    'nf-chave',
+    'nf-cnpj',
+    'nf-razao',
+    'nf-obs',
+    'nf-numero',
+    'nf-serie',
+    'nf-qr-url',
+    'nf-documento',
+    'nf-subtipo',
+    'nf-hora',
+    'nf-placa',
+    'nf-portal',
+    'nf-pagamento',
+    'nf-uf',
+    'nf-metodo',
+  ];
+  const w = janela(campos.map((i) => `<input id="${i}">`).join('') + '<button id="nf-btn-salvar"></button>');
   w.eval(`
     var avisos = [], toasts = [], salvas = [], fotos = [], fechado = 0, lote = [], falharFoto = true, falharNota = false;
     var _salvandoNota = false, _notaAtual, _baseFormNota = null, _semColaboradorForcado = false, _pagamentoForcado = null, _dupEquipeSemResposta = false;
@@ -53,44 +82,68 @@ async function salvar() {
     window.LoteNotas = { salvou: n => { lote.push(n.id); return true; } };
   `);
   w.eval(var_(trecho('async function salvarNota() {', 'async function editarNota(id) {')));
-  const preencher = () => { w.document.getElementById('nf-tipo').value = 'RDM'; w.document.getElementById('nf-data').value = '2026-11-20'; w.document.getElementById('nf-valor').value = '50'; };
+  const preencher = () => {
+    w.document.getElementById('nf-tipo').value = 'RDM';
+    w.document.getElementById('nf-data').value = '2026-11-20';
+    w.document.getElementById('nf-valor').value = '50';
+  };
   preencher();
   let escapou = null;
-  await w.salvarNota().catch(e => { escapou = e; });
+  await w.salvarNota().catch((e) => {
+    escapou = e;
+  });
   confere(!escapou, 'o erro não escapa calado');
-  confere(w.avisos.length === 1 && /foto/i.test(w.avisos[0]) && /Salvar/.test(w.avisos[0]), 'aparece um aviso dizendo que a foto não foi guardada e o que fazer');
+  confere(
+    w.avisos.length === 1 && /foto/i.test(w.avisos[0]) && /Salvar/.test(w.avisos[0]),
+    'aparece um aviso dizendo que a foto não foi guardada e o que fazer'
+  );
   confere(w.fechado === 0, 'o formulário continua aberto, com a foto');
-  confere(w.document.getElementById('nf-id').value === 'novo-1', 'o formulário passa a apontar para a nota criada (não cria outra)');
+  confere(
+    w.document.getElementById('nf-id').value === 'novo-1',
+    'o formulário passa a apontar para a nota criada (não cria outra)'
+  );
   confere(w.salvas[w.salvas.length - 1].foto_local === null, 'a nota não fica marcada como "com anexo" sem a foto');
-  confere(!w.toasts.some(t => /^Nota salva/.test(t)), 'não diz "Nota salva"');
+  confere(!w.toasts.some((t) => /^Nota salva/.test(t)), 'não diz "Nota salva"');
   confere(w.document.getElementById('nf-btn-salvar').disabled === false, 'o botão Salvar volta a funcionar');
 
   w.falharFoto = false;
   await w.salvarNota();
-  confere(new Set(w.salvas.map(n => n.id)).size === 1, 'tocar de novo salva a MESMA nota');
+  confere(new Set(w.salvas.map((n) => n.id)).size === 1, 'tocar de novo salva a MESMA nota');
   confere(w.fotos.join() === 'novo-1' && w.fechado === 1, 'a foto é guardada e o formulário fecha');
   confere(w.lote.join() === 'novo-1', 'no lançamento de várias notas, o lote segue para a próxima');
 
-  w.eval("falharNota = true; avisos = []; toasts = []; fechado = 0;");
+  w.eval('falharNota = true; avisos = []; toasts = []; fechado = 0;');
   w.document.getElementById('nf-id').value = '';
   preencher();
   escapou = null;
-  await w.salvarNota().catch(e => { escapou = e; });
-  confere(!escapou && w.avisos.length === 1 && /não foi salva/i.test(w.avisos[0]) && w.fechado === 0, 'se nem a nota grava, avisa e mantém o formulário');
+  await w.salvarNota().catch((e) => {
+    escapou = e;
+  });
+  confere(
+    !escapou && w.avisos.length === 1 && /não foi salva/i.test(w.avisos[0]) && w.fechado === 0,
+    'se nem a nota grava, avisa e mantém o formulário'
+  );
 
   w.eval("falharNota = false; avisos = []; toasts = []; renderDespesas = () => { throw new Error('tela'); };");
   w.document.getElementById('nf-id').value = '';
   preencher();
-  await w.salvarNota().catch(e => { escapou = e; });
-  confere(!escapou && !w.avisos.some(a => /não foi salva/i.test(a)) && w.toasts.some(t => /salva/i.test(t)), 'erro DEPOIS de gravar não diz que a nota se perdeu');
+  await w.salvarNota().catch((e) => {
+    escapou = e;
+  });
+  confere(
+    !escapou && !w.avisos.some((a) => /não foi salva/i.test(a)) && w.toasts.some((t) => /salva/i.test(t)),
+    'erro DEPOIS de gravar não diz que a nota se perdeu'
+  );
 }
 
 /* ── 2. atualização automática não recarrega Documentos nem a Folha ─ */
 function recarga() {
   console.log('2. Atualização automática');
   const w = janela('<div id="app-content"></div>');
-  Object.defineProperty(w.document, 'hidden', { value: false, configurable: true });   // o jsdom nasce "escondido"
-  w.eval('var _salvandoRepasse = false, _salvandoNota = false, _lendoFoto = 0, _formEsperandoLeitura = false, viewAtual = "inicio";');
+  Object.defineProperty(w.document, 'hidden', { value: false, configurable: true }); // o jsdom nasce "escondido"
+  w.eval(
+    'var _salvandoRepasse = false, _salvandoNota = false, _lendoFoto = 0, _formEsperandoLeitura = false, viewAtual = "inicio";'
+  );
   w.eval(trecho('function _momentoBomParaRecarregar() {', 'async function _aplicarAtualizacao()'));
   const ct = w.document.getElementById('app-content');
   const bom = () => w.eval('_momentoBomParaRecarregar()');
@@ -117,10 +170,19 @@ function recarga() {
   cf.toast = () => {};
   cf.eval(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'custo-folha.js'), 'utf8'));
   const el = cf.document.getElementById('el');
-  cf.CustoFolha.desenhar({ el, cabecalho: '', mes: 11, ano: 2026, pessoas: [{ id: 'a', nome: 'Ana' }], salvos: new cf.Map(), usuarioId: 'g' });
+  cf.CustoFolha.desenhar({
+    el,
+    cabecalho: '',
+    mes: 11,
+    ano: 2026,
+    pessoas: [{ id: 'a', nome: 'Ana' }],
+    salvos: new cf.Map(),
+    usuarioId: 'g',
+  });
   confere(cf.CustoFolha.temRascunho?.() === false, 'lista aberta sem digitar não conta como rascunho');
   const campo = el.querySelector('input[data-cf]');
-  campo.value = '10'; campo.dispatchEvent(new cf.Event('input'));
+  campo.value = '10';
+  campo.dispatchEvent(new cf.Event('input'));
   confere(cf.CustoFolha.temRascunho?.() === true, 'depois de digitar, conta');
 }
 
@@ -130,8 +192,17 @@ function duplicatas() {
   const w = janela();
   w.eval('var notas = [], notasEquipe = [], papel = "gestor"; var _ehGestorOuAdmin = () => papel === "gestor";');
   w.eval(var_(trecho('function _mesmoFornecedor(a, b) {', '/* ── Duplicata contra a EQUIPE inteira')));
-  w.eval(var_(trecho("let _dupMapa = new Map();", 'function _resumoNota(n)')));
-  const nota = (id, extra = {}) => ({ id, user_id: 'ana', tipo: 'RDA', valor: 87.5, data: '2026-11-07', cnpj: '11222333000181', numero: '4521', ...extra });
+  w.eval(var_(trecho('let _dupMapa = new Map();', 'function _resumoNota(n)')));
+  const nota = (id, extra = {}) => ({
+    id,
+    user_id: 'ana',
+    tipo: 'RDA',
+    valor: 87.5,
+    data: '2026-11-07',
+    cnpj: '11222333000181',
+    numero: '4521',
+    ...extra,
+  });
   w.notasEquipe = [nota('a'), nota('b', { user_id: 'joao' })];
   w._recalcularDuplicatas(w.notas);
   confere(w.eval('_dupMapa.has("a") && _dupMapa.has("b")'), 'gestor: par repetido da equipe é marcado');
@@ -158,10 +229,16 @@ function selo() {
   w.eval('var _dupMapa = new Map(); var _dataNoFuturo = () => null;');
   w.eval(trecho('function _statusNota(n) {', '/* Nota igual ATIVA do mesmo dono'));
   w.eval(trecho('function _fotoMarcadaEmBranco(n) {', '/* Notas com alguma pendência'));
-  const s = n => w._statusNota({ id: 'x', valor: 10, foto_path: 'f', data: '2026-11-01', ...n });
+  const s = (n) => w._statusNota({ id: 'x', valor: 10, foto_path: 'f', data: '2026-11-01', ...n });
   confere(/✓ ok/.test(s({})), 'nota completa: ✓ ok');
-  confere(/sem anexo/.test(s({ foto_path: null })) && !/✓ ok/.test(s({ foto_path: null })), 'sem anexo: diz "sem anexo", não "ok"');
-  confere(/foto em branco/.test(s({ foto_em_branco: true })) && !/✓ ok/.test(s({ foto_em_branco: true })), 'foto em branco: diz isso');
+  confere(
+    /sem anexo/.test(s({ foto_path: null })) && !/✓ ok/.test(s({ foto_path: null })),
+    'sem anexo: diz "sem anexo", não "ok"'
+  );
+  confere(
+    /foto em branco/.test(s({ foto_em_branco: true })) && !/✓ ok/.test(s({ foto_em_branco: true })),
+    'foto em branco: diz isso'
+  );
   confere(!/✓ ok/.test(s({ valor: 0 })), 'sem valor: não diz ok');
   w.eval('_dupMapa.set("x", {})');
   confere(!/✓ ok/.test(s({})), 'possível duplicata: não diz ok');
@@ -186,26 +263,45 @@ function fila() {
     var _marcarPendenciasFantasma = async () => {}, _carregarAvisosPend = async () => {}, toast = m => toasts.push(m);
     var equipePorId = { ana: { nome: 'Ana' }, bia: { nome: 'Bia' } };
   `);
-  w.eval(trecho('function abrirPendencias(', '/* ═══════════════════════════════════════════════════════════\n   AVISO PARA CORRIGIR NOTA — lado do gestor/admin'));
+  w.eval(
+    trecho(
+      'function abrirPendencias(',
+      '/* ═══════════════════════════════════════════════════════════\n   AVISO PARA CORRIGIR NOTA — lado do gestor/admin'
+    )
+  );
   const texto = () => w.document.getElementById('pend-overlay')?.textContent || '';
   const fecha = () => w.document.getElementById('pend-overlay')?.remove();
   w.abrirPendencias('ana');
   confere(/Posto A/.test(texto()) && !/Posto B|Posto F/.test(texto()), 'só as notas da Ana');
   confere(/Ana/.test(w.document.querySelector('#pend-overlay h3')?.textContent || ''), 'o título diz de quem é');
-  const todos = [...w.document.querySelectorAll('#pend-overlay button')].find(b => /Ver de todos/.test(b.textContent));
+  const todos = [...w.document.querySelectorAll('#pend-overlay button')].find((b) =>
+    /Ver de todos/.test(b.textContent)
+  );
   confere(!!todos && /3/.test(todos.textContent), 'há o botão "Ver de todos (3)"');
-  fecha(); w.abrirPendencias('');
+  fecha();
+  w.abrirPendencias('');
   confere(/Posto F/.test(texto()) && !/Posto A|Posto B/.test(texto()), 'dono vazio = só o Faturamento sem colaborador');
-  fecha(); w.abrirPendencias();
-  confere(/Posto A/.test(texto()) && /Posto B/.test(texto()) && /Posto F/.test(texto()), 'sem pessoa: todas, como antes');
+  fecha();
+  w.abrirPendencias();
+  confere(
+    /Posto A/.test(texto()) && /Posto B/.test(texto()) && /Posto F/.test(texto()),
+    'sem pessoa: todas, como antes'
+  );
   confere((texto().match(/sem anexo/g) || []).length === 6, 'cada cartão mantém o motivo e o lugar do anexo');
   const agir = trecho('function agirDecisao(i) {', '/* abre a ficha da pessoa');
-  confere(/abrirPendencias\(x\.dono\)/.test(agir) && /tipo: 'corrigir', dono: k/.test(app), 'a fila passa a pessoa do item');
+  confere(
+    /abrirPendencias\(x\.dono\)/.test(agir) && /tipo: 'corrigir', dono: k/.test(app),
+    'a fila passa a pessoa do item'
+  );
 }
 
 (async () => {
   for (const parte of [salvar, recarga, duplicatas, selo, fila]) {
-    try { await parte(); } catch (e) { confere(false, parte.name + ' estourou: ' + e.message); }
+    try {
+      await parte();
+    } catch (e) {
+      confere(false, parte.name + ' estourou: ' + e.message);
+    }
   }
   console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
   process.exit(falhas ? 1 : 0);
