@@ -754,6 +754,7 @@ Dá para desmarcar uma por uma depois.`,
   let _extrasAberto = false;  // pasta de notas extras (01/12/2026), irmã da tela do total da folha
   let _extrasSeq = 0;         // descarta resposta atrasada da lista de notas extras
   let _custoAberto = false;   // lista do mês do custo da folha (29/11/2026) por cima das abas
+  let _fatAberto = false;     // tela "Notas do faturamento" (01/12/2026): quais notas do mês contam
   const _EQ_COR = { alimentacao: '#b9e24a', abastecimento: '#F4A261', hospedagem: '#ffd166', pedagio: '#60a5fa', manutencao: '#c4b5fd', exames: '#5eead4', locacao: '#fdba74', contabilidade: '#f9a8d4', impostos: '#fca5a5', outros: '#cbd5e1' };
   const _eqSoma = arr => arr.reduce((a, x) => a + Number(x.valor || 0), 0);
   const _eqQtd = (q, um, varios) => `${q} ${q === 1 ? um : varios}`;
@@ -772,7 +773,10 @@ Dá para desmarcar uma por uma depois.`,
   const _eqPassaPessoa = n => (_eqF.colab === 'todos' || n.user_id === _eqF.colab) && (_eqF.reg === 'todos' || _eqRegimeDe(n.user_id) === _eqF.reg);
   const _eqPassaCat = n => !_eqF.cat || _chaveCategoriaDetalhe(n) === _eqF.cat;
   const _eqPassaPag = n => _eqF.pag === 'todos' || (n.pagamento === 'empresa') === (_eqF.pag === 'empresa');
-  const _eqPassaTudo = n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n);
+  /* Notas fora do faturamento (build 686, 01/12/2026): marcadas pelo gestor numa tabela à parte; continuam do colaborador, só não
+     somam. _eq.fora null = a lista não carregou: conta tudo e o Resumo avisa. */
+  const _eqPassaFat = n => !_eq.fora?.has(String(n.id));
+  const _eqPassaTudo = n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && _eqPassaFat(n);
 
   function _eqRanking(lista) {
     const mapa = new Map();
@@ -786,9 +790,14 @@ Dá para desmarcar uma por uma depois.`,
   }
 
   /* Total da folha (build 686, 01/12/2026): um total por mês (Map mês -> valor), sem dono. Não é nota: só conta com "Todos" no
-     pagamento; categoria de nota deixa a folha fora do total. O cálculo por pessoa/regime ainda é o de antes (a tarefa 6 muda). */
-  const _eqFolha = () => !_eq.custo ? [] : [..._eq.custo].map(([mes, valor]) => ({ user_id: null, mes: Number(mes), valor, tipo: 'Folha' }));
-  const _eqFolhaPer = () => _eqFolha().filter(x => _eqF.modo === 'anual' || x.mes === _eq.mes);
+     pagamento e sem filtro de pessoa ou regime (é da empresa, não de alguém); categoria de nota deixa a folha fora do total. */
+  const _eqFolha = () => !_eq.custo ? [] : [..._eq.custo].map(([mes, valor]) => ({ user_id: null, mes: Number(mes), valor: Number(valor) || 0, tipo: 'Folha' }));
+  /* Notas extras que o gestor marcou para somar (01/12/2026). Também são da empresa: valem as mesmas regras da folha, mas cada uma
+     tem categoria, então entram na linha dela em "Por categoria" e no total quando essa categoria está filtrada. */
+  const _eqExtrasLista = () => (_eq.extras && _eq.extras.ano === _eq.ano && Array.isArray(_eq.extras.lista)) ? _eq.extras.lista : null;
+  const _eqExtrasSoma = () => (_eqExtrasLista() || []).filter(x => x.soma_faturamento)
+    .map(x => ({ id: x.id, user_id: null, mes: Number(x.mes), valor: Number(x.valor) || 0, categoria: CATEGORIAS_TODAS.some(c => c.chave === x.categoria) ? x.categoria : 'outros', tipo: 'Notas extras' }));
+  const _eqDaEmpresa = () => _eqF.pag === 'todos' && _eqF.colab === 'todos' && _eqF.reg === 'todos';
 
   /* Tudo o que o Resumo mostra. Cada gráfico ignora só o próprio filtro: as categorias não somem ao tocar em uma delas. */
   function _eqCalculos() {
@@ -797,12 +806,19 @@ Dá para desmarcar uma por uma depois.`,
     const periodo = anual ? nsAno : ns;
     const lista = periodo.filter(_eqPassaTudo);
     const totalNotas = _eqSoma(lista);
-    const folhaAno = _eqF.pag === 'todos' ? _eqFolha().filter(_eqPassaPessoa) : [];
+    const daEmpresa = _eqDaEmpresa();
+    const folhaAno = daEmpresa ? _eqFolha() : [];
     const folhaPer = folhaAno.filter(x => anual || x.mes === mes);
     const folhaCat = _r2(_eqSoma(folhaPer));          // linha de Por categoria (as categorias ignoram o próprio filtro)
     const folha = _eqF.cat ? 0 : folhaCat;            // parcela que entra no total
-    const total = _r2(totalNotas + folha);
-    const semPag = periodo.filter(n => _eqPassaPessoa(n) && _eqPassaCat(n));
+    const extrasAno = daEmpresa ? _eqExtrasSoma() : [];
+    const extrasPer = extrasAno.filter(x => anual || x.mes === mes);
+    const extrasNoTotal = extrasPer.filter(x => !_eqF.cat || x.categoria === _eqF.cat);
+    const extras = _r2(_eqSoma(extrasNoTotal));       // parcela das notas extras (com categoria filtrada, só as dela)
+    const total = _r2(totalNotas + folha + extras);
+    /* notas tiradas do faturamento no período, com os mesmos filtros do total (a nota apagada depois de marcada não está aqui) */
+    const foraPer = _eq.fora ? periodo.filter(n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && !_eqPassaFat(n)) : [];
+    const semPag = periodo.filter(n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaFat(n));
     const empresa = _eqSoma(semPag.filter(n => n.pagamento === 'empresa'));
     const colaboradores = _eqSoma(semPag.filter(n => n.pagamento !== 'empresa'));
 
@@ -824,7 +840,7 @@ Dá para desmarcar uma por uma depois.`,
     if (doAnt) {
       doAnt.forEach(n => {
         const v = Number(n.valor || 0);
-        if (_eqPassaPessoa(n) && _eqPassaPag(n)) { const k = _chaveCategoriaDetalhe(n); antCat.set(k, (antCat.get(k) || 0) + v); }
+        if (_eqPassaPessoa(n) && _eqPassaPag(n) && _eqPassaFat(n)) { const k = _chaveCategoriaDetalhe(n); antCat.set(k, (antCat.get(k) || 0) + v); }
         if (_eqPassaTudo(n)) { const k = n.user_id || null; antPessoa.set(k, (antPessoa.get(k) || 0) + v); }
       });
     }
@@ -833,20 +849,23 @@ Dá para desmarcar uma por uma depois.`,
       : anual ? `vs. mesmo período de ${alvoAno}`
       : `vs. dia 1 a ${hoje.dia} de ${nomeAnt}`;
 
-    const paraCats = periodo.filter(n => _eqPassaPessoa(n) && _eqPassaPag(n));
-    const totalCats = _eqSoma(paraCats) + folhaCat;
+    const paraCats = periodo.filter(n => _eqPassaPessoa(n) && _eqPassaPag(n) && _eqPassaFat(n));
+    const totalCats = _r2(_eqSoma(paraCats) + folhaCat + _eqSoma(extrasPer));
     const cats = CATEGORIAS_TODAS.map(c => {
       const dela = paraCats.filter(n => _chaveCategoriaDetalhe(n) === c.chave);
-      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _eqSoma(dela), qtd: dela.length };
+      const extrasDela = extrasPer.filter(x => x.categoria === c.chave);
+      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _r2(_eqSoma(dela) + _eqSoma(extrasDela)), qtd: dela.length + extrasDela.length };
     }).filter(c => c.qtd > 0).sort((a, b) => b.val - a.val);
 
     const ranking = _eqRanking(lista);
     const comDono = ranking.filter(p => p.id);
     const tipos = new Map();
     lista.forEach(n => { const t = _tipoEvo(n); tipos.set(t, (tipos.get(t) || 0) + Number(n.valor || 0)); });
-    return { lista, total, totalNotas, folha, folhaCat, folhaQtd: new Set(folhaPer.map(x => x.user_id)).size, empresa, colaboradores, anterior, antCat, antPessoa, comparacao, cats, totalCats, ranking, nPessoas: comDono.length,
+    return { lista, total, totalNotas, folha, folhaCat, extras, extrasQtd: extrasNoTotal.length, foraQtd: foraPer.length, foraVal: _r2(_eqSoma(foraPer)), daEmpresa,
+      empresa, colaboradores, anterior, antCat, antPessoa, comparacao, cats, totalCats, ranking, nPessoas: comDono.length,
       media: comDono.length ? _eqSoma(comDono.map(p => ({ valor: p.val }))) / comDono.length : 0,
-      tipos: [...tipos].sort((a, b) => b[1] - a[1]), evo: nsAno.filter(_eqPassaTudo).concat(_eqF.cat ? [] : folhaAno) };
+      tipos: [...tipos].sort((a, b) => b[1] - a[1]),
+      evo: nsAno.filter(_eqPassaTudo).concat(_eqF.cat ? [] : folhaAno, extrasAno.filter(x => !_eqF.cat || x.categoria === _eqF.cat)) };
   }
 
   function _eqCabecalho() {
@@ -891,6 +910,64 @@ Dá para desmarcar uma por uma depois.`,
     </div>`;
   }
 
+  /* Cartão "Notas do faturamento" (build 686, 01/12/2026): quantas notas estão fora (com botão para a tela de ajuste) e o filtro de
+     fechamento das notas extras: cada extra do período com a caixa "soma no faturamento". O que não carregou não é editável. */
+  function _eqFatCardHTML(c, rotulo) {
+    const anual = _eqF.modo === 'anual';
+    const podeFora = !!_eq.fora && !!window.FatAjuste && !!_eq.sb?.faturamentoFora;
+    const lista = _eqExtrasLista();
+    const doPer = (lista || []).filter(x => anual || Number(x.mes) === _eq.mes);
+    const nomeCat = k => { const x = CATEGORIAS_TODAS.find(y => y.chave === k); return x ? `${x.ico} ${x.nome}` : k; };
+    const dataBR = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
+    const fora = !_eq.fora ? '<div class="cf-aviso fat-aviso">⚠️ As notas fora do faturamento não carregaram: o total conta todas as notas. Confira a internet.</div>'
+      : `${c.foraQtd ? `<p class="fat-fora-txt">${_eqQtd(c.foraQtd, 'nota fora', 'notas fora')} do faturamento (${brl(c.foraVal)})</p>` : '<p class="muted-p">Todas as notas contam no faturamento.</p>'}
+        ${podeFora ? `<button type="button" class="btn btn-outline btn-sm fat-ajustar" onclick="Gestor.abrirFatAjuste()">Ajustar${anual ? ` (${esc(MESES_LONGO[_eq.mes - 1].toLowerCase())})` : ''}</button>` : ''}`;
+    const extras = !window.NotasExtras || !_eq.sb?.notasExtras ? ''
+      : !lista ? '<div class="cf-aviso fat-aviso">⚠️ As notas extras não carregaram: o total está sem elas.</div>'
+      : `<div class="fat-nx-bloco"><div class="fat-nx-tit"><b>📁 Notas extras · ${esc(rotulo)}</b>${doPer.length > 1 ? `<span class="fat-nx-lote">
+          <button type="button" class="eqp-limpar fat-nx-todas" onclick="Gestor.somarExtras(true)">marcar todas</button>
+          <button type="button" class="eqp-limpar fat-nx-nenhuma" onclick="Gestor.somarExtras(false)">desmarcar todas</button></span>` : ''}</div>
+        ${doPer.length ? doPer.map(x => `<label class="fat-nx-item">
+          <input type="checkbox" class="fat-nx" data-id="${_at(x.id)}" ${x.soma_faturamento ? 'checked' : ''} ${_nxOcupado ? 'disabled' : ''} onchange="Gestor.somarExtra(this.dataset.id,this.checked)">
+          <span class="fat-nx-txt"><span>${esc(x.descricao)}</span><small>${esc(dataBR(x.data))} · ${esc(nomeCat(x.categoria))}</small></span>
+          <b>${brl(Number(x.valor) || 0)}</b></label>`).join('')
+          : '<p class="muted-p">Nenhuma nota extra no período.</p>'}
+        <small class="fat-nx-dica">Marcadas entram no faturamento.</small></div>`;
+    return `<div class="db-card fat-card">
+      <div class="db-card-title"><span>🧾 Notas do faturamento</span></div>
+      ${fora}${extras}
+    </div>`;
+  }
+
+  /* marca/desmarca a soma das notas extras do período; o servidor devolve a lista do ano, que substitui a guardada */
+  let _nxOcupado = false;
+  async function _somarExtrasIds(ids, soma) {
+    if (!_eq || _nxOcupado || !ids.length || !_eqExtrasLista()) return;
+    const atual = _eq, ano = atual.ano;
+    _nxOcupado = true;
+    let lista = null, erro = null;
+    try {
+      for (let i = 0; i < ids.length; i += 500) lista = await atual.sb.notasExtras.soma(ids.slice(i, i + 500), soma);
+    } catch (e) { erro = e; }
+    _nxOcupado = false;
+    if (_eq !== atual) return;
+    if (Array.isArray(lista)) _eq.extras = { ano, lista: lista.filter(x => String(x.data || '').startsWith(String(ano))) };
+    else if (erro) {
+      try { _eq.extras = { ano, lista: await atual.sb.notasExtras.ano(ano) }; } catch (_) { /* fica a lista que já estava */ }
+    }
+    if (erro) toast(`Não deu para mudar a nota extra: ${erro.message || 'confira a internet'}`);
+    _pintarEquipe();
+  }
+  function somarExtra(id, soma) {
+    const x = (_eqExtrasLista() || []).find(n => String(n.id) === String(id));
+    if (x) _somarExtrasIds([x.id], !!soma);
+  }
+  function somarExtras(soma) {
+    const anual = _eqF.modo === 'anual';
+    const ids = (_eqExtrasLista() || []).filter(x => (anual || Number(x.mes) === _eq.mes) && !!x.soma_faturamento !== !!soma).map(x => x.id);
+    _somarExtrasIds(ids, !!soma);
+  }
+
   function _eqResumoHTML() {
     const { mes, ano, offline } = _eq;
     const c = _eqCalculos();
@@ -902,11 +979,12 @@ Dá para desmarcar uma por uma depois.`,
     const top = c.ranking.slice(0, 5);
     const maxTop = top[0]?.val || 1;
     const lado = (k, rot, val) => `<button class="${_eqF.pag === k ? 'on' : ''}" onclick="Gestor.eqFiltro('pag','${k}')"><small>${rot}</small><b>${brl(val)}</b></button>`;
-    const mostraFolha = !offline && _eqF.pag === 'todos' && !_eqF.cat && !!window.CustoFolha;
-    const quantos = '';
-    const parcela = !mostraFolha ? '' : _eq.custo
-      ? `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela" onclick="Gestor.abrirCustoFolha()"><small>💼 Folha de pagamento${quantos}</small><b>${brl(c.folha)}</b></button></div>`
-      : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>';
+    const mostraFolha = !offline && c.daEmpresa && !_eqF.cat && !!window.CustoFolha;
+    const parcela = (!mostraFolha ? '' : _eq.custo
+      ? `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela" onclick="Gestor.abrirCustoFolha()"><small>💼 Folha de pagamento</small><b>${brl(c.folha)}</b></button></div>`
+      : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>')
+      + (offline || !c.daEmpresa || !window.NotasExtras || !_eqExtrasLista() || !c.extrasQtd ? ''
+        : `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela nx-parcela" onclick="Gestor.abrirNotasExtras()"><small>📁 Notas extras · ${_eqQtd(c.extrasQtd, 'nota', 'notas')}</small><b>${brl(c.extras)}</b></button></div>`);
     const linhaCat = (rot, val, cor, classes, acao, extra) => `<button class="eqp-cat ${classes}" ${extra} onclick="${acao}">
             <span class="eqp-cat-l"><span>${rot}</span><b>${brl(val)} <small>${c.totalCats > 0 ? Math.round(val / c.totalCats * 100) : 0}%</small>${c.antCat && extra ? ' ' + chipDelta(val, _r2(c.antCat.get(classes.split(' ')[0]) || 0), false) : ''}</b></span>
             <span class="eqp-track"><span style="width:${Math.max(3, Math.round(val / maxCat * 100))}%;background:${cor}"></span></span>
@@ -924,7 +1002,7 @@ Dá para desmarcar uma por uma depois.`,
             <div class="db-hero-lbl">${esc(catSel ? catSel.nome : quem)} · ${esc(rotulo)}</div>
             <div class="db-hero-val">${brl(c.total)}</div>
           </div>
-          ${c.anterior === null ? '' : `<div class="eqp-delta">${chipDelta(c.totalNotas, c.anterior, false)}<small>${esc(c.comparacao)}${c.folha ? ' · comparação só das notas' : ''}</small></div>`}
+          ${c.anterior === null ? '' : `<div class="eqp-delta">${chipDelta(c.totalNotas, c.anterior, false)}<small>${esc(c.comparacao)}${c.folha || c.extras ? ' · comparação só das notas' : ''}</small></div>`}
         </div>
         <div class="eqp-soma">${lado('colab', '👥 Colaboradores', c.colaboradores)}<span aria-hidden="true">+</span>${lado('empresa', '🏢 Empresa pagou', c.empresa)}</div>
         ${parcela}
@@ -936,6 +1014,7 @@ Dá para desmarcar uma por uma depois.`,
         </div>
       </div>
       ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Total da folha do mês</button><button class="btn btn-outline btn-full cf-abrir" onclick="Gestor.abrirNotasExtras()">📁 Notas extras</button>'}
+      ${offline ? '' : _eqFatCardHTML(c, rotulo)}
       <div class="db-card">
         <div class="db-card-title"><span>Por categoria</span><span class="eqp-dica">${c.antCat ? esc(c.comparacao) + ' · ' : ''}toque para filtrar</span></div>
         ${linhasCat.length ? linhasCat.map(l => l.html).join('') : '<p class="muted-p">Nenhuma despesa com esses filtros.</p>'}
@@ -966,8 +1045,7 @@ Dá para desmarcar uma por uma depois.`,
        separado, como valor pago direto pela empresa em nome dele. */
     const mnsProprias = mns.filter(n => n.pagamento !== 'empresa');
     const pagoEmpresaM = _eqSoma(mns.filter(n => n.pagamento === 'empresa'));
-    const folhaM = _r2(_eqSoma(_eqFolha().filter(x => x.user_id === m.id && x.mes === mes)));
-    const faturamentoM = _r2(_eqSoma(mns) + folhaM);
+    const faturamentoM = _r2(_eqSoma(mns));   // a folha é um total da empresa (01/12/2026): não entra na conta de uma pessoa
     /* Recebido = repasse que conta no saldo: recarga do cartão (CV) fica de fora,
        como no app do colaborador e na ficha (28/09/2026) */
     const mrsConta = mrs.filter(_contaRecebido);
@@ -1009,7 +1087,7 @@ Dá para desmarcar uma por uma depois.`,
           <span class="colab-seta">›</span>
         </div>
         ${ehContador ? '' : `<div class="eqp-gasto"><span class="colab-resumo">${notasTxt}</span><b>${brl(pessoa.show)}</b></div>
-        ${_eqF.pag === 'todos' && (pessoa.empresa || pessoa.temFolha) ? `<div class="eqp-empresa">gasto do colaborador${pessoa.empresa ? ` · + pago pela empresa ${brl(pessoa.empresa)}` : ''}${pessoa.temFolha ? ` · + folha ${pessoa.folha ? brl(pessoa.folha) : '— sem valor'}` : ''} · faturamento ${brl(_r2(pessoa.val + pessoa.folha))}</div>` : ''}
+        ${_eqF.pag === 'todos' && pessoa.empresa ? `<div class="eqp-empresa">gasto do colaborador · + pago pela empresa ${brl(pessoa.empresa)} · faturamento ${brl(_r2(pessoa.val))}</div>` : ''}
         <span class="eqp-track"><span style="width:${pessoa.show ? Math.max(3, Math.round(pessoa.show / maxVal * 100)) : 0}%;background:var(--primary-l)"></span></span>`}
         <div class="colab-previa" style="display:${previaAberta ? 'block' : 'none'}">
         ${_eqF.modo === 'anual' && !ehContador ? `<div class="colab-resumo">Prévia até ${MESES_LONGO[mes-1]} de ${ano}:</div>` : ''}
@@ -1030,7 +1108,7 @@ Dá para desmarcar uma por uma depois.`,
           </div>
         </div>`}
         ${recargaM && !ehContador ? `<div class="colab-resumo">💳 Recarga do cartão no mês: <b>${brl(recargaM)}</b> <span style="color:var(--text2)">(${cvM ? 'já está no saldo do cartão' : 'vai para o cartão, não entra no saldo'})</span></div>` : ''}
-        ${(mns.length || folhaM) && !ehContador ? `<div class="colab-resumo">🧮 Faturamento: <b>${brl(faturamentoM)}</b> <span style="color:var(--text2)">(${folhaM ? 'despesas + folha' : 'soma de todas as despesas'})</span></div>` : ''}
+        ${mns.length && !ehContador ? `<div class="colab-resumo">🧮 Faturamento: <b>${brl(faturamentoM)}</b> <span style="color:var(--text2)">(soma de todas as despesas)</span></div>` : ''}
         ${pagoEmpresaM && !ehContador ? `<div class="colab-resumo">🏢 Pago direto pela empresa: <b>${brl(pagoEmpresaM)}</b> <span style="color:var(--text2)">(não entra no saldo)</span></div>` : ''}
         </div>
       </div>`;
@@ -1044,26 +1122,24 @@ Dá para desmarcar uma por uma depois.`,
     lista.forEach(n => { const id = n.user_id || null; if (!porPessoa.has(id)) porPessoa.set(id, []); porPessoa.get(id).push(n); });
     /* Lote 1 (17/11/2026): com "Todos" no pagamento, o número grande é o gasto do colaborador — o mesmo "Gasto no mês" da ficha —
        e o pago direto pela empresa vem na linha de baixo. val (tudo) continua sendo a soma que fecha com o Resumo. */
-    const folhaPer = _eqF.pag === 'todos' && !_eqF.cat ? _eqFolhaPer() : [];
     const dados = id => { const notas = porPessoa.get(id) || []; const val = _eqSoma(notas);
       const empresa = _eqSoma(notas.filter(n => n.pagamento === 'empresa'));
-      const folha = _r2(_eqSoma(folhaPer.filter(x => x.user_id === id)));
-      return { notas, val, empresa, folha, temFolha: folhaPer.length > 0, show: _eqF.pag === 'todos' ? _r2(val - empresa) : val }; };
+      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(val - empresa) : val }; };
     const visivel = m => (_eqF.colab === 'todos' || m.id === _eqF.colab) && (_eqF.reg === 'todos' || _eqRegimeDe(m.id) === _eqF.reg);
     const pessoas = collabs.filter(visivel).map(m => ({ m, p: dados(m.id) }));
     const nome = x => String(x.m.nome || x.m.email);
     pessoas.sort(_eqF.ord === 'nome' ? (a, b) => nome(a).localeCompare(nome(b)) : (a, b) => (b.p.show - a.p.show) || nome(a).localeCompare(nome(b)));
-    return { pessoas, porPessoa, folhaPer, dados, visivel };
+    return { pessoas, porPessoa, dados, visivel };
   }
 
   function _eqPessoasHTML() {
     const { collabs, inativos, podeConsolidar } = _eq;
-    const { pessoas, porPessoa, folhaPer, dados, visivel } = _eqPessoasOrdenadas();
+    const { pessoas, porPessoa, dados, visivel } = _eqPessoasOrdenadas();
     const maxVal = Math.max(1, ...pessoas.map(x => x.p.show));
     const ord = (k, t) => `<button class="seg-btn ${_eqF.ord === k ? 'active' : ''}" onclick="Gestor.eqFiltro('ord','${k}')">${t}</button>`;
     /* o que não tem cartão de pessoa ativa aparece numa linha própria: a soma da lista precisa fechar com o Resumo */
     const ativos = new Set(collabs.map(c => c.id)), desativados = new Set(inativos.map(c => c.id));
-    const avulsas = [...new Set([...porPessoa.keys(), ...folhaPer.map(x => x.user_id)])].filter(id => !ativos.has(id) && !desativados.has(id) && (_eqF.colab === 'todos' || id === _eqF.colab) && _eqF.reg === 'todos');
+    const avulsas = [...porPessoa.keys()].filter(id => !ativos.has(id) && !desativados.has(id) && (_eqF.colab === 'todos' || id === _eqF.colab) && _eqF.reg === 'todos');
     return `${_eqFiltrosHTML()}
       <div class="busca-colab">
         <span class="busca-ico">🔍</span>
@@ -1073,9 +1149,13 @@ Dá para desmarcar uma por uma depois.`,
       <div class="colab-list">
         ${pessoas.map(x => _eqPessoaHTML(x.m, x.p, maxVal)).join('')}
         ${avulsas.map(id => `<div class="colab-card">
-          <div class="eqp-gasto"><span class="colab-nome">${esc(_eqNome(id))}</span><b>${brl(_r2(dados(id).val + dados(id).folha))}</b></div>
+          <div class="eqp-gasto"><span class="colab-nome">${esc(_eqNome(id))}</span><b>${brl(_r2(dados(id).val))}</b></div>
           <div class="colab-resumo">${_eqQtd(dados(id).notas.length, 'nota', 'notas')}</div>
         </div>`).join('')}
+        ${(() => { const c = _eqCalculos(), emp = _r2(c.folha + c.extras); return emp ? `<div class="colab-card eqp-da-empresa">
+          <div class="eqp-gasto"><span class="colab-nome">🏢 Da empresa (folha e notas extras)</span><b>${brl(emp)}</b></div>
+          <div class="colab-resumo">não é de nenhum colaborador · entra no faturamento do Resumo</div>
+        </div>` : ''; })()}
       </div>
       ${inativos.length ? `<details class="dash-card" style="margin-top:10px"><summary style="cursor:pointer;font-weight:800">🚫 Desativados (${inativos.length})</summary>
         <div class="colab-list" style="margin-top:8px;opacity:.85">${inativos.map(m => `
@@ -1088,7 +1168,7 @@ Dá para desmarcar uma por uma depois.`,
             </div>
             ${podeConsolidar ? `<button class="btn-icon-sm" data-eid="${_at(m.id)}" title="Editar">✏️</button>` : ''}
           </div>
-          ${visivel(m) && (dados(m.id).val || dados(m.id).folha) ? `<div class="eqp-gasto"><span class="colab-resumo">${_eqQtd(dados(m.id).notas.length, 'nota', 'notas')}${dados(m.id).folha ? ` · inclui folha ${brl(dados(m.id).folha)}` : ''}</span><b>${brl(_r2(dados(m.id).val + dados(m.id).folha))}</b></div>` : ''}
+          ${visivel(m) && dados(m.id).val ? `<div class="eqp-gasto"><span class="colab-resumo">${_eqQtd(dados(m.id).notas.length, 'nota', 'notas')}</span><b>${brl(_r2(dados(m.id).val))}</b></div>` : ''}
         </div>`).join('')}</div></details>` : ''}
       <div class="empty-state" id="busca-vazio" style="display:none">Ninguém com esse nome.</div>
       ${collabs.length ? '' : '<div class="empty-state">Nenhum colaborador encontrado.</div>'}`;
@@ -1149,6 +1229,8 @@ Dá para desmarcar uma por uma depois.`,
     if (_eq.offline) _eqF.aba = 'resumo';
     if (_custoAberto && !_eq.offline && window.CustoFolha) return _pintarCusto(topo);
     if (_extrasAberto && !_eq.offline && window.NotasExtras && window.CustoFolha) return _pintarExtras(topo);
+    if (_fatAberto && !_eq.offline && window.FatAjuste && _eq.fora) return _pintarFat(topo);
+    _fatAberto = false;   // sem a lista de fora (ou sem internet) a tela não abre: volta ao Resumo
     const conteudo = _eqF.aba === 'pessoas' ? _eqPessoasHTML() : _eqF.aba === 'rel' ? _eqRelatoriosHTML() : _eqResumoHTML();
     el.innerHTML = `<div class="eqp">${_eqCabecalho()}${conteudo}</div>`;
     if (_evoScroll !== null) _restaurarRolagem(el); else el.scrollTop = topo ? 0 : y;
@@ -1205,13 +1287,26 @@ Dá para desmarcar uma por uma depois.`,
     _eq.extras = { ano, lista };
     _pintarEquipe();
   }
-  function abrirNotasExtras() { if (_eq && !_eq.offline) { _extrasAberto = true; _custoAberto = false; _pintarEquipe({ topo: true }); } }
+  /* Notas do faturamento (01/12/2026): as notas do mês aberto, com a marca "fora" vinda do servidor */
+  function _pintarFat(topo) {
+    const { el, mes, ano, sb, ns } = _eq;
+    const y = el.scrollTop;
+    window.FatAjuste.desenhar({ el, cabecalho: _cabecalhoMes(), mes, ano, sb, notas: ns, fora: _eq.fora,
+      nomeDe: _eqNome,
+      categoriaDe: n => { const k = _chaveCategoriaDetalhe(n); const c = CATEGORIAS_TODAS.find(x => x.chave === k); return { chave: k, rotulo: c ? `${c.ico} ${c.nome}` : k }; },
+      aoSalvar: ids => { if (!_eq || _eq.ano !== ano) return; _eq.fora = new Set(ids.map(String)); if (_fatAberto) _pintarEquipe(); },
+      aoVoltar: fecharFatAjuste });
+    el.scrollTop = topo ? 0 : y;
+  }
+  function abrirFatAjuste() { if (_eq && !_eq.offline && _eq.fora && window.FatAjuste) { _fatAberto = true; _custoAberto = false; _extrasAberto = false; _pintarEquipe({ topo: true }); } }
+  function fecharFatAjuste() { _fatAberto = false; _pintarEquipe({ topo: true }); }
+  function abrirNotasExtras() { if (_eq && !_eq.offline) { _extrasAberto = true; _custoAberto = false; _fatAberto = false; _pintarEquipe({ topo: true }); } }
   /* atalho do menu: como o do total da folha, a pasta aparece quando a Equipe terminar de carregar */
-  function pedirNotasExtras() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _extrasAberto = true; _custoAberto = false; }
+  function pedirNotasExtras() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _extrasAberto = true; _custoAberto = false; _fatAberto = false; }
   function fecharNotasExtras() { _extrasAberto = false; _pintarEquipe({ topo: true }); }
-  function abrirCustoFolha() { if (_eq && !_eq.offline) { _custoAberto = true; _extrasAberto = false; _pintarEquipe({ topo: true }); } }
+  function abrirCustoFolha() { if (_eq && !_eq.offline) { _custoAberto = true; _extrasAberto = false; _fatAberto = false; _pintarEquipe({ topo: true }); } }
   /* atalho do menu: fecha a ficha que estiver aberta e deixa a lista pedida; ela aparece quando a Equipe terminar de carregar */
-  function pedirCustoFolha() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _custoAberto = true; _extrasAberto = false; }
+  function pedirCustoFolha() { _detalheId = null; _fichaSeq++; _desarmarFicha(); _eqF.aba = 'resumo'; _custoAberto = true; _extrasAberto = false; _fatAberto = false; }
   function fecharCustoFolha() { _custoAberto = false; _pintarEquipe({ topo: true }); }
 
   /* Tocar de novo no mesmo filtro desliga: categoria e quem pagou funcionam como interruptor. */
@@ -1223,7 +1318,7 @@ Dá para desmarcar uma por uma depois.`,
     _pintarEquipe();
   }
   function eqLimpar() { Object.assign(_eqF, { pag: 'todos', reg: 'todos', colab: 'todos', cat: null }); _pintarEquipe(); }
-  function eqAba(aba) { _eqF.aba = aba; _custoAberto = false; _extrasAberto = false; _pintarEquipe({ topo: true }); }
+  function eqAba(aba) { _eqF.aba = aba; _custoAberto = false; _extrasAberto = false; _fatAberto = false; _pintarEquipe({ topo: true }); }
   function definirAba(aba) { _eqF.aba = aba; }   // quem chega por um link já cai na aba certa (aviso do Fechamento)
   function mudarPeriodo(delta) {
     if (_eqF.modo === 'anual' && _eqF.aba !== 'rel') mudarAnoEquipe(delta); else mudarMesEquipe(delta);
@@ -1246,6 +1341,15 @@ Dá para desmarcar uma por uma depois.`,
     if (!window.CustoFolha || !sb.custoFolha) return null;
     try { return window.CustoFolha.mapa(await sb.custoFolha.ano(ano)); } catch (_) { return null; }
   }
+  /* notas extras do ano ({ ano, lista|null }) e ids das notas fora do faturamento (Set|null), no mesmo estilo */
+  async function _extrasDoAno(sb, ano) {
+    if (!sb.notasExtras) return { ano, lista: null };
+    try { const l = await sb.notasExtras.ano(ano); return { ano, lista: Array.isArray(l) ? l : null }; } catch (_) { return { ano, lista: null }; }
+  }
+  async function _foraDoFaturamento(sb) {
+    if (!sb.faturamentoFora) return null;
+    try { const r = await sb.faturamentoFora.lista(); return Array.isArray(r?.ids) ? new Set(r.ids.map(String)) : null; } catch (_) { return null; }
+  }
 
   /* ── Dashboard principal ──────────────────────────────── */
   async function renderDashboard(el, sb, currentUser, onRebuild, options = {}) {
@@ -1265,11 +1369,13 @@ Dá para desmarcar uma por uma depois.`,
       /* o ANO inteiro (evolução e mês, com fotos e quem lançou) + o HISTÓRICO de todos os anos só
          com o que o saldo precisa: dele sai o saldo dos meses anteriores de cada colaborador.
          Se o histórico não carregar, a lista segue com o ano e avisa que o saldo é só do mês. */
-      const [notasAno, repAno, hist, custo] = await Promise.all([
-        sb.notas.list({ ano, fields: 'user_id,tipo,subtipo,valor,data,mes,ano,foto_path,deleted,pagamento,created_by' }),
+      const [notasAno, repAno, hist, custo, extras, fora] = await Promise.all([
+        sb.notas.list({ ano, fields: 'user_id,tipo,subtipo,valor,data,mes,ano,foto_path,deleted,pagamento,created_by,razao_social' }),
         sb.repasses.list({ ano }),
         _historico(sb),
         _custoDoAno(sb, ano),
+        _extrasDoAno(sb, ano),
+        _foraDoFaturamento(sb),
       ]);
       const acumOk = !!hist;
       const antPorUser = acumOk ? saldoAnteriorPorUsuario(hist.notas, hist.repasses, mes, ano) : new Map();
@@ -1299,7 +1405,7 @@ Dá para desmarcar uma por uma depois.`,
       }).map(c => c.id);
       /* para o modal "CV da equipe": quem entra na lista e quem movimentou no ano */
       _cvEquipe = { collabs, mes, ano, comLancAno: new Set([...nsAno, ...rsAno].map(x => x.user_id).concat(carregaSaldoAno)), comLancMes: new Set([...ns, ...rs].map(x => x.user_id).concat(comSaldoAnterior)) };
-      _eq = { el, sb, currentUser, onRebuild, todos, collabs, inativos, nsAno, ns, rs, hist, acumOk, antPorUser, antAnoPorUser, cvPorUser, mes, ano, podeConsolidar, custo,
+      _eq = { el, sb, currentUser, onRebuild, todos, collabs, inativos, nsAno, ns, rs, hist, acumOk, antPorUser, antAnoPorUser, cvPorUser, mes, ano, podeConsolidar, custo, extras, fora,
         porId: new Map([[currentUser.id, currentUser], ...todos.map(c => [c.id, c])]) };
       window._equipeCache = { collabs, notas: ns, repasses: rs, mes, ano };
       _pintarEquipe();
@@ -1329,7 +1435,6 @@ Dá para desmarcar uma por uma depois.`,
     if (_evoScroll === null && fichaAntes && fichaAntes.dataset.ficha === chaveFicha) _evoScroll = el.scrollTop;
     el.innerHTML = '<div class="loading-state"><div class="spin"></div><p>Carregando…</p></div>';
     try {
-      const custoDaFicha = _custoDoAno(sb, ano);
       const [colab, ns, rs, nsAno, histNotas, histReps, aguardando] = await Promise.all([
         sb.colaboradores.get(id).catch(() => null),
         sb.notas.list({ user_id: id, ano, mes, deleted: '0' }),
@@ -1363,10 +1468,8 @@ Dá para desmarcar uma por uma depois.`,
       const notasProprias = notas.filter(n => n.pagamento !== 'empresa');
       const pagoEmpresa = notas.filter(n => n.pagamento === 'empresa');
       const pagoEmpresaMes = soma(pagoEmpresa);
-      const custo = await custoDaFicha;
-      if (seq !== _fichaSeq) return;
-      const folhaMes = custo?.get(`${id}|${mes}`) || 0;
-      const faturamentoMes = _r2(soma(notas) + folhaMes);
+      /* a folha virou um total da empresa por mês (build 686): não entra mais no faturamento de uma pessoa */
+      const faturamentoMes = _r2(soma(notas));
       const g = t => soma(notasProprias.filter(n => n.tipo === t));
       const r = t => soma(reps.filter(x => x.tipo === t && recebido(x) && !ehRecargaR(x)));
       /* Saldo dos meses ANTERIORES ao aberto (01/10/2026): o que sobrou de
@@ -1618,7 +1721,6 @@ Dá para desmarcar uma por uma depois.`,
         kpiTotais([['RDM', soma(notas.filter(n => n.tipo === 'RDM'))], ['RDA', soma(notas.filter(n => n.tipo === 'RDA'))],
           ...(ehCVcolab ? [['💵 Carteira', fatPor('carteira')], ['💳 Cartão', fatPor('cartao')]] : [['Pago pelo colaborador', gasto]]),
           ...(pagoEmpresaMes ? [['🏢 Pago pela empresa', pagoEmpresaMes]] : []),
-          ...(folhaMes ? [['💼 Custo da folha', folhaMes]] : []),
           ['Faturamento do mês', faturamentoMes, 'tot']])
         + (fatCats.length ? fatCats.map(c => `
           <div class="cdet-cat">
@@ -1682,7 +1784,7 @@ Dá para desmarcar uma por uma depois.`,
           ${planilhaCV ? '' : kpiToque('kpi-saldo', 'Ver o resultado do mês e o saldo acumulado, RDM e RDA separados',
             `<span class="cdet-kpi-ico">📊</span><span class="cdet-kpi-lbl">Resultado do mês</span><span class="cdet-kpi-val">${brl(saldo)}</span><span class="cdet-kpi-sub">recebido − gasto em ${MESES[mes - 1]}${acumOk ? ` · saldo acumulado ${brl(acumTotal)}` : ''}</span>${_splitRDMRDA(sdMes('RDM'), sdMes('RDA'))}`, saldo < 0 ? 'neg' : '')}
           ${kpiToque('kpi-fat', 'Ver o faturamento do mês por categoria',
-            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · ${folhaMes ? `despesas + folha ${brl(folhaMes)}` : 'todas as despesas'}${window.CustoFolha && sb.custoFolha && !custo ? ' · a folha não carregou' : ''}</span>${_splitRDMRDA(soma(notas.filter(n => n.tipo === 'RDM')), soma(notas.filter(n => n.tipo === 'RDA')))}`)}
+            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · todas as despesas</span>${_splitRDMRDA(soma(notas.filter(n => n.tipo === 'RDM')), soma(notas.filter(n => n.tipo === 'RDA')))}`)}
           <div class="cdet-kpi ${semFoto || semValor ? 'warn link' : ''}" ${semFoto || semValor ? `role="button" tabindex="0" data-filtro="pend" title="Listar só as notas sem foto ou sem valor" onclick="Gestor.filtrarNotas('pend')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();Gestor.filtrarNotas('pend')}"` : ''}><span class="cdet-kpi-ico">${semFoto || semValor ? '⚠️' : '✅'}</span><span class="cdet-kpi-lbl">Pendências</span><span class="cdet-kpi-val">${semFoto + semValor}</span><span class="cdet-kpi-sub">${semFoto} sem foto · ${semValor} sem valor</span>${semFoto || semValor ? '<span class="cdet-kpi-ver">Ver quais ›</span>' : ''}</div>
         </div>
         <div class="cdet-kpis-det" ${ehCVcolab && !_kpisAbertos ? 'style="display:none"' : ''}>${detGasto}${detRec}${detRecarga}${planilhaCV ? '' : detSaldo}${detFat}</div>`}
@@ -2253,5 +2355,5 @@ Dá para desmarcar uma por uma depois.`,
     $('foto-viewer-overlay').style.display = 'flex';
   }
 
-  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, pedirCustoFolha, fecharCustoFolha, abrirNotasExtras, pedirNotasExtras, fecharNotasExtras, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
+  return { conferir, conferirLote, abrirParaConferir, saldoAnoAnterior, saldoCvDoAno, sentidoSaldo, brlInteiro, abrirDireto, filtrarRepasses, filtrarReps, filtrarNotas, irParaNotas, irParaNotasDoMes, irParaRepasses, irParaTopoFicha, verNotasFaturamento, tocarBarra, alternarPrevia, alternarAcoes, alternarKpis, alternarPlanilha, filtrarGastos, limparFiltroGastos, renderDashboard, abrirCustoFolha, pedirCustoFolha, fecharCustoFolha, abrirNotasExtras, pedirNotasExtras, fecharNotasExtras, abrirFatAjuste, fecharFatAjuste, somarExtra, somarExtras, eqFiltro, eqLimpar, eqAba, definirAba, mudarPeriodo, showEditModal, exportEquipeExcel, renderForExcel, abrir, fechar, reset, estado, restaurar, carregarAvatares: _carregarAvatares, verFoto, filtrar, abrirCvEquipe, abrirExcelEquipe, abrirPdfEquipe, abrirConvite, mesRepasses, selecionarRepasses, marcarRepasse, marcarTodosRepasses, excluirSelecionados, saldoAnteriorPorUsuario, aberturaAnual };
 })();
