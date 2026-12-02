@@ -76,21 +76,27 @@ class FaturamentoForaTest extends TestCase
         $this->actingAs($g, 'sanctum')->putJson('/api/faturamento/fora', ['ids' => $ids, 'fora' => true])->assertStatus(422);
     }
 
-    public function test_contador_marca_e_colaborador_comum_403(): void
+    public function test_colaborador_comum_403(): void
     {
         $c = $this->usuario('colaborador');
         $a = $this->nota($c);
         $this->actingAs($c, 'sanctum')->getJson('/api/faturamento/fora')->assertForbidden();
         $this->actingAs($c, 'sanctum')->putJson('/api/faturamento/fora', ['ids' => [$a], 'fora' => true])->assertForbidden();
         $this->assertSame(0, DB::table('notas_fora_faturamento')->count());
+    }
 
+    public function test_contador_marca(): void
+    {
+        $dono = $this->usuario('colaborador');
+        $a = $this->nota($dono);
         $k = $this->usuario('contabilidade');
         $this->actingAs($k, 'sanctum')->putJson('/api/faturamento/fora', ['ids' => [$a], 'fora' => true])
             ->assertOk()->assertExactJson(['ids' => [$a]]);
     }
 
-    public function test_colaborador_comum_403(): void
+    public function test_lista_de_ids_vazia_e_recusada(): void
     {
-        $this->test_contador_marca_e_colaborador_comum_403();
+        $g = $this->usuario('gestor');
+        $this->actingAs($g, 'sanctum')->putJson('/api/faturamento/fora', ['ids' => [], 'fora' => true])->assertStatus(422);
     }
 }

@@ -73,7 +73,7 @@ class NotasExtrasController extends Controller
             'soma_faturamento' => (bool) $d['soma'], 'alterado_por' => $r->user()->id, 'updated_at' => now(),
         ]);
 
-        return $this->doAno((int) ($ano ?? now()->year));
+        return $this->doAno((int) ($ano ?? now('America/Sao_Paulo')->year));
     }
 
     private function liberar(Request $r): void

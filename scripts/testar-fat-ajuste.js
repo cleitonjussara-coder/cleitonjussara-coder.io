@@ -201,6 +201,17 @@ const mudar = (sel, v) => { const i = el.querySelector(sel); if (i.type === 'che
   confere(ordem.indexOf('b') >= 0 && ordem.indexOf('b') < ordem.indexOf('a'), 'Maior gasto ordena pelo gasto, não pelo faturamento (Bia gasto 200 e faturamento 0 antes de Ana gasto 100 e faturamento 40)');
   G.eqAba('resumo');
 
+  console.log('Valor com 3 casas não é arredondado nas somas');
+  {
+    const antes = todas.length; fora = [];
+    todas.push(nota('t1', 'a', 3, 10.004, 'Abastecimento'), nota('t2', 'a', 3, 10.004, 'Abastecimento'));
+    await carregar();
+    const linha = [...el.querySelectorAll('.eqp-cat')].find(b => b.textContent.includes('Abastecimento'));
+    confere(!!linha && linha.querySelector('.eqp-cat-l b').textContent.includes(dinheiro(100 + 40 + 20.008)), 'linha da categoria soma sem arredondar cada parcela (' + (linha && linha.querySelector('.eqp-cat-l b').textContent) + ')');
+    confere(hero() === dinheiro(100 + 40 + 20.008 + 200 + 1500 + 50), 'total soma as mesmas parcelas sem arredondar (' + hero() + ')');
+    todas.length = antes;
+  }
+
   console.log('Falha ao carregar');
   G.reset(); falhaFora = true; falhaExtras = true; await carregar();
   confere(texto().includes('notas fora do faturamento não carregaram') && texto().includes('notas extras não carregaram'), 'avisa o que não carregou');

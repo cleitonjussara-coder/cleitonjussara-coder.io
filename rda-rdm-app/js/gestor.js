@@ -814,7 +814,7 @@ Dá para desmarcar uma por uma depois.`,
     const extrasAno = daEmpresa ? _eqExtrasSoma() : [];
     const extrasPer = extrasAno.filter(x => anual || x.mes === mes);
     const extrasNoTotal = extrasPer.filter(x => !_eqF.cat || x.categoria === _eqF.cat);
-    const extras = _r2(_eqSoma(extrasNoTotal));       // parcela das notas extras (com categoria filtrada, só as dela)
+    const extras = _eqSoma(extrasNoTotal);       // parcela das notas extras (com categoria filtrada, só as dela)
     const total = _r2(totalNotas + folha + extras);
     /* notas tiradas do faturamento no período, com os mesmos filtros do total (a nota apagada depois de marcada não está aqui) */
     const foraPer = _eq.fora ? periodo.filter(n => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && !_eqPassaFat(n)) : [];
@@ -850,18 +850,18 @@ Dá para desmarcar uma por uma depois.`,
       : `vs. dia 1 a ${hoje.dia} de ${nomeAnt}`;
 
     const paraCats = periodo.filter(n => _eqPassaPessoa(n) && _eqPassaPag(n) && _eqPassaFat(n));
-    const totalCats = _r2(_eqSoma(paraCats) + folhaCat + _eqSoma(extrasPer));
+    const totalCats = _eqSoma(paraCats) + folhaCat + _eqSoma(extrasPer);
     const cats = CATEGORIAS_TODAS.map(c => {
       const dela = paraCats.filter(n => _chaveCategoriaDetalhe(n) === c.chave);
       const extrasDela = extrasPer.filter(x => x.categoria === c.chave);
-      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _r2(_eqSoma(dela) + _eqSoma(extrasDela)), valNotas: _r2(_eqSoma(dela)), qtd: dela.length + extrasDela.length };
+      return { ...c, cor: _EQ_COR[c.chave] || _EQ_COR.outros, val: _eqSoma(dela) + _eqSoma(extrasDela), valNotas: _eqSoma(dela), qtd: dela.length + extrasDela.length };
     }).filter(c => c.qtd > 0).sort((a, b) => b.val - a.val);
 
     const ranking = _eqRanking(lista);
     const comDono = ranking.filter(p => p.id);
     const tipos = new Map();
     lista.forEach(n => { const t = _tipoEvo(n); tipos.set(t, (tipos.get(t) || 0) + Number(n.valor || 0)); });
-    return { lista, total, totalNotas, folha, folhaCat, extras, extrasQtd: extrasNoTotal.length, foraQtd: foraPer.length, foraVal: _r2(_eqSoma(foraPer)), daEmpresa,
+    return { lista, total, totalNotas, folha, folhaCat, extras, extrasQtd: extrasNoTotal.length, foraQtd: foraPer.length, foraVal: _eqSoma(foraPer), daEmpresa,
       empresa, colaboradores, anterior, antCat, antPessoa, comparacao, cats, totalCats, ranking, nPessoas: comDono.length,
       media: comDono.length ? _eqSoma(comDono.map(p => ({ valor: p.val }))) / comDono.length : 0,
       tipos: [...tipos].sort((a, b) => b[1] - a[1]),
@@ -1092,7 +1092,7 @@ Dá para desmarcar uma por uma depois.`,
           <span class="colab-seta">›</span>
         </div>
         ${ehContador ? '' : `<div class="eqp-gasto"><span class="colab-resumo">${notasTxt}</span><b>${brl(pessoa.show)}</b></div>
-        ${_eqF.pag === 'todos' && pessoa.empresa ? `<div class="eqp-empresa">gasto do colaborador · + pago pela empresa ${brl(pessoa.empresa)} · faturamento ${brl(_r2(pessoa.val))}</div>` : ''}
+        ${_eqF.pag === 'todos' && pessoa.empresa ? `<div class="eqp-empresa">gasto do colaborador · + pago pela empresa ${brl(pessoa.empresa)} · faturamento ${brl(pessoa.val)}</div>` : ''}
         <span class="eqp-track"><span style="width:${pessoa.show ? Math.max(3, Math.round(pessoa.show / maxVal * 100)) : 0}%;background:var(--primary-l)"></span></span>`}
         <div class="colab-previa" style="display:${previaAberta ? 'block' : 'none'}">
         ${_eqF.modo === 'anual' && !ehContador ? `<div class="colab-resumo">Prévia até ${MESES_LONGO[mes-1]} de ${ano}:</div>` : ''}
@@ -1130,9 +1130,9 @@ Dá para desmarcar uma por uma depois.`,
     /* Lote 1 (17/11/2026): com "Todos" no pagamento, o número grande é o gasto do colaborador — o mesmo "Gasto no mês" da ficha —
        e o pago direto pela empresa vem na linha de baixo. val (tudo) continua sendo a soma que fecha com o Resumo. */
     const dados = id => { const notas = porPessoa.get(id) || []; const bruto = _eqSoma(notas);
-      const val = _r2(_eqSoma(notas.filter(_eqPassaFat)));
+      const val = _eqSoma(notas.filter(_eqPassaFat));
       const empresa = _eqSoma(notas.filter(n => n.pagamento === 'empresa'));
-      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(bruto - empresa) : _r2(bruto) }; };
+      return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(bruto - empresa) : bruto }; };
     const visivel = m => (_eqF.colab === 'todos' || m.id === _eqF.colab) && (_eqF.reg === 'todos' || _eqRegimeDe(m.id) === _eqF.reg);
     const pessoas = collabs.filter(visivel).map(m => ({ m, p: dados(m.id) }));
     const nome = x => String(x.m.nome || x.m.email);
@@ -1157,10 +1157,10 @@ Dá para desmarcar uma por uma depois.`,
       <div class="colab-list">
         ${pessoas.map(x => _eqPessoaHTML(x.m, x.p, maxVal)).join('')}
         ${avulsas.map(id => `<div class="colab-card">
-          <div class="eqp-gasto"><span class="colab-nome">${esc(_eqNome(id))}</span><b>${brl(_r2(dados(id).val))}</b></div>
+          <div class="eqp-gasto"><span class="colab-nome">${esc(_eqNome(id))}</span><b>${brl(dados(id).val)}</b></div>
           <div class="colab-resumo">${_eqQtd(dados(id).notas.length, 'nota', 'notas')}</div>
         </div>`).join('')}
-        ${(() => { const c = _eqCalculos(), emp = _r2(c.folha + c.extras); return emp ? `<div class="colab-card eqp-da-empresa">
+        ${(() => { const c = _eqCalculos(), emp = c.folha + c.extras; return emp ? `<div class="colab-card eqp-da-empresa">
           <div class="eqp-gasto"><span class="colab-nome">🏢 Da empresa (folha e notas extras)</span><b>${brl(emp)}</b></div>
           <div class="colab-resumo">não é de nenhum colaborador · entra no faturamento do Resumo</div>
         </div>` : ''; })()}
@@ -1176,7 +1176,7 @@ Dá para desmarcar uma por uma depois.`,
             </div>
             ${podeConsolidar ? `<button class="btn-icon-sm" data-eid="${_at(m.id)}" title="Editar">✏️</button>` : ''}
           </div>
-          ${visivel(m) && dados(m.id).val ? `<div class="eqp-gasto"><span class="colab-resumo">${_eqQtd(dados(m.id).notas.length, 'nota', 'notas')}</span><b>${brl(_r2(dados(m.id).val))}</b></div>` : ''}
+          ${visivel(m) && dados(m.id).val ? `<div class="eqp-gasto"><span class="colab-resumo">${_eqQtd(dados(m.id).notas.length, 'nota', 'notas')}</span><b>${brl(dados(m.id).val)}</b></div>` : ''}
         </div>`).join('')}</div></details>` : ''}
       <div class="empty-state" id="busca-vazio" style="display:none">Ninguém com esse nome.</div>
       ${collabs.length ? '' : '<div class="empty-state">Nenhum colaborador encontrado.</div>'}`;
@@ -1486,7 +1486,7 @@ Dá para desmarcar uma por uma depois.`,
       const notasForaFat = fora ? notas.filter(n => fora.has(String(n.id))) : [];
       const faturamentoMes = _r2(soma(notasFat));
       const foraSub = !fora ? ' · fora não carregou'
-        : notasForaFat.length ? ` · ${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} (${brl(_r2(soma(notasForaFat)))})` : '';
+        : notasForaFat.length ? ` · ${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} (${brl(soma(notasForaFat))})` : '';
       const g = t => soma(notasProprias.filter(n => n.tipo === t));
       const r = t => soma(reps.filter(x => x.tipo === t && recebido(x) && !ehRecargaR(x)));
       /* Saldo dos meses ANTERIORES ao aberto (01/10/2026): o que sobrou de
@@ -1740,7 +1740,7 @@ Dá para desmarcar uma por uma depois.`,
           ...(ehCVcolab ? [['💵 Carteira', fatPor('carteira')], ['💳 Cartão', fatPor('cartao')]] : [['Pago pelo colaborador', soma(notasFat.filter(n => n.pagamento !== 'empresa'))]]),
           ...(empresaFat ? [['🏢 Pago pela empresa', empresaFat]] : []),
           ['Faturamento do mês', faturamentoMes, 'tot']])
-        + (notasForaFat.length ? `<div class="cdet-kpi-det-sub cdet-fat-fora">${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${brl(_r2(soma(notasForaFat)))}): continuam no gasto e no saldo.</div>` : '')
+        + (notasForaFat.length ? `<div class="cdet-kpi-det-sub cdet-fat-fora">${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${brl(soma(notasForaFat))}): continuam no gasto e no saldo.</div>` : '')
         + (fatCats.length ? fatCats.map(c => `
           <div class="cdet-cat">
             <span class="cdet-cat-rot">${c.rot}<small>${c.ns.length} nota${c.ns.length === 1 ? '' : 's'} · ${c.tipo}</small></span>
