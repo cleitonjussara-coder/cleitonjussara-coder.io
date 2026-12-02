@@ -9,8 +9,8 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Custo da folha por pessoa e mês (29/11/2026, pedido do Cleiton): entra no faturamento da Equipe. Gestor, admin e
- * contador veem e preenchem; o colaborador não vê nem o próprio.
+ * Total da folha por mês (build 686, 01/12/2026): um valor por mês, entra no faturamento da Equipe.
+ * Gestor, admin e contador veem e preenchem; o colaborador não.
  */
 class CustoFolhaTest extends TestCase
 {
@@ -28,61 +28,53 @@ class CustoFolhaTest extends TestCase
         return $c;
     }
 
-    private function salvar(Colaborador $quem, array $itens, int $ano = 2026, int $mes = 11)
+    private function gravar(Colaborador $quem, $valor, int $ano = 2026, int $mes = 11)
     {
-        return $this->actingAs($quem, 'sanctum')->putJson('/api/custo-folha', compact('ano', 'mes', 'itens'));
+        return $this->actingAs($quem, 'sanctum')->putJson('/api/custo-folha/total', compact('ano', 'mes', 'valor'));
     }
 
-    public function test_gestor_salva_e_le_o_ano(): void
+    public function test_total_do_mes_grava_e_zero_apaga(): void
     {
         $g = $this->usuario('gestor');
-        $a = $this->usuario('colaborador');
-        $b = $this->usuario('colaborador');
 
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 4350.00], ['colaborador_id' => $b->id, 'valor' => 3980.55]])->assertOk();
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 100]], 2026, 10)->assertOk();
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 7]], 2025, 11)->assertOk();
+        $this->gravar($g, 4350.55)->assertOk()->assertExactJson(['totais' => [['mes' => 11, 'valor' => 4350.55]]]);
+        $this->gravar($g, 100, 2026, 10)->assertOk();
+        $this->gravar($g, 7, 2025, 11)->assertOk();
+        $this->gravar($g, 4400)->assertOk();   // regravar troca
+        $this->assertSame(3, DB::table('folha_totais')->count());
+        $this->assertSame($g->id, DB::table('folha_totais')->where(['ano' => 2026, 'mes' => 11])->value('alterado_por'));
 
-        $linhas = collect($this->actingAs($g, 'sanctum')->getJson('/api/custo-folha?ano=2026')->assertOk()->json());
-        $this->assertCount(3, $linhas);
-        $this->assertSame(3980.55, (float) $linhas->firstWhere('colaborador_id', $b->id)['valor']);
-        $this->assertEqualsCanonicalizing([10, 11], $linhas->where('colaborador_id', $a->id)->pluck('mes')->all());
+        $this->actingAs($g, 'sanctum')->getJson('/api/custo-folha?ano=2026')->assertOk()
+            ->assertExactJson(['totais' => [['mes' => 10, 'valor' => 100.0], ['mes' => 11, 'valor' => 4400.0]]]);
+
+        $this->gravar($g, 0)->assertOk();
+        $this->gravar($g, null, 2026, 10)->assertOk()->assertExactJson(['totais' => []]);
+        $this->assertSame(1, DB::table('folha_totais')->count());   // só o de 2025 sobra
     }
 
-    public function test_regravar_troca_o_valor_e_so_mexe_em_quem_veio(): void
+    public function test_valor_com_tres_casas_e_recusado(): void
+    {
+        $g = $this->usuario('gestor');
+        foreach ([10.555, 'abc', 100000000] as $ruim) {
+            $this->gravar($g, $ruim)->assertStatus(422);
+        }
+        $this->gravar($g, 10, 2026, 13)->assertStatus(422);
+        $this->assertSame(0, DB::table('folha_totais')->count());
+    }
+
+    public function test_valor_negativo_e_recusado(): void
     {
         $g = $this->usuario('admin');
-        $a = $this->usuario('colaborador');
-        $b = $this->usuario('colaborador');
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 10], ['colaborador_id' => $b->id, 'valor' => 20]])->assertOk();
-
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 11.5]])->assertOk();
-
-        $this->assertSame(2, DB::table('custos_folha')->count());
-        $this->assertSame(11.5, (float) DB::table('custos_folha')->where('colaborador_id', $a->id)->value('valor'));
-        $this->assertSame(20.0, (float) DB::table('custos_folha')->where('colaborador_id', $b->id)->value('valor'));
-        $this->assertSame($g->id, DB::table('custos_folha')->where('colaborador_id', $a->id)->value('alterado_por'));
+        $this->gravar($g, -1)->assertStatus(422);
+        $this->assertSame(0, DB::table('folha_totais')->count());
     }
 
-    public function test_vazio_ou_zero_apaga(): void
-    {
-        $g = $this->usuario('gestor');
-        $a = $this->usuario('colaborador');
-        $b = $this->usuario('colaborador');
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 10], ['colaborador_id' => $b->id, 'valor' => 20]])->assertOk();
-
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => null], ['colaborador_id' => $b->id, 'valor' => 0]])->assertOk()->assertExactJson([]);
-
-        $this->assertSame(0, DB::table('custos_folha')->count());
-    }
-
-    public function test_contador_ve_e_preenche(): void
+    public function test_contador_pode(): void
     {
         $c = $this->usuario('contabilidade');
-        $a = $this->usuario('colaborador');
 
-        $this->salvar($c, [['colaborador_id' => $a->id, 'valor' => 50]])->assertOk();
-        $this->actingAs($c, 'sanctum')->getJson('/api/custo-folha?ano=2026')->assertOk()->assertJsonCount(1);
+        $this->gravar($c, 50)->assertOk();
+        $this->actingAs($c, 'sanctum')->getJson('/api/custo-folha?ano=2026')->assertOk()->assertJsonCount(1, 'totais');
     }
 
     public function test_colaborador_nao_ve_nem_grava(): void
@@ -90,8 +82,8 @@ class CustoFolhaTest extends TestCase
         $a = $this->usuario('colaborador');
 
         $this->actingAs($a, 'sanctum')->getJson('/api/custo-folha?ano=2026')->assertForbidden();
-        $this->salvar($a, [['colaborador_id' => $a->id, 'valor' => 9999]])->assertForbidden();
-        $this->assertSame(0, DB::table('custos_folha')->count());
+        $this->gravar($a, 9999)->assertForbidden();
+        $this->assertSame(0, DB::table('folha_totais')->count());
     }
 
     public function test_sem_login(): void
@@ -99,19 +91,9 @@ class CustoFolhaTest extends TestCase
         $this->getJson('/api/custo-folha?ano=2026')->assertUnauthorized();
     }
 
-    public function test_recusa_valor_ruim_sem_gravar_nada(): void
+    public function test_rota_por_pessoa_foi_removida(): void
     {
         $g = $this->usuario('gestor');
-        $a = $this->usuario('colaborador');
-        $b = $this->usuario('colaborador');
-
-        foreach ([-1, 'abc', 10.555, 100000000] as $ruim) {
-            $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 10], ['colaborador_id' => $b->id, 'valor' => $ruim]])->assertStatus(422);
-        }
-        $this->salvar($g, [['colaborador_id' => (string) Str::uuid(), 'valor' => 10]])->assertStatus(422);
-        $this->salvar($g, [['colaborador_id' => $a->id, 'valor' => 10]], 2026, 13)->assertStatus(422);
-        $this->salvar($g, [['colaborador_id' => $a->id]])->assertStatus(422);   // sem a chave valor não é "apagar"
-
-        $this->assertSame(0, DB::table('custos_folha')->count());
+        $this->actingAs($g, 'sanctum')->putJson('/api/custo-folha', ['ano' => 2026, 'mes' => 11, 'itens' => []])->assertStatus(405);
     }
 }

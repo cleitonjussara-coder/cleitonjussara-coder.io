@@ -38,7 +38,11 @@ class SomenteLeitura
         'POST notas/ler-foto',       // leitura do anexo trocado
         'POST assistente/perguntar', // só consulta a ajuda do app (01/11/2026)
         'POST relatorio/cv-equipe/pedido', // pedir a planilha é só baixar, pela fila (06/11/2026)
-        'PUT custo-folha',      // digitar o custo da folha do mês (29/11/2026)
+        'PUT custo-folha/total', // digitar o total da folha do mês (build 686, 01/12/2026; antes PUT custo-folha por pessoa)
+        'POST notas-extras',     // notas extras do faturamento: o contador lança, edita, apaga e marca (build 686)
+        'PUT notas-extras/{id}',
+        'DELETE notas-extras/{id}',
+        'PUT notas-extras/soma',
         /* Documentos e Avisos (10/11/2026): a contabilidade é quem ENVIA e acompanha. Quem pode o quê dentro
            do módulo é do DocumentoController (colaborador não envia: 403). */
         'POST documentos',

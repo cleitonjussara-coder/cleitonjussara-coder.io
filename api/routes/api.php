@@ -114,9 +114,14 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::post('/fechamento/reabrir', [FechamentoController::class, 'reabrir']);
     Route::post('/fechamento/fora/{id}/conferir', [FechamentoController::class, 'conferir']);
 
-    /* custo da folha por pessoa e mês (29/11/2026): gestor, admin e contador */
+    /* total da folha por mês (build 686, 01/12/2026) e notas extras: gestor, admin e contador */
     Route::get('/custo-folha', [\App\Http\Controllers\CustoFolhaController::class, 'index']);
-    Route::put('/custo-folha', [\App\Http\Controllers\CustoFolhaController::class, 'salvar']);
+    Route::put('/custo-folha/total', [\App\Http\Controllers\CustoFolhaController::class, 'salvarTotal']);
+    Route::get('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'index']);
+    Route::post('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'criar']);
+    Route::put('/notas-extras/soma', [\App\Http\Controllers\NotasExtrasController::class, 'soma']);
+    Route::put('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'editar'])->whereNumber('id');
+    Route::delete('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'apagar'])->whereNumber('id');
 
     Route::post('/fotos/urls', [FotoController::class, 'urls']);
 
