@@ -43,6 +43,7 @@ class SomenteLeitura
         'PUT notas-extras/{id}',
         'DELETE notas-extras/{id}',
         'PUT notas-extras/soma',
+        'PUT faturamento/fora', // marcar nota real como fora do faturamento (build 686)
         /* Documentos e Avisos (10/11/2026): a contabilidade é quem ENVIA e acompanha. Quem pode o quê dentro
            do módulo é do DocumentoController (colaborador não envia: 403). */
         'POST documentos',

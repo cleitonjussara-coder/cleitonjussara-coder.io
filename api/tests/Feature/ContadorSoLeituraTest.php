@@ -31,7 +31,7 @@ class ContadorSoLeituraTest extends TestCase
         /* baixar as planilhas da equipe, agora pela fila (06/11/2026) */
         'POST relatorio/cv-equipe/pedido',
         /* total da folha do mês e notas extras do faturamento (build 686, 01/12/2026) */
-        'PUT custo-folha/total', 'POST notas-extras', 'PUT notas-extras/{id}', 'DELETE notas-extras/{id}', 'PUT notas-extras/soma',
+        'PUT custo-folha/total', 'POST notas-extras', 'PUT notas-extras/{id}', 'DELETE notas-extras/{id}', 'PUT notas-extras/soma', 'PUT faturamento/fora',
         /* Documentos e Avisos (10-11/11/2026): a contabilidade ENVIA e acompanha. Estas 6 são as únicas escritas do módulo
            que ela faz; as demais (ciente, recusar, govbr, codigo, assinar-app) são do colaborador e dão 403. Quem confere
            o módulo ligado é DocumentosContadorSoLeituraTest. */

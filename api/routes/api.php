@@ -122,6 +122,8 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::put('/notas-extras/soma', [\App\Http\Controllers\NotasExtrasController::class, 'soma']);
     Route::put('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'editar'])->whereNumber('id');
     Route::delete('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'apagar'])->whereNumber('id');
+    Route::get('/faturamento/fora', [\App\Http\Controllers\FaturamentoForaController::class, 'index']);
+    Route::put('/faturamento/fora', [\App\Http\Controllers\FaturamentoForaController::class, 'marcar']);
 
     Route::post('/fotos/urls', [FotoController::class, 'urls']);
 
