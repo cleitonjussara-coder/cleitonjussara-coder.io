@@ -40,7 +40,7 @@ jobs:
         run: npm test
 
   # Servidor (Laravel): roda o PHPUnit com banco SQLite em memória (ver api/phpunit.xml).
-  # Não usa banco, chave nem .env de produção: não há .env, só uma chave descartável gerada na hora.
+  # Não usa banco, chave nem caminhos de produção: o .env nasce do .env.example, com chave descartável e FOTOS_PATH zerado.
   api:
     runs-on: ubuntu-latest
     defaults:
@@ -58,10 +58,14 @@ jobs:
       - name: Instalar dependências (Composer)
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      # Sem .env de propósito: o .env.example aponta FOTOS_PATH para um caminho de produção (/home/storage/...), e testes que
-      # recriam o app (refreshApplication) acabariam tentando gravar lá. Sem ele, as fotos caem em storage/app/fotos do runner.
-      - name: Chave descartável do Laravel
-        run: echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
+      # O .env.example aponta FOTOS_PATH para um caminho de produção (/home/storage/...), e testes que recriam o app
+      # (refreshApplication) acabariam tentando gravar lá. Zerar a variável faz as fotos caírem em storage/app/fotos do runner.
+      - name: Preparar .env de teste (chave descartável, sem caminho de produção)
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          sed -i 's|^FOTOS_PATH=.*|FOTOS_PATH=|' .env
+          grep -c '^FOTOS_PATH=$' .env
 
       - name: Testes do servidor (PHPUnit)
         run: php artisan test
