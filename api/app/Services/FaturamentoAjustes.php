@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * O que o Resumo da Equipe marca no faturamento (build 686, 01/12/2026) e que a Planilha de Faturamento, o PDF do mês e a
- * pasta Faturamento seguem: o total da folha do mês (folha_totais), as notas extras marcadas para somar
+ * pasta Faturamento seguem: as linhas da folha por mês (folha_lancamentos), as notas extras marcadas para somar
  * (notas_extras.soma_faturamento) e as notas marcadas "fora do faturamento" (notas_fora_faturamento), que saem dos
  * valores. Valores como gravados (2 casas), sem arredondar.
  */
@@ -22,7 +22,7 @@ class FaturamentoAjustes
     /** Sem as tabelas (migração ainda não rodou) tudo fica como antes, sem erro. Sem cache: é uma consulta leve. */
     private static function temTabelas(): bool
     {
-        return Schema::hasTable('folha_totais') && Schema::hasTable('notas_extras') && Schema::hasTable('notas_fora_faturamento');
+        return Schema::hasTable('folha_lancamentos') && Schema::hasTable('notas_extras') && Schema::hasTable('notas_fora_faturamento');
     }
 
     /** Tira da consulta de notas as marcadas "fora do faturamento". */
@@ -61,20 +61,21 @@ class FaturamentoAjustes
         return $out;
     }
 
-    /** [mes => valor] dos meses com folha digitada (do ano, ou só do mês pedido). */
+    /** [mes => soma das linhas] dos meses com folha digitada (do ano, ou só do mês pedido). */
     public static function folha(int $ano, ?int $mes = null): array
     {
         if (! self::temTabelas()) {
             return [];
         }
         $out = [];
-        foreach (DB::table('folha_totais')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))->orderBy('mes')->get(['mes', 'valor']) as $l) {
-            if ((float) $l->valor != 0.0) {
-                $out[(int) $l->mes] = (float) $l->valor;
-            }
+        $linhas = DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))->orderBy('mes')->get(['mes', 'valor']);
+        foreach ($linhas as $l) {
+            $out[(int) $l->mes] = ($out[(int) $l->mes] ?? 0.0) + (float) $l->valor;
         }
+        /* tira só o ruído de ponto flutuante da soma (os valores gravados já têm 2 casas) */
+        $out = array_map(fn ($v) => round($v, 2), $out);
 
-        return $out;
+        return array_filter($out, fn ($v) => $v != 0.0);
     }
 
     /**

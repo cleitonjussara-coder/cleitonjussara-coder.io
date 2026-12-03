@@ -60,7 +60,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
 
     private function folha(int $mes, float $valor): void
     {
-        DB::table('folha_totais')->insert(['ano' => self::ANO, 'mes' => $mes, 'valor' => $valor, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('folha_lancamentos')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'ano' => self::ANO, 'mes' => $mes, 'descricao' => 'Folha', 'valor' => $valor, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     private function extra(string $data, string $descricao, string $categoria, float $valor, bool $soma): void

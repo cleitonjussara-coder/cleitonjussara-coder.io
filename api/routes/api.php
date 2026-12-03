@@ -114,9 +114,11 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::post('/fechamento/reabrir', [FechamentoController::class, 'reabrir']);
     Route::post('/fechamento/fora/{id}/conferir', [FechamentoController::class, 'conferir']);
 
-    /* total da folha por mês (build 686, 01/12/2026) e notas extras: gestor, admin e contador */
-    Route::get('/custo-folha', [\App\Http\Controllers\CustoFolhaController::class, 'index']);
-    Route::put('/custo-folha/total', [\App\Http\Controllers\CustoFolhaController::class, 'salvarTotal']);
+    /* folha por linhas (build 687; no 686 era um total por mês) e notas extras: gestor, admin e contador */
+    Route::get('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'index']);
+    Route::post('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'store']);
+    Route::put('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'update']);
+    Route::delete('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'destroy']);
     Route::get('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'index']);
     Route::post('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'criar']);
     Route::put('/notas-extras/soma', [\App\Http\Controllers\NotasExtrasController::class, 'soma']);

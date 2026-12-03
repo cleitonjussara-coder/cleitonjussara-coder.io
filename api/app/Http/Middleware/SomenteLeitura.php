@@ -38,7 +38,9 @@ class SomenteLeitura
         'POST notas/ler-foto',       // leitura do anexo trocado
         'POST assistente/perguntar', // só consulta a ajuda do app (01/11/2026)
         'POST relatorio/cv-equipe/pedido', // pedir a planilha é só baixar, pela fila (06/11/2026)
-        'PUT custo-folha/total', // digitar o total da folha do mês (build 686, 01/12/2026; antes PUT custo-folha por pessoa)
+        'POST folha',            // linhas da folha por mês (build 687; no 686 era PUT custo-folha/total): o contador lança, edita e apaga
+        'PUT folha/{id}',
+        'DELETE folha/{id}',
         'POST notas-extras',     // notas extras do faturamento: o contador lança, edita, apaga e marca (build 686)
         'PUT notas-extras/{id}',
         'DELETE notas-extras/{id}',

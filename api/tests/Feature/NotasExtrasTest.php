@@ -109,8 +109,8 @@ class NotasExtrasTest extends TestCase
         $this->putJson('/api/notas-extras/1', $this->corpo())->assertForbidden();
         $this->deleteJson('/api/notas-extras/1')->assertForbidden();
         $this->putJson('/api/notas-extras/soma', ['ids' => [1], 'soma' => true])->assertForbidden();
-        $this->getJson('/api/custo-folha?ano=2026')->assertForbidden();
-        $this->putJson('/api/custo-folha/total', ['ano' => 2026, 'mes' => 1, 'valor' => 1])->assertForbidden();
+        $this->getJson('/api/folha?ano=2026')->assertForbidden();
+        $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 1, 'valor' => 1])->assertForbidden();
     }
 
     public function test_contador_pode(): void
