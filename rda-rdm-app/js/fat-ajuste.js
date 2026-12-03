@@ -1,7 +1,35 @@
 'use strict';
 /* Notas do faturamento (build 686, 01/12/2026): o gestor escolhe quais notas do mês contam no faturamento do Resumo da
    Equipe. A nota "fora" continua existindo e visível ao colaborador; só deixa de somar. A marca fica no servidor, numa
-   tabela à parte (sb.faturamentoFora), nunca na nota. Só gestor, admin e contador; sem internet a tela não abre. */
+   tabela à parte (sb.faturamentoFora), nunca na nota. Só gestor, admin e contador; sem internet a tela não abre.
+   Build 687: as notas extras (nota_extra) aparecem com o selo ⭐ e o filtro "Só as notas extras" deixa tirar todas ou parte. */
+
+/* Chave "incluir notas extras" (build 687, 03/12/2026): fica no aparelho (localStorage fatIncluiExtras), padrão desligada. O
+   Resumo da Equipe, a Soma total, a pasta Faturamento e os downloads (extras=1|0) leem daqui. Sem localStorage (navegador
+   que bloqueia), vale enquanto a página está aberta. */
+window.FatExtras = (() => {
+  const CHAVE = 'fatIncluiExtras';
+  let _mem = false;
+  function ligado() {
+    try {
+      return localStorage.getItem(CHAVE) === '1';
+    } catch {
+      return _mem;
+    }
+  }
+  function ligar(b) {
+    _mem = !!b;
+    try {
+      if (_mem) localStorage.setItem(CHAVE, '1');
+      else localStorage.removeItem(CHAVE);
+    } catch {
+      /* fica só na memória */
+    }
+    return ligado();
+  }
+  return { ligado, ligar };
+})();
+
 window.FatAjuste = (() => {
   const LOTE = 500; // o servidor aceita até 500 ids por chamada
   const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
@@ -30,7 +58,7 @@ window.FatAjuste = (() => {
   /* nota sem colaborador não pode ter valor '' no filtro: '' é "Todas as pessoas" */
   const SEM = '__sem__';
   const _chavePessoa = (n) => String(n.user_id || '') || SEM;
-  let _f = { pessoa: '', cat: '', soFora: false, busca: '' };
+  let _f = { pessoa: '', cat: '', soFora: false, soExtras: false, busca: '' };
   const _sel = new Set();
   let _ocupado = false,
     _msg = '';
@@ -42,6 +70,7 @@ window.FatAjuste = (() => {
       if (_f.pessoa && _chavePessoa(n) !== _f.pessoa) return false;
       if (_f.cat && _c.categoriaDe(n).chave !== _f.cat) return false;
       if (_f.soFora && !_foraDe(n)) return false;
+      if (_f.soExtras && !n.nota_extra) return false;
       if (!b) return true;
       const alvo = [
         _c.nomeDe(n.user_id),
@@ -61,7 +90,7 @@ window.FatAjuste = (() => {
     const chave = `${c.ano}-${c.mes}`;
     if (chave !== _chave || c.el !== _c?.el) {
       _chave = chave;
-      _f = { pessoa: '', cat: '', soFora: false, busca: '' };
+      _f = { pessoa: '', cat: '', soFora: false, soExtras: false, busca: '' };
       _sel.clear();
       _msg = '';
     }
@@ -99,6 +128,7 @@ window.FatAjuste = (() => {
         <select class="inp fa-cat" aria-label="Categoria">${opc('', 'Todas as categorias', _f.cat)}${cats.map(([k, t]) => opc(k, t, _f.cat)).join('')}</select>
         <input class="inp fa-busca" type="search" placeholder="Buscar (nome, empresa, valor…)" autocomplete="off" value="${esc(_f.busca)}" aria-label="Buscar">
         <label class="fa-check"><input type="checkbox" class="fa-sofora" ${_f.soFora ? 'checked' : ''}> Só as de fora</label>
+        ${_c.notas.some((n) => n.nota_extra) ? `<label class="fa-check"><input type="checkbox" class="fa-soextras" ${_f.soExtras ? 'checked' : ''}> Só as notas extras ⭐</label>` : ''}
       </div>
       <div class="fa-corpo"></div>
     </div>`;
@@ -114,6 +144,10 @@ window.FatAjuste = (() => {
     });
     $('.fa-sofora').addEventListener('change', (e) => {
       _f.soFora = e.target.checked;
+      _filtrou();
+    });
+    $('.fa-soextras')?.addEventListener('change', (e) => {
+      _f.soExtras = e.target.checked;
       _filtrou();
     });
     $('.fa-busca').addEventListener('input', (e) => {
@@ -142,6 +176,7 @@ window.FatAjuste = (() => {
     const tirar = sel.filter((n) => !_foraDe(n)),
       por = sel.filter(_foraDe);
     const foraMes = _c.notas.filter(_foraDe);
+    const extrasOn = !!window.FatExtras?.ligado();
     const linhas = vis
       .map((n) => {
         const id = String(n.id),
@@ -149,7 +184,7 @@ window.FatAjuste = (() => {
         return `<label class="db-card fa-item${f ? ' fa-fora' : ''}" data-id="${esc(id)}">
         <input type="checkbox" class="fa-sel" data-id="${esc(id)}" ${_sel.has(id) ? 'checked' : ''}>
         <span class="fa-txt"><span class="fa-topo"><b class="fa-nome">${esc(_c.nomeDe(n.user_id))}</b><b class="fa-val">${brl(Number(n.valor || 0))}</b></span>
-        <span class="fa-sub">${esc(dataBR(n.data))} · ${esc(_c.categoriaDe(n).rotulo)}${n.razao_social ? ' · ' + esc(n.razao_social) : ''}${f ? ' · <b>fora do faturamento</b>' : ''}</span></span>
+        <span class="fa-sub">${n.nota_extra ? `<span class="fa-extra">⭐ nota extra${extrasOn ? '' : ' (só soma com a chave ligada)'}</span> · ` : ''}${esc(dataBR(n.data))} · ${esc(_c.categoriaDe(n).rotulo)}${n.razao_social ? ' · ' + esc(n.razao_social) : ''}${f ? ' · <b>fora do faturamento</b>' : ''}</span></span>
       </label>`;
       })
       .join('');

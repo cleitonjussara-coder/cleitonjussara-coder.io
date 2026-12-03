@@ -101,7 +101,7 @@ const feito = () => w.eval('feito.splice(0)');
   ])
     confere(telasAdmin.includes(x), `nenhuma tela perdida: ${x}`);
   confere(telasAdmin.includes('Custo da folha'), 'atalho do custo da folha no menu da gestão');
-  confere(telasAdmin.includes('Notas extras'), 'pasta Notas extras no menu da gestão');
+  confere(!telasAdmin.includes('Notas extras'), 'menu sem a pasta das notas extras digitadas (saiu no 687)');
   w.Gestor = { pedirCustoFolha: () => w.eval("feito.push('pedir-custo')") };
   [...w.document.querySelectorAll('.menu-item')].find((b) => b.textContent.includes('Custo da folha')).click();
   await espera(10);

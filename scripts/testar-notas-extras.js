@@ -1,13 +1,20 @@
 #!/usr/bin/env node
-// Pasta "Notas extras" (build 686, 01/12/2026): lista do mês, interruptor soma/não soma, nota nova, editar e apagar.
-//   node scripts/testar-notas-extras.js
-// Roda custo-folha.js (leitura do valor) e notas-extras.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
+// Notas extras no Resumo da Equipe (build 687, 03/12/2026): a nota extra é uma nota de Faturamento marcada (nota_extra) e só
+// entra nos totais com a chave "incluir notas extras" ligada (window.FatExtras, guardada no aparelho em localStorage
+// fatIncluiExtras, padrão desligada). A extra marcada "fora" nunca soma; a tela Ajustar mostra as extras com ⭐ e deixa
+// tirar todas ou parte.
+//   JSDOM_DIR=... node scripts/testar-notas-extras.js
+// Roda fat-ajuste.js, custo-folha.js e gestor.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
 const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const JS = path.join(__dirname, '..', 'rda-rdm-app', 'js');
 const ler = (f) => fs.readFileSync(path.join(JS, f), 'utf8');
+const fonteApp = ler('app.js');
+const fonteCategorias = fonteApp
+  .slice(fonteApp.indexOf('const CATEGORIAS_CV = ['), fonteApp.indexOf('/* ─── Resumo de gastos e saldo devedor'))
+  .replace(/^const /gm, 'var ');
 
 let falhas = 0;
 const confere = (ok, msg) => {
@@ -15,302 +22,181 @@ const confere = (ok, msg) => {
   if (!ok) falhas++;
 };
 
-const dom = new JSDOM('<main id="app"></main>', { runScripts: 'dangerously' });
-const w = dom.window;
-let confirma = true;
-const avisos = [],
-  confirmacoes = [];
-w.toast = (m) => avisos.push(m);
-w.pedirConfirmacao = async (arg) => {
-  confirmacoes.push(arg);
-  return confirma;
-};
-w.FusoBR = { partes: () => ({ mes: 3, ano: 2026, dia: 15 }) };
-w.eval(ler('custo-folha.js'));
-w.eval(ler('notas-extras.js'));
-const NX = w.NotasExtras;
+function montar(guardado) {
+  const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'dangerously', url: 'http://localhost/' });
+  const w = dom.window;
+  if (guardado !== undefined) w.localStorage.setItem('fatIncluiExtras', guardado);
+  w.eval(`
+    var MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    var FusoBR = { partes: () => ({ mes: 5, ano: 2026, dia: 15 }), data: d => d };
+    var brl = v => 'R$ ' + Number(v || 0).toFixed(2);
+    var chipDelta = (a, b) => '<span class="dl">' + a.toFixed(2) + '|' + b.toFixed(2) + '</span>';
+    var avisos = []; var toast = m => avisos.push(m);
+    var mudarMesEquipe = () => {}; var mudarAnoEquipe = () => {};
+    var equipePorId = {}, notas = [], notasEquipe = [];
+    var setLoading = () => {}; var $ = id => document.getElementById(id); var fmtData = d => String(d || '');
+    var _ehGestorOuAdmin = () => true; var currentUser = { id: 'g1', role: 'gestor', nome: 'Gestor' };
+  `);
+  w.eval(fonteCategorias);
+  w.eval(ler('custo-folha.js'));
+  w.eval(ler('fat-ajuste.js'));
+  w.eval(ler('gestor.js') + ';window.Gestor = Gestor;');
+  return w;
+}
 
-const nx = (id, data, descricao, categoria, valor, soma) => ({
+const u = (id, nome, extra = {}) => ({
   id,
-  data,
-  mes: Number(data.slice(5, 7)),
-  descricao,
-  categoria,
-  valor,
-  soma_faturamento: soma,
+  nome,
+  email: id + '@x.com',
+  role: 'colaborador',
+  regime: 'rdm_rda',
+  ativo: true,
+  ...extra,
 });
-let banco = [
-  nx(1, '2026-03-05', 'Cartório', 'impostos', 120.5, true),
-  nx(2, '2026-03-20', 'Lanche <b>x</b>', 'alimentacao', 80, false),
-  nx(3, '2026-02-10', 'Fevereiro', 'outros', 50, true),
+const colabs = [u('a', 'Ana'), u('g1', 'Gestor', { role: 'gestor' })];
+const nota = (id, user_id, mes, valor, subtipo, pagamento = null, extra = {}) => ({
+  id,
+  user_id,
+  mes,
+  ano: 2026,
+  tipo: 'RDM',
+  subtipo,
+  valor,
+  pagamento,
+  foto_path: 'f',
+  deleted: false,
+  nota_extra: false,
+  data: `2026-${String(mes).padStart(2, '0')}-10`,
+  ...extra,
+});
+const todas = [
+  nota('n1', 'a', 3, 100, 'Abastecimento'),
+  nota('n2', 'a', 3, 40, 'Abastecimento', 'empresa'),
+  nota('x1', 'g1', 3, 300, 'Alimentação', 'empresa', {
+    nota_extra: true,
+    tipo: 'RDA',
+    razao_social: 'Restaurante Extra',
+  }),
+  nota('x2', 'g1', 3, 500, 'Alimentação', 'empresa', { nota_extra: true, tipo: 'RDA', razao_social: 'Extra Fora' }),
+  nota('x3', 'g1', 2, 70, 'Abastecimento', 'empresa', { nota_extra: true }),
 ];
-let proximo = 4,
-  falhaRede = false;
+let fora = ['x2'];
 const chamadas = [];
 const sb = {
-  notasExtras: {
-    ano: async (ano) => {
-      chamadas.push(['ano', ano]);
-      return banco.filter((n) => n.data.startsWith(String(ano))).map((n) => ({ ...n }));
-    },
-    criar: async (corpo) => {
-      if (falhaRede) throw new Error('caiu a rede');
-      chamadas.push(['criar', JSON.parse(JSON.stringify(corpo))]);
-      banco.push({ id: proximo++, mes: Number(corpo.data.slice(5, 7)), ...corpo });
-      return banco.filter((n) => n.data.slice(0, 4) === corpo.data.slice(0, 4)).map((n) => ({ ...n }));
-    },
-    editar: async (id, corpo) => {
-      chamadas.push(['editar', id, JSON.parse(JSON.stringify(corpo))]);
-      banco = banco.map((n) => (n.id === id ? { id, mes: Number(corpo.data.slice(5, 7)), ...corpo } : n));
-      return banco.filter((n) => n.data.slice(0, 4) === corpo.data.slice(0, 4)).map((n) => ({ ...n }));
-    },
-    apagar: async (id) => {
-      chamadas.push(['apagar', id]);
-      banco = banco.filter((n) => n.id !== id);
-      return banco.map((n) => ({ ...n }));
-    },
-    soma: async (ids, soma) => {
-      chamadas.push(['soma', ids, soma]);
-      banco = banco.map((n) => (ids.includes(n.id) ? { ...n, soma_faturamento: soma } : n));
-      return banco.map((n) => ({ ...n }));
+  notas: {
+    list: async (f) =>
+      todas.filter(
+        (n) => (!f.ano || n.ano === f.ano) && (!f.mes || n.mes === f.mes) && (!f.user_id || n.user_id === f.user_id)
+      ),
+  },
+  repasses: { list: async () => [] },
+  colaboradores: { listTodos: async () => colabs, get: async (id) => colabs.find((c) => c.id === id) },
+  folhaLancamentos: {
+    ano: async (ano) => ({ lancamentos: [{ id: 'f3', ano, mes: 3, descricao: null, valor: 1500 }] }),
+  },
+  faturamentoFora: {
+    lista: async () => ({ ids: [...fora] }),
+    marcar: async (ids, marcar) => {
+      chamadas.push(['fora', [...ids], marcar]);
+      fora = marcar ? [...new Set([...fora, ...ids])] : fora.filter((id) => !ids.includes(id));
+      return { ids: [...fora] };
     },
   },
 };
-const el = w.document.getElementById('app');
-let lista = banco.map((n) => ({ ...n })),
-  voltou = 0,
-  mudou = [];
-const pintar = (extra = {}) =>
-  NX.desenhar({
-    el,
-    cabecalho: '<div class="mes-nav"></div>',
-    mes: 3,
-    ano: 2026,
-    sb,
-    lista,
-    aoMudar: (l) => {
-      mudou.push(l);
-      lista = l;
-      pintar();
-    },
-    aoVoltar: () => {
-      voltou++;
-    },
-    aoRecarregar: () => {},
-    ...extra,
-  });
-const texto = () => el.textContent.replace(/\s+/g, ' ');
+const gestor = { id: 'g1', role: 'gestor', nome: 'Gestor' };
 const dinheiro = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 const espera = () => new Promise((r) => setTimeout(r, 20));
-const item = (id) => el.querySelector(`.nx-item[data-nx="${id}"]`);
-const campo = (n) => el.querySelector(`[data-nx-f="${n}"]`);
-const digitar = (n, v) => {
-  const i = campo(n);
-  i.value = v;
-  i.dispatchEvent(new w.Event('input', { bubbles: true }));
-};
-const zera = () => {
-  chamadas.length = 0;
-  avisos.length = 0;
-  mudou = [];
-};
 
 (async () => {
-  console.log('Lista do mês');
-  pintar();
-  confere(!!item(1) && !!item(2) && !item(3), 'só as notas de março aparecem');
-  confere(
-    item(1).querySelector('.nx-chip').textContent.includes('✅') &&
-      item(2).querySelector('.nx-chip').textContent.includes('⛔'),
-    'chip ✅ soma / ⛔ não soma'
-  );
-  confere(
-    item(2).querySelector('.nx-desc').innerHTML.includes('&lt;b&gt;') && !item(2).querySelector('b b'),
-    'descrição é escapada'
-  );
-  confere(el.querySelector('.nx-total b').textContent === dinheiro(120.5), 'a soma do mês só conta as que somam');
-  confere(texto().includes('Impostos') && texto().includes('05/03/2026'), 'mostra categoria e data');
-  el.querySelector('.nx-voltar').click();
-  confere(voltou === 1, '‹ Equipe chama aoVoltar');
-
-  console.log('Interruptor soma / não soma');
-  zera();
-  item(2).querySelector('.nx-chip').click();
-  await espera();
-  confere(
-    JSON.stringify(chamadas[0]) === JSON.stringify(['soma', [2], true]),
-    'tocar em ⛔ manda soma([id], true): ' + JSON.stringify(chamadas[0])
-  );
-  confere(
-    mudou.length === 1 && item(2).querySelector('.nx-chip').textContent.includes('✅'),
-    'a tela vira ✅ com a lista nova'
-  );
-  confere(el.querySelector('.nx-total b').textContent === dinheiro(200.5), 'a soma do mês sobe');
-  zera();
-  item(1).querySelector('.nx-chip').click();
-  await espera();
-  confere(JSON.stringify(chamadas[0]) === JSON.stringify(['soma', [1], false]), 'tocar em ✅ manda soma([id], false)');
-
-  console.log('Nota nova');
-  zera();
-  el.querySelector('.nx-nova').click();
-  confere(
-    !!campo('data') && campo('data').value === '2026-03-15',
-    'abre o formulário com a data de hoje no mês de hoje'
-  );
-  confere(campo('soma').checked === false, '"Somar no faturamento" nasce desmarcado');
-  confere(
-    [...campo('categoria').options].map((o) => o.value).join() ===
-      'alimentacao,abastecimento,hospedagem,locacao,pedagio,manutencao,exames,contabilidade,impostos,outros',
-    'categorias aceitas pelo servidor'
-  );
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  confere(
-    chamadas.length === 0 && el.querySelector('.nx-erro').textContent.includes('descrição'),
-    'sem descrição: bloqueia'
-  );
-  digitar('descricao', '  Cartório novo  ');
-  for (const ruim of ['', 'abc', '10,555', '0', '1,234']) {
-    digitar('valor', ruim);
-    el.querySelector('.nx-salvar').click();
-    await espera();
-    confere(
-      chamadas.length === 0 && el.querySelector('.nx-erro').textContent.length > 0,
-      `valor "${ruim}" bloqueia o Salvar (${el.querySelector('.nx-erro').textContent})`
-    );
+  console.log('Chave guardada no aparelho');
+  {
+    const w = montar();
+    confere(typeof w.FatExtras?.ligado === 'function' && typeof w.FatExtras?.ligar === 'function', 'window.FatExtras');
+    confere(w.FatExtras.ligado() === false, 'padrão: desligada');
+    w.FatExtras.ligar(true);
+    confere(w.localStorage.getItem('fatIncluiExtras') === '1' && w.FatExtras.ligado(), 'ligar grava "1"');
+    w.FatExtras.ligar(false);
+    confere(!w.FatExtras.ligado() && w.localStorage.getItem('fatIncluiExtras') !== '1', 'desligar grava');
+    confere(montar('1').FatExtras.ligado() === true, 'aparelho com a chave ligada abre ligado');
   }
-  digitar('valor', '1.234,50');
-  confere(el.querySelector('.nx-erro').textContent === '', 'o aviso some ao corrigir');
-  campo('categoria').value = 'impostos';
-  campo('categoria').dispatchEvent(new w.Event('change', { bubbles: true }));
-  falhaRede = true;
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  confere(
-    chamadas.length === 0 &&
-      campo('valor').value === '1.234,50' &&
-      el.querySelector('.nx-erro').textContent.includes('Não salvou'),
-    'falha de rede mantém o digitado'
-  );
-  /* tela fechada no meio do salvamento: o erro não pode virar TypeError (.nx-erro some junto com a tela) */
-  const criarOrig = sb.notasExtras.criar;
-  let naoTratado = null;
-  const aoRejeitar = (e) => {
-    naoTratado = e;
-  };
-  process.once('unhandledRejection', aoRejeitar);
-  sb.notasExtras.criar = async () => {
-    el.innerHTML = '';
-    throw new Error('caiu depois de fechar');
-  };
-  w.document.getElementById('app');
-  pintar();
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  await espera();
-  confere(naoTratado === null, 'falha com a tela já fechada não dá erro: ' + (naoTratado && naoTratado.message));
-  process.removeListener('unhandledRejection', aoRejeitar);
-  sb.notasExtras.criar = criarOrig;
-  pintar();
-  falhaRede = false;
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  const criar = chamadas.find((c) => c[0] === 'criar');
-  confere(
-    criar &&
-      JSON.stringify(criar[1]) ===
-        JSON.stringify({
-          data: '2026-03-15',
-          descricao: 'Cartório novo',
-          categoria: 'impostos',
-          valor: 1234.5,
-          soma_faturamento: false,
-        }),
-    'nota nova manda soma_faturamento:false: ' + JSON.stringify(criar && criar[1])
-  );
-  confere(
-    mudou.length === 1 && !el.querySelector('.nx-form') && !!item(4),
-    'a lista nova aparece e o formulário fecha'
-  );
 
-  zera();
-  el.querySelector('.nx-nova').click();
-  digitar('descricao', 'Outra');
-  digitar('valor', '10');
-  campo('soma').checked = true;
-  campo('soma').dispatchEvent(new w.Event('change', { bubbles: true }));
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  confere(
-    chamadas.find((c) => c[0] === 'criar')[1].soma_faturamento === true,
-    'caixa marcada manda soma_faturamento:true'
-  );
-  zera();
-  el.querySelector('.nx-nova').click();
-  el.querySelector('.nx-cancelar').click();
-  confere(!el.querySelector('.nx-form') && chamadas.length === 0, 'Cancelar fecha sem enviar');
+  const w = montar();
+  const G = w.Gestor;
+  const el = w.document.getElementById('app-content');
+  const carregar = (mes = 3) => G.renderDashboard(el, sb, gestor, () => {}, { mes, ano: 2026 });
+  const hero = () => el.querySelector('.db-hero-val').textContent.trim();
+  const texto = () => el.textContent.replace(/\s+/g, ' ');
 
-  console.log('Editar');
-  zera();
-  item(1).querySelector('[data-acao="editar"]').click();
+  console.log('Chave desligada: extras fora de todo total');
+  await carregar();
+  // notas 100 + 40, folha 1500; x1 (300) só com a chave; x2 (500) marcada fora nunca
+  confere(hero() === dinheiro(140 + 1500), `total sem as extras (${hero()})`);
+  const info = () => el.querySelector('.fx-info')?.textContent.replace(/[ \t\n]+/g, ' ') || '';
   confere(
-    campo('descricao').value === 'Cartório' &&
-      campo('valor').value === '120,50' &&
-      campo('data').value === '2026-03-05' &&
-      campo('categoria').value === 'impostos' &&
-      campo('soma').checked === false,
-    'formulário vem preenchido (soma já estava desligada pelo teste anterior)'
-  );
-  digitar('valor', '130');
-  digitar('data', '2026-04-02');
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  const ed = chamadas.find((c) => c[0] === 'editar');
-  confere(
-    ed && ed[1] === 1 && ed[2].valor === 130 && ed[2].data === '2026-04-02',
-    'manda PUT com o id: ' + JSON.stringify(ed)
+    /1 nota extra/.test(info()) && info().includes(dinheiro(300)) && /fora do total/.test(info()),
+    `o Resumo avisa as extras que ficaram fora (${info()})`
   );
   confere(
-    chamadas.some((c) => c[0] === 'ano' && c[1] === 2026) === false,
-    'mesmo ano: usa a lista devolvida, sem buscar de novo'
+    ![...el.querySelectorAll('.eqp-cat')].some((b) => b.textContent.includes('Alimentação')),
+    'Por categoria sem a extra'
   );
-  zera();
-  item(2).querySelector('[data-acao="editar"]').click();
-  digitar('data', '2027-01-05');
-  el.querySelector('.nx-salvar').click();
-  await espera();
-  confere(
-    chamadas.some((c) => c[0] === 'ano' && c[1] === 2026) &&
-      mudou.length === 1 &&
-      mudou[0].every((n) => n.data.startsWith('2026')),
-    'mudou de ano: busca de novo a lista do ano da tela'
-  );
+  confere(!el.querySelector('.nx-parcela') && !/📁 Notas extras/.test(texto()), 'sem a pasta antiga de notas extras');
 
-  console.log('Apagar');
-  zera();
-  confirma = false;
-  const alvo = lista.find((n) => n.mes === 3);
-  item(alvo.id).querySelector('[data-acao="apagar"]').click();
-  await espera();
+  console.log('Ligar pela chave do Resumo');
+  const chave = () => el.querySelector('input.fx-chave');
+  confere(!!chave() && chave().checked === false, 'chave aparece desligada');
+  chave().checked = true;
+  chave().dispatchEvent(new w.Event('change', { bubbles: true }));
   confere(
-    confirmacoes.length === 1 && confirmacoes[0].perigo === true && !chamadas.some((c) => c[0] === 'apagar'),
-    'pede confirmação (janela do app) e, se recusar, não apaga'
+    w.FatExtras.ligado() && w.localStorage.getItem('fatIncluiExtras') === '1',
+    'tocar na chave grava no aparelho'
   );
-  confirma = true;
-  item(alvo.id).querySelector('[data-acao="apagar"]').click();
-  await espera();
-  confere(
-    JSON.stringify(chamadas.find((c) => c[0] === 'apagar')) === JSON.stringify(['apagar', alvo.id]) && !item(alvo.id),
-    'confirmou: apaga e some da lista'
-  );
+  confere(hero() === dinheiro(140 + 1500 + 300), `com a chave: extra entra, a marcada fora não (${hero()})`);
+  confere(/inclui 1 nota extra/.test(info()), `o Resumo diz que inclui (${info()})`);
+  const alim = [...el.querySelectorAll('.eqp-cat')].find((b) => b.textContent.includes('Alimentação'));
+  confere(!!alim && alim.textContent.includes(dinheiro(300)), 'categoria da extra entra com a chave');
+  G.eqFiltro('modo', 'anual');
+  confere(hero() === dinheiro(140 + 1500 + 300 + 70), `ano com a chave (${hero()})`);
+  G.eqFiltro('modo', 'mensal');
+  G.eqFiltro('pag', 'colab');
+  confere(hero() === dinheiro(100), `Colaboradores: a extra é da empresa (${hero()})`);
+  G.eqLimpar();
 
-  console.log('Sem a lista');
-  pintar({ lista: null });
+  console.log('Aba Pessoas segue a chave');
+  G.eqAba('pessoas');
+  const ges = () => el.querySelector('.colab-card[data-uid="g1"] .eqp-empresa')?.textContent || '';
+  confere(ges().includes('faturamento ' + dinheiro(300)), `faturamento do gestor com a extra (${ges()})`);
+  w.FatExtras.ligar(false);
+  G.eqAba('pessoas');
+  confere(ges().includes('faturamento ' + dinheiro(0)), `sem a chave a extra sai (${ges()})`);
+  G.eqAba('resumo');
+
+  console.log('Tela Ajustar: extras com ⭐ e seleção');
+  w.FatExtras.ligar(true);
+  await carregar();
+  el.querySelector('.fat-ajustar').click();
+  const item = (id) => el.querySelector(`.fa-item[data-id="${id}"]`);
   confere(
-    texto().includes('Tentar de novo') && !el.querySelector('.nx-nova'),
-    'sem a lista do servidor não deixa lançar por cima'
+    !!item('x1')?.querySelector('.fa-extra') &&
+      !!item('x2')?.querySelector('.fa-extra') &&
+      !item('n1').querySelector('.fa-extra'),
+    'selo ⭐ só nas notas extras'
   );
+  const so = el.querySelector('input.fa-soextras');
+  confere(!!so, 'filtro "Só as notas extras"');
+  so.checked = true;
+  so.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const ids = [...el.querySelectorAll('.fa-item')].map((l) => l.dataset.id).join();
+  confere(ids === 'x1,x2' || ids === 'x2,x1', `mostra só as extras (${ids})`);
+  el.querySelector('.fa-todas').click();
+  el.querySelector('.fa-tirar').click();
+  await espera();
+  confere(
+    JSON.stringify(chamadas.pop()) === JSON.stringify(['fora', ['x1'], true]),
+    'tira do faturamento a extra que somava'
+  );
+  el.querySelector('.fa-voltar').click();
+  confere(hero() === dinheiro(140 + 1500), `extra marcada fora não soma nem com a chave (${hero()})`);
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\ntudo certo');
   process.exit(falhas ? 1 : 0);

@@ -1636,13 +1636,6 @@ function _itensMenu() {
       lbl: 'Custo da folha',
       sub: 'folhas de pagamento do ano (13º, férias)',
     });
-    itens.push({
-      g: 'equipe',
-      acao: 'abrirNotasExtrasPeloMenu()',
-      ico: '📁',
-      lbl: 'Notas extras',
-      sub: 'despesas lançadas à mão para o faturamento',
-    });
   }
   if (_ehGestorOuAdmin()) {
     itens.push({
@@ -2047,12 +2040,6 @@ function abrirFechamentoPeloMenu() {
    pedido vai antes do switchView, que já desenha a Equipe. */
 function abrirCustoFolhaPeloMenu() {
   window.Gestor?.pedirCustoFolha();
-  switchView('equipe');
-}
-
-/* Notas extras (01/12/2026): mesmo caminho do atalho acima; a pasta abre no mês que a Equipe está mostrando. */
-function abrirNotasExtrasPeloMenu() {
-  window.Gestor?.pedirNotasExtras();
   switchView('equipe');
 }
 
@@ -8784,6 +8771,7 @@ function _montarArquivos() {
     excluirNotaFat: faturadaExcluirNota,
     editarNotaFat: arquivosEditarNota,
     verNotaSemAnexo: _verNotaSemAnexo,
+    abrirCustoFolha: abrirCustoFolhaPeloMenu, // cartão "Folha de pagamento (valores)" da pasta Faturamento (build 687)
   });
 }
 

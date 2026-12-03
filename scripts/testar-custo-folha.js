@@ -127,7 +127,6 @@ const sb = {
       return { ok: true };
     },
   },
-  notasExtras: { ano: async () => [] },
 };
 const el = w.document.getElementById('app-content');
 const gestor = { id: 'g1', role: 'gestor', nome: 'Gestor' };

@@ -35,7 +35,6 @@ const SHELL = [
   './js/excel.js',
   './js/gestor.js',
   './js/custo-folha.js',
-  './js/notas-extras.js',
   './js/fat-ajuste.js',
   './js/frota.js',
   './js/frota-painel.js',

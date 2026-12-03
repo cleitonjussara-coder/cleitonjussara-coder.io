@@ -585,6 +585,10 @@ globalThis.API = (() => {
     ver: (token) => req('GET', '/auth/convites/' + encodeURIComponent(token)),
   };
 
+  /* Chave "incluir notas extras" (build 687): quem não passa o valor manda o do aparelho (window.FatExtras, em fat-ajuste.js);
+     sem o módulo, desligada. O servidor espera 1 ou 0. */
+  const _extras = (x) => (x === undefined ? (window.FatExtras?.ligado?.() ? 1 : 0) : x ? 1 : 0);
+
   const relatorio = {
     cv: (ano, userId, formato) =>
       req('GET', '/relatorio/cv', {
@@ -623,9 +627,9 @@ globalThis.API = (() => {
       }),
     kmControle: (ano) =>
       req('GET', '/relatorio/km', { query: { ano, tipo: 'controle' }, blob: true, timeout: 180_000 }), // planilha de controle da frota (31/10/2026)   // Planilha de KM (31/10/2026)
-    faturamento: (ano, mes, formato) =>
+    faturamento: (ano, mes, formato, extras) =>
       req('GET', '/relatorio/faturamento', {
-        query: { ano, mes: mes || undefined, formato: formato || undefined },
+        query: { ano, mes: mes || undefined, formato: formato || undefined, extras: _extras(extras) },
         blob: true,
         timeout: 120_000,
       }), // pago direto pela empresa (26/09/2026); formato 'xlsx' = Planilha de Faturamento do ano (22/10/2026)
@@ -633,19 +637,34 @@ globalThis.API = (() => {
 
   /* Arquivos no servidor, no lugar do Drive (19/09/2026). */
   const arquivos = {
-    resumo: (ano) => req('GET', '/arquivos/resumo', { query: { ano } }),
-    notas: (userId, ano, mes, fat) =>
+    resumo: (ano, extras) => req('GET', '/arquivos/resumo', { query: { ano, extras: _extras(extras) } }),
+    notas: (userId, ano, mes, fat, extras) =>
       req('GET', '/arquivos/notas', {
-        query: { user_id: userId || undefined, ano, mes: mes || undefined, faturamento: fat ? 1 : undefined },
+        query: {
+          user_id: userId || undefined,
+          ano,
+          mes: mes || undefined,
+          faturamento: fat ? 1 : undefined,
+          extras: fat ? _extras(extras) : undefined,
+        },
       }),
     zipEquipe: (ano, mes) =>
       req('GET', '/arquivos/zip-equipe', { query: { ano, mes: mes || undefined }, blob: true, timeout: 600_000 }),
-    zip: (userId, ano, mes, fat) =>
+    zip: (userId, ano, mes, fat, extras) =>
       req('GET', '/arquivos/zip', {
-        query: { user_id: userId || undefined, ano, mes: mes || undefined, faturamento: fat ? 1 : undefined },
+        query: {
+          user_id: userId || undefined,
+          ano,
+          mes: mes || undefined,
+          faturamento: fat ? 1 : undefined,
+          extras: fat ? _extras(extras) : undefined,
+        },
         blob: true,
         timeout: 300_000,
       }),
+    /* Soma total (build 687): faturamento + notas extras + folha + equipe por mês, trimestre (T1..T4) e ano; as extras vêm
+       sempre e só entram no total com extras=1 */
+    somaTotal: (ano, extras) => req('GET', '/arquivos/soma-total', { query: { ano, extras: _extras(extras) } }),
   };
 
   /* Folha de pagamento por colaborador (28/11/2026): sempre direto no servidor, nada fica no aparelho.
@@ -678,15 +697,6 @@ globalThis.API = (() => {
     criar: (body) => req('POST', '/folha', { body }), // devolve a linha criada
     editar: (id, body) => req('PUT', `/folha/${encodeURIComponent(id)}`, { body }), // devolve a linha
     apagar: (id) => req('DELETE', `/folha/${encodeURIComponent(id)}`),
-  };
-
-  /* Notas extras do faturamento (01/12/2026): despesas lançadas à mão, fora das notas da equipe. */
-  const notasExtras = {
-    ano: (ano) => req('GET', '/notas-extras', { query: { ano } }),
-    criar: (body) => req('POST', '/notas-extras', { body }),
-    editar: (id, body) => req('PUT', `/notas-extras/${encodeURIComponent(id)}`, { body }),
-    apagar: (id) => req('DELETE', `/notas-extras/${encodeURIComponent(id)}`),
-    soma: (ids, soma) => req('PUT', '/notas-extras/soma', { body: { ids, soma } }),
   };
 
   /* Notas fora do faturamento (01/12/2026): lista de ids e marcação em lote. */
@@ -795,7 +805,6 @@ globalThis.API = (() => {
     arquivos,
     folha,
     folhaLancamentos,
-    notasExtras,
     faturamentoFora,
     convites,
     justificativas,

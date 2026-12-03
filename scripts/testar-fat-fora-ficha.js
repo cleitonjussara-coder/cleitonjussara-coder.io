@@ -1,7 +1,8 @@
 'use strict';
 /* Ficha da pessoa e notas "fora do faturamento" (build 686, 01/12/2026): a nota marcada fora continua no gasto e no saldo,
    mas sai do "Faturamento do mês" e da divisão por categoria, como no Resumo e na aba Pessoas. Sem a lista de fora, conta
-   tudo e avisa. Roda o gestor.js de verdade em jsdom. Sai com código 1 se algum caso falhar.
+   tudo e avisa. Build 687: a nota extra (nota_extra) só entra no faturamento com a chave "incluir notas extras" ligada.
+   Roda o gestor.js de verdade em jsdom. Sai com código 1 se algum caso falhar.
      node scripts/testar-fat-fora-ficha.js */
 const fs = require('fs');
 const path = require('path');
@@ -15,9 +16,10 @@ const confere = (ok, texto) => {
   if (!ok) falhas++;
 };
 
-function montar() {
-  const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'outside-only' });
+function montar(chave) {
+  const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'outside-only', url: 'http://localhost/' });
   const w = dom.window;
+  if (chave) w.localStorage.setItem('fatIncluiExtras', '1');
   w.eval(`
     var MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
     var MESES_LONGO = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -46,6 +48,7 @@ function montar() {
         .replace(/^const /gm, 'var ')
     );
   }
+  w.eval(fonte('fat-ajuste.js'));
   w.eval(fonte('gestor.js') + ';window.Gestor = Gestor;');
   return w;
 }
@@ -66,8 +69,8 @@ const nota = (id, user_id, valor, campos = {}) => ({
   ...campos,
 });
 
-async function ficha(colab, notas, faturamentoFora) {
-  const w = montar();
+async function ficha(colab, notas, faturamentoFora, chave = false) {
+  const w = montar(chave);
   const doFiltro = (arr, q) =>
     arr.filter(
       (x) => (!q.ano || x.ano === q.ano) && (!q.mes || x.mes === q.mes) && (!q.user_id || x.user_id === q.user_id)
@@ -110,6 +113,32 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
     confere(
       det && !det.querySelector('.cdet-cat') && det.textContent.includes('1 nota fora do faturamento'),
       'por categoria sem a nota fora, com o aviso'
+    );
+  }
+
+  console.log('Nota extra na ficha segue a chave');
+  {
+    const comExtra = [
+      nota('n3', 'b', 200),
+      nota('x1', 'b', 300, { pagamento: 'empresa', nota_extra: true }),
+      nota('x2', 'b', 500, { pagamento: 'empresa', nota_extra: true }),
+    ];
+    const semFora = { lista: async () => ({ ids: ['x2'] }) };
+    const desl = await ficha(bia, comExtra, semFora);
+    const fat = desl.el.querySelector('[data-painel="kpi-fat"].cdet-kpi');
+    confere(
+      txt(fat?.querySelector('.cdet-kpi-val')) === 'R$ 200,00',
+      `chave desligada: a extra fica fora (${txt(fat?.querySelector('.cdet-kpi-val'))})`
+    );
+    confere(
+      /1 nota extra/.test(txt(fat?.querySelector('.cdet-kpi-sub'))),
+      `sub-linha conta a extra que ficou fora (${txt(fat?.querySelector('.cdet-kpi-sub'))})`
+    );
+    const lig = await ficha(bia, comExtra, semFora, true);
+    const fat2 = lig.el.querySelector('[data-painel="kpi-fat"].cdet-kpi');
+    confere(
+      txt(fat2?.querySelector('.cdet-kpi-val')) === 'R$ 500,00',
+      `chave ligada: entra a extra, não a marcada fora (${txt(fat2?.querySelector('.cdet-kpi-val'))})`
     );
   }
 

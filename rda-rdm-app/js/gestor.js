@@ -135,7 +135,7 @@ window.Gestor = (() => {
               (n) => `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--border)">
           <div style="min-width:0">
-            <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis">${esc(n.razao_social || (n.cnpj ? BrasilAPI.formatar(n.cnpj) : 'Sem empresa'))}</div>
+            <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis">${n.nota_extra ? '<span title="Nota extra">⭐</span> ' : ''}${esc(n.razao_social || (n.cnpj ? BrasilAPI.formatar(n.cnpj) : 'Sem empresa'))}</div>
             <div style="color:var(--text2);font-size:12.5px">${fmtDataBR(n.data)} · ${esc(n.tipo)}${n.subtipo ? ' · ' + esc(n.subtipo) : ''}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;white-space:nowrap">
@@ -1003,7 +1003,6 @@ Dá para desmarcar uma por uma depois.`,
     Object.assign(_eqF, _EQ_FILTROS);
     _buscaTxt = '';
     _custoAberto = false;
-    _extrasAberto = false;
   }
   /* o que um redesenho da ficha deixou "armado" para o próximo (rolagem guardada, rolar até os repasses, faixa do mês aberta)
      não vale mais quando a ficha é fechada antes de ele terminar */
@@ -1080,8 +1079,7 @@ Dá para desmarcar uma por uma depois.`,
   };
   const _eqF = { aba: 'resumo', ..._EQ_FILTROS };
   let _eq = null; // dados do último carregamento da Equipe
-  let _extrasAberto = false; // pasta de notas extras (01/12/2026), irmã da tela do total da folha
-  let _extrasSeq = 0; // descarta resposta atrasada da lista de notas extras
+  let _somaAba = 'mes'; // aba do cartão "Soma total" (build 687): mes | tri | ano
   let _custoAberto = false; // lista do mês do custo da folha (29/11/2026) por cima das abas
   let _fatAberto = false; // tela "Notas do faturamento" (01/12/2026): quais notas do mês contam
   const _EQ_COR = {
@@ -1117,7 +1115,13 @@ Dá para desmarcar uma por uma depois.`,
   const _eqPassaPag = (n) => _eqF.pag === 'todos' || (n.pagamento === 'empresa') === (_eqF.pag === 'empresa');
   /* Notas fora do faturamento (build 686, 01/12/2026): marcadas pelo gestor numa tabela à parte; continuam do colaborador, só não
      somam. _eq.fora null = a lista não carregou: conta tudo e o Resumo avisa. */
-  const _eqPassaFat = (n) => !_eq.fora?.has(String(n.id));
+  /* Notas extras (build 687, 03/12/2026): nota de Faturamento marcada nota_extra; só soma com a chave "incluir notas extras"
+     (window.FatExtras, guardada no aparelho, padrão desligada). Desligada, a extra sai de todo total, como a nota fora; a
+     marcada fora nunca soma. */
+  const _extrasLigado = () => !!window.FatExtras?.ligado?.();
+  const _eqPassaExtra = (n) => !n.nota_extra || _extrasLigado();
+  const _eqMarcadaFora = (n) => !!_eq.fora?.has(String(n.id));
+  const _eqPassaFat = (n) => !_eqMarcadaFora(n) && _eqPassaExtra(n);
   const _eqPassaTudo = (n) => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && _eqPassaFat(n);
 
   function _eqRanking(lista) {
@@ -1142,21 +1146,6 @@ Dá para desmarcar uma por uma depois.`,
       valor: Number(l.valor) || 0,
       tipo: 'Folha',
     }));
-  /* Notas extras que o gestor marcou para somar (01/12/2026). Também são da empresa: valem as mesmas regras da folha, mas cada uma
-     tem categoria, então entram na linha dela em "Por categoria" e no total quando essa categoria está filtrada. */
-  const _eqExtrasLista = () =>
-    _eq.extras && _eq.extras.ano === _eq.ano && Array.isArray(_eq.extras.lista) ? _eq.extras.lista : null;
-  const _eqExtrasSoma = () =>
-    (_eqExtrasLista() || [])
-      .filter((x) => x.soma_faturamento)
-      .map((x) => ({
-        id: x.id,
-        user_id: null,
-        mes: Number(x.mes),
-        valor: Number(x.valor) || 0,
-        categoria: CATEGORIAS_TODAS.some((c) => c.chave === x.categoria) ? x.categoria : 'outros',
-        tipo: 'Notas extras',
-      }));
   const _eqDaEmpresa = () => _eqF.pag === 'todos' && _eqF.colab === 'todos' && _eqF.reg === 'todos';
 
   /* Tudo o que o Resumo mostra. Cada gráfico ignora só o próprio filtro: as categorias não somem ao tocar em uma delas. */
@@ -1171,15 +1160,18 @@ Dá para desmarcar uma por uma depois.`,
     const folhaPer = folhaAno.filter((x) => anual || x.mes === mes);
     const folhaCat = _r2(_eqSoma(folhaPer)); // linha de Por categoria (as categorias ignoram o próprio filtro)
     const folha = _eqF.cat ? 0 : folhaCat; // parcela que entra no total
-    const extrasAno = daEmpresa ? _eqExtrasSoma() : [];
-    const extrasPer = extrasAno.filter((x) => anual || x.mes === mes);
-    const extrasNoTotal = extrasPer.filter((x) => !_eqF.cat || x.categoria === _eqF.cat);
-    const extras = _eqSoma(extrasNoTotal); // parcela das notas extras (com categoria filtrada, só as dela)
-    const total = _r2(totalNotas + folha + extras);
-    /* notas tiradas do faturamento no período, com os mesmos filtros do total (a nota apagada depois de marcada não está aqui) */
+    const total = _r2(totalNotas + folha);
+    /* notas tiradas do faturamento no período, com os mesmos filtros do total (a nota apagada depois de marcada não está aqui;
+       a extra com a chave desligada não conta como "fora": tem a linha dela) */
     const foraPer = _eq.fora
-      ? periodo.filter((n) => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && !_eqPassaFat(n))
+      ? periodo.filter(
+          (n) => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && _eqPassaExtra(n) && _eqMarcadaFora(n)
+        )
       : [];
+    /* notas extras do período (menos as marcadas fora), com os filtros do total: entram nele só com a chave */
+    const extrasPer = periodo.filter(
+      (n) => n.nota_extra && _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaPag(n) && !_eqMarcadaFora(n)
+    );
     const semPag = periodo.filter((n) => _eqPassaPessoa(n) && _eqPassaCat(n) && _eqPassaFat(n));
     const empresa = _eqSoma(semPag.filter((n) => n.pagamento === 'empresa'));
     const colaboradores = _eqSoma(semPag.filter((n) => n.pagamento !== 'empresa'));
@@ -1228,16 +1220,15 @@ Dá para desmarcar uma por uma depois.`,
         : `vs. dia 1 a ${hoje.dia} de ${nomeAnt}`;
 
     const paraCats = periodo.filter((n) => _eqPassaPessoa(n) && _eqPassaPag(n) && _eqPassaFat(n));
-    const totalCats = _eqSoma(paraCats) + folhaCat + _eqSoma(extrasPer);
+    const totalCats = _eqSoma(paraCats) + folhaCat;
     const cats = CATEGORIAS_TODAS.map((c) => {
       const dela = paraCats.filter((n) => _chaveCategoriaDetalhe(n) === c.chave);
-      const extrasDela = extrasPer.filter((x) => x.categoria === c.chave);
       return {
         ...c,
         cor: _EQ_COR[c.chave] || _EQ_COR.outros,
-        val: _eqSoma(dela) + _eqSoma(extrasDela),
+        val: _eqSoma(dela),
         valNotas: _eqSoma(dela),
-        qtd: dela.length + extrasDela.length,
+        qtd: dela.length,
       };
     })
       .filter((c) => c.qtd > 0)
@@ -1256,8 +1247,8 @@ Dá para desmarcar uma por uma depois.`,
       totalNotas,
       folha,
       folhaCat,
-      extras,
-      extrasQtd: extrasNoTotal.length,
+      extrasQtd: extrasPer.length,
+      extrasVal: _eqSoma(extrasPer),
       foraQtd: foraPer.length,
       foraVal: _eqSoma(foraPer),
       daEmpresa,
@@ -1273,10 +1264,7 @@ Dá para desmarcar uma por uma depois.`,
       nPessoas: comDono.length,
       media: comDono.length ? _eqSoma(comDono.map((p) => ({ valor: p.val }))) / comDono.length : 0,
       tipos: [...tipos].sort((a, b) => b[1] - a[1]),
-      evo: nsAno.filter(_eqPassaTudo).concat(
-        _eqF.cat ? [] : folhaAno,
-        extrasAno.filter((x) => !_eqF.cat || x.categoria === _eqF.cat)
-      ),
+      evo: nsAno.filter(_eqPassaTudo).concat(_eqF.cat ? [] : folhaAno),
     };
   }
 
@@ -1338,104 +1326,75 @@ Dá para desmarcar uma por uma depois.`,
     </div>`;
   }
 
-  /* Cartão "Notas do faturamento" (build 686, 01/12/2026): quantas notas estão fora (com botão para a tela de ajuste) e o filtro de
-     fechamento das notas extras: cada extra do período com a caixa "soma no faturamento". O que não carregou não é editável. */
-  function _eqFatCardHTML(c, rotulo) {
+  /* Cartão "Notas do faturamento" (build 686, 01/12/2026): quantas notas estão fora, com botão para a tela de ajuste (onde as
+     notas extras aparecem com ⭐ e podem sair do faturamento, todas ou parte). O que não carregou não é editável. */
+  function _eqFatCardHTML(c) {
     const anual = _eqF.modo === 'anual';
     const podeFora = !!_eq.fora && !!window.FatAjuste && !!_eq.sb?.faturamentoFora;
-    const lista = _eqExtrasLista();
-    const doPer = (lista || []).filter((x) => anual || Number(x.mes) === _eq.mes);
-    const nomeCat = (k) => {
-      const x = CATEGORIAS_TODAS.find((y) => y.chave === k);
-      return x ? `${x.ico} ${x.nome}` : k;
-    };
-    const dataBR = (d) =>
-      String(d || '')
-        .slice(0, 10)
-        .split('-')
-        .reverse()
-        .join('/');
     const fora = !_eq.fora
       ? '<div class="cf-aviso fat-aviso">⚠️ As notas fora do faturamento não carregaram: o total conta todas as notas. Confira a internet.</div>'
       : `${c.foraQtd ? `<p class="fat-fora-txt">${_eqQtd(c.foraQtd, 'nota fora', 'notas fora')} do faturamento (${brl(c.foraVal)})</p>` : '<p class="muted-p">Todas as notas contam no faturamento.</p>'}
         ${podeFora ? `<button type="button" class="btn btn-outline btn-sm fat-ajustar" onclick="Gestor.abrirFatAjuste()">Ajustar${anual ? ` (${esc(MESES_LONGO[_eq.mes - 1].toLowerCase())})` : ''}</button>` : ''}`;
-    const extras =
-      !window.NotasExtras || !_eq.sb?.notasExtras
-        ? ''
-        : !lista
-          ? '<div class="cf-aviso fat-aviso">⚠️ As notas extras não carregaram: o total está sem elas.</div>'
-          : `<div class="fat-nx-bloco"><div class="fat-nx-tit"><b>📁 Notas extras · ${esc(rotulo)}</b>${
-              doPer.length > 1
-                ? `<span class="fat-nx-lote">
-          <button type="button" class="eqp-limpar fat-nx-todas" onclick="Gestor.somarExtras(true)">marcar todas</button>
-          <button type="button" class="eqp-limpar fat-nx-nenhuma" onclick="Gestor.somarExtras(false)">desmarcar todas</button></span>`
-                : ''
-            }</div>
-        ${
-          doPer.length
-            ? doPer
-                .map(
-                  (x) => `<label class="fat-nx-item">
-          <input type="checkbox" class="fat-nx" data-id="${_at(x.id)}" ${x.soma_faturamento ? 'checked' : ''} ${_nxOcupado ? 'disabled' : ''} onchange="Gestor.somarExtra(this.dataset.id,this.checked)">
-          <span class="fat-nx-txt"><span>${esc(x.descricao)}</span><small>${esc(dataBR(x.data))} · ${esc(nomeCat(x.categoria))}</small></span>
-          <b>${brl(Number(x.valor) || 0)}</b></label>`
-                )
-                .join('')
-            : '<p class="muted-p">Nenhuma nota extra no período.</p>'
-        }
-        <small class="fat-nx-dica">Marcadas entram no faturamento.</small></div>`;
     return `<div class="db-card fat-card">
       <div class="db-card-title"><span>🧾 Notas do faturamento</span></div>
-      ${fora}${extras}
+      ${fora}
     </div>`;
   }
 
-  /* marca/desmarca a soma das notas extras do período; o servidor devolve a lista do ano, que substitui a guardada */
-  let _nxOcupado = false;
-  async function _somarExtrasIds(ids, soma) {
-    if (!_eq || !ids.length || !_eqExtrasLista()) return;
-    if (_nxOcupado) {
-      toast('Aguarde, salvando a nota extra…');
-      return;
-    }
-    const atual = _eq,
-      ano = atual.ano;
-    _nxOcupado = true;
-    /* trava as caixas já, antes da espera: um segundo toque não fica sem resposta */
-    document.querySelectorAll('.fat-nx, .fat-nx-todas, .fat-nx-nenhuma').forEach((e) => {
-      e.disabled = true;
-    });
-    let lista = null,
-      erro = null;
-    try {
-      for (let i = 0; i < ids.length; i += 500) lista = await atual.sb.notasExtras.soma(ids.slice(i, i + 500), soma);
-    } catch (e) {
-      erro = e;
-    }
-    _nxOcupado = false;
-    if (_eq !== atual) return;
-    if (Array.isArray(lista))
-      _eq.extras = { ano, lista: lista.filter((x) => String(x.data || '').startsWith(String(ano))) };
-    else if (erro) {
-      try {
-        _eq.extras = { ano, lista: await atual.sb.notasExtras.ano(ano) };
-      } catch (_) {
-        /* fica a lista que já estava */
-      }
-    }
-    if (erro) toast(`Não deu para mudar a nota extra: ${erro.message || 'confira a internet'}`);
+  /* Chave "incluir notas extras" (build 687): a mesma caixa no Resumo e na pasta Faturamento; redesenha com a chave nova (a Soma
+     total já traz o valor das extras, então não precisa buscar de novo) */
+  const _fxChaveHTML = () => `<label class="fx-chave-l">
+      <input type="checkbox" class="fx-chave" ${_extrasLigado() ? 'checked' : ''} onchange="Gestor.ligarExtras(this.checked)">
+      <span><b>⭐ Incluir notas extras</b><small>Fica guardado neste aparelho. Vale para o Resumo, a pasta Faturamento, a planilha, o PDF e o ZIP.</small></span>
+    </label>`;
+  function ligarExtras(b) {
+    window.FatExtras?.ligar(!!b);
     _pintarEquipe();
   }
-  function somarExtra(id, soma) {
-    const x = (_eqExtrasLista() || []).find((n) => String(n.id) === String(id));
-    if (x) _somarExtrasIds([x.id], !!soma);
+  function somaAba(k) {
+    if (!['mes', 'tri', 'ano'].includes(k)) return;
+    _somaAba = k;
+    _pintarEquipe();
   }
-  function somarExtras(soma) {
-    const anual = _eqF.modo === 'anual';
-    const ids = (_eqExtrasLista() || [])
-      .filter((x) => (anual || Number(x.mes) === _eq.mes) && !!x.soma_faturamento !== !!soma)
-      .map((x) => x.id);
-    _somarExtrasIds(ids, !!soma);
+
+  /* Cartão "Soma total" (build 687, 03/12/2026): faturamento (notas de empresa que não são extras) + notas extras (só com a chave)
+     + folha + equipe (notas dos colaboradores), do mês, do trimestre ou do ano, como GET /arquivos/soma-total manda. Não muda com
+     os filtros do Resumo. As extras vêm sempre: a chave só decide se entram no total. */
+  function _eqSomaCardHTML() {
+    const { mes, ano, soma } = _eq;
+    const on = _extrasLigado();
+    const tri = Math.ceil(mes / 3);
+    const lin = !soma
+      ? null
+      : _somaAba === 'ano'
+        ? soma.ano
+        : _somaAba === 'tri'
+          ? soma.trimestres.find((t) => Number(t.t) === tri)
+          : soma.meses.find((m) => Number(m.mes) === mes);
+    const v = (k) => Number(lin?.[k]) || 0;
+    const periodo =
+      _somaAba === 'ano'
+        ? `Ano de ${ano}`
+        : _somaAba === 'tri'
+          ? `${tri}º trimestre de ${ano} (${MESES[3 * tri - 3]} a ${MESES[3 * tri - 1]})`
+          : `${MESES_LONGO[mes - 1]} ${ano}`;
+    const aba = (k, t) =>
+      `<button type="button" role="tab" class="st-aba ${_somaAba === k ? 'on' : ''}" data-aba="${k}" aria-selected="${_somaAba === k}" onclick="Gestor.somaAba('${k}')">${t}</button>`;
+    const linha = (k, rot) => {
+      const off = k === 'extras' && !on;
+      return `<div class="st-linha${off ? ' st-off' : ''}" data-parte="${k}"><span>${rot}${off ? '<small>fora do total: a chave está desligada</small>' : ''}</span><b>${brl(v(k))}</b></div>`;
+    };
+    const corpo = !lin
+      ? '<div class="cf-aviso">⚠️ A soma total não carregou. Confira a internet e abra a Equipe de novo.</div>'
+      : `${linha('faturamento', '🏢 Faturamento (notas da empresa)')}${linha('extras', '⭐ Notas extras')}${linha('folha', '💼 Folha de pagamento')}${linha('equipe', '👥 Equipe (notas dos colaboradores)')}
+        <div class="st-total"><span>Soma total</span><b>${brl(_r2(v('faturamento') + (on ? v('extras') : 0) + v('folha') + v('equipe')))}</b></div>`;
+    return `<div class="db-card st-card">
+      <div class="db-card-title"><span>🧮 Soma total</span><span class="eqp-dica">não muda com os filtros</span></div>
+      <div class="st-abas" role="tablist">${aba('mes', 'Mês')}${aba('tri', 'Trimestre')}${aba('ano', 'Ano')}</div>
+      <div class="st-periodo">${esc(periodo)}</div>
+      ${corpo}
+      ${_fxChaveHTML()}
+    </div>`;
   }
 
   function _eqResumoHTML() {
@@ -1462,10 +1421,13 @@ Dá para desmarcar uma por uma depois.`,
         : _eq.folhaLinhas
           ? `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela" onclick="Gestor.abrirCustoFolha()"><small>💼 Folha de pagamento</small><b>${brl(c.folha)}</b></button></div>`
           : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>') +
-      (offline || !c.daEmpresa || !window.NotasExtras || !_eqExtrasLista() || !c.extrasQtd
+      (!c.extrasQtd
         ? ''
-        : `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela nx-parcela" onclick="Gestor.abrirNotasExtras()"><small>📁 Notas extras · ${_eqQtd(c.extrasQtd, 'nota', 'notas')}</small><b>${brl(c.extras)}</b></button></div>`);
-    /* valNotas: o chip compara só as notas (a lista do período anterior não traz as extras dele), então a linha passa o valor sem as extras */
+        : `<div class="fx-info${_extrasLigado() ? '' : ' fx-off'}">${
+            _extrasLigado()
+              ? `⭐ inclui ${_eqQtd(c.extrasQtd, 'nota extra', 'notas extras')} (${brl(c.extrasVal)})`
+              : `⭐ ${_eqQtd(c.extrasQtd, 'nota extra', 'notas extras')} (${brl(c.extrasVal)}) fora do total: ligue "incluir notas extras" na Soma total`
+          }</div>`);
     const linhaCat = (
       rot,
       val,
@@ -1511,7 +1473,7 @@ Dá para desmarcar uma por uma depois.`,
             <div class="db-hero-lbl">${esc(catSel ? catSel.nome : quem)} · ${esc(rotulo)}</div>
             <div class="db-hero-val">${brl(c.total)}</div>
           </div>
-          ${c.anterior === null ? '' : `<div class="eqp-delta">${chipDelta(c.totalNotas, c.anterior, false)}<small>${esc(c.comparacao)}${c.folha || c.extras ? ' · comparação só das notas' : ''}</small></div>`}
+          ${c.anterior === null ? '' : `<div class="eqp-delta">${chipDelta(c.totalNotas, c.anterior, false)}<small>${esc(c.comparacao)}${c.folha ? ' · comparação só das notas' : ''}</small></div>`}
         </div>
         <div class="eqp-soma">${lado('colab', '👥 Colaboradores', c.colaboradores)}<span aria-hidden="true">+</span>${lado('empresa', '🏢 Empresa pagou', c.empresa)}</div>
         ${parcela}
@@ -1522,8 +1484,9 @@ Dá para desmarcar uma por uma depois.`,
           ${c.tipos.map(([t, v]) => `<span>${esc(t)} ${brl(v)}</span>`).join('')}
         </div>
       </div>
-      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Folha de pagamento</button><button class="btn btn-outline btn-full cf-abrir" onclick="Gestor.abrirNotasExtras()">📁 Notas extras</button>'}
-      ${offline ? '' : _eqFatCardHTML(c, rotulo)}
+      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Folha de pagamento</button>'}
+      ${offline ? '' : _eqSomaCardHTML()}
+      ${offline ? '' : _eqFatCardHTML(c)}
       <div class="db-card">
         <div class="db-card-title"><span>Por categoria</span><span class="eqp-dica">${c.antCat ? esc(c.comparacao) + ' · ' : ''}toque para filtrar</span></div>
         ${linhasCat.length ? linhasCat.map((l) => l.html).join('') : '<p class="muted-p">Nenhuma despesa com esses filtros.</p>'}
@@ -1707,11 +1670,10 @@ Dá para desmarcar uma por uma depois.`,
           )
           .join('')}
         ${(() => {
-          const c = _eqCalculos(),
-            emp = c.folha + c.extras;
+          const emp = _eqCalculos().folha;
           return emp
             ? `<div class="colab-card eqp-da-empresa">
-          <div class="eqp-gasto"><span class="colab-nome">🏢 Da empresa (folha e notas extras)</span><b>${brl(emp)}</b></div>
+          <div class="eqp-gasto"><span class="colab-nome">🏢 Da empresa (folha de pagamento)</span><b>${brl(emp)}</b></div>
           <div class="colab-resumo">não é de nenhum colaborador · entra no faturamento do Resumo</div>
         </div>`
             : '';
@@ -1747,7 +1709,8 @@ Dá para desmarcar uma por uma depois.`,
     const rotulo = `${MESES_LONGO[mes - 1]} ${ano}`;
     /* Pago direto pela empresa (pagamento='empresa'): recorte do total — não entra no saldo de ninguém, mas é lançado pelo
        gestor/admin e precisa mostrar quem lançou cada uma. */
-    const pagoEmpresa = ns.filter((n) => n.pagamento === 'empresa');
+    const pagoEmpresa = ns.filter((n) => n.pagamento === 'empresa' && _eqPassaExtra(n)); // extra só com a chave (build 687)
+    const extrasFora = ns.filter((n) => n.pagamento === 'empresa' && !_eqPassaExtra(n));
     const porLancador = new Map();
     pagoEmpresa.forEach((n) => {
       const lid = n.created_by || '';
@@ -1786,7 +1749,7 @@ Dá para desmarcar uma por uma depois.`,
       <div class="dash-card">
         <div class="dash-card-title">🏢 Pago direto pela empresa · ${esc(rotulo)}</div>
         <div style="font-size:22px;font-weight:800;color:var(--primary-d)">${brl(_eqSoma(pagoEmpresa))}</div>
-        <div style="font-size:13px;color:var(--text2);margin-bottom:8px">${pagoEmpresa.length ? `${_eqQtd(pagoEmpresa.length, 'nota', 'notas')} sem passar pelo colaborador — já incluída no total do Resumo, não entra no saldo de ninguém` : 'Nenhuma nota paga direto neste mês'}</div>
+        <div style="font-size:13px;color:var(--text2);margin-bottom:8px">${pagoEmpresa.length ? `${_eqQtd(pagoEmpresa.length, 'nota', 'notas')} sem passar pelo colaborador — já incluída no total do Resumo, não entra no saldo de ninguém` : 'Nenhuma nota paga direto neste mês'}${extrasFora.length ? ` · ⭐ ${_eqQtd(extrasFora.length, 'nota extra', 'notas extras')} (${brl(_eqSoma(extrasFora))}) fora: a chave "incluir notas extras" está desligada` : ''}</div>
         ${[...porLancador.values()]
           .sort((a, b) => b.val - a.val)
           .map(
@@ -1818,7 +1781,6 @@ Dá para desmarcar uma por uma depois.`,
     const y = el.scrollTop;
     if (_eq.offline) _eqF.aba = 'resumo';
     if (_custoAberto && !_eq.offline && window.CustoFolha) return _pintarCusto(topo);
-    if (_extrasAberto && !_eq.offline && window.NotasExtras && window.CustoFolha) return _pintarExtras(topo);
     if (_fatAberto && !_eq.offline && window.FatAjuste && _eq.fora) return _pintarFat(topo);
     _fatAberto = false; // sem a lista de fora (ou sem internet) a tela não abre: volta ao Resumo
     const conteudo =
@@ -1863,6 +1825,7 @@ Dá para desmarcar uma por uma depois.`,
       aoMudar: (linhas) => {
         if (!_eq || _eq.ano !== ano) return;
         _eq.folhaLinhas = linhas;
+        _recarregarSoma(); // a Soma total leva a folha
         if (_custoAberto) _pintarEquipe();
       },
       aoVoltar: fecharCustoFolha,
@@ -1885,52 +1848,6 @@ Dá para desmarcar uma por uma depois.`,
     _pintarEquipe();
   }
 
-  /* Notas extras (01/12/2026): a lista do ano vem do servidor ao abrir a pasta e fica em _eq.extras ({ ano, lista|null }) */
-  function _pintarExtras(topo) {
-    const { el, mes, ano, sb } = _eq;
-    const y = el.scrollTop;
-    if (!_eq.extras || _eq.extras.ano !== ano) {
-      el.innerHTML = `<div class="eqp cf nx"><button type="button" class="btn btn-outline cf-voltar" onclick="Gestor.fecharNotasExtras()">‹ Equipe</button>
-        <h3 class="cf-titulo">📁 Notas extras</h3>${_cabecalhoMes()}<div class="db-card"><p>Carregando…</p></div></div>`;
-      _carregarExtras();
-      return;
-    }
-    window.NotasExtras.desenhar({
-      el,
-      cabecalho: _cabecalhoMes(),
-      mes,
-      ano,
-      sb,
-      lista: _eq.extras.lista,
-      aoMudar: (lista) => {
-        if (!_eq || _eq.ano !== ano) return;
-        _eq.extras = { ano, lista };
-        if (_extrasAberto) _pintarEquipe();
-      },
-      aoVoltar: fecharNotasExtras,
-      aoRecarregar: () => {
-        if (_eq) {
-          _eq.extras = null;
-          _pintarEquipe();
-        }
-      },
-    });
-    el.scrollTop = topo ? 0 : y;
-  }
-  async function _carregarExtras() {
-    const atual = _eq,
-      ano = atual.ano,
-      seq = ++_extrasSeq;
-    let lista = null;
-    try {
-      lista = await atual.sb.notasExtras.ano(ano);
-    } catch (_) {
-      lista = null;
-    }
-    if (_eq !== atual || seq !== _extrasSeq || !_extrasAberto) return;
-    _eq.extras = { ano, lista };
-    _pintarEquipe();
-  }
   /* Notas do faturamento (01/12/2026): as notas do mês aberto, com a marca "fora" vinda do servidor */
   function _pintarFat(topo) {
     const { el, mes, ano, sb, ns } = _eq;
@@ -1952,6 +1869,7 @@ Dá para desmarcar uma por uma depois.`,
       aoSalvar: (ids) => {
         if (!_eq || _eq.ano !== ano) return;
         _eq.fora = new Set(ids.map(String));
+        _recarregarSoma(); // a marca "fora" também muda a Soma total
         if (_fatAberto) _pintarEquipe();
       },
       aoVoltar: fecharFatAjuste,
@@ -1962,7 +1880,6 @@ Dá para desmarcar uma por uma depois.`,
     if (_eq && !_eq.offline && _eq.fora && window.FatAjuste) {
       _fatAberto = true;
       _custoAberto = false;
-      _extrasAberto = false;
       _pintarEquipe({ topo: true });
     }
   }
@@ -1970,32 +1887,9 @@ Dá para desmarcar uma por uma depois.`,
     _fatAberto = false;
     _pintarEquipe({ topo: true });
   }
-  function abrirNotasExtras() {
-    if (_eq && !_eq.offline) {
-      _extrasAberto = true;
-      _custoAberto = false;
-      _fatAberto = false;
-      _pintarEquipe({ topo: true });
-    }
-  }
-  /* atalho do menu: como o do total da folha, a pasta aparece quando a Equipe terminar de carregar */
-  function pedirNotasExtras() {
-    _detalheId = null;
-    _fichaSeq++;
-    _desarmarFicha();
-    _eqF.aba = 'resumo';
-    _extrasAberto = true;
-    _custoAberto = false;
-    _fatAberto = false;
-  }
-  function fecharNotasExtras() {
-    _extrasAberto = false;
-    _pintarEquipe({ topo: true });
-  }
   function abrirCustoFolha() {
     if (_eq && !_eq.offline) {
       _custoAberto = true;
-      _extrasAberto = false;
       _fatAberto = false;
       _pintarEquipe({ topo: true });
     }
@@ -2007,7 +1901,6 @@ Dá para desmarcar uma por uma depois.`,
     _desarmarFicha();
     _eqF.aba = 'resumo';
     _custoAberto = true;
-    _extrasAberto = false;
     _fatAberto = false;
   }
   function fecharCustoFolha() {
@@ -2030,7 +1923,6 @@ Dá para desmarcar uma por uma depois.`,
   function eqAba(aba) {
     _eqF.aba = aba;
     _custoAberto = false;
-    _extrasAberto = false;
     _fatAberto = false;
     _pintarEquipe({ topo: true });
   }
@@ -2079,16 +1971,27 @@ Dá para desmarcar uma por uma depois.`,
       return null;
     }
   }
-  /* notas extras do ano ({ ano, lista|null }) e ids das notas fora do faturamento (Set|null), no mesmo estilo */
-  async function _extrasDoAno(sb, ano) {
-    if (!sb.notasExtras) return { ano, lista: null };
+  /* Soma total do ano (build 687); null = não carregou (o cartão avisa). Vem com o valor das extras de qualquer jeito. */
+  async function _somaDoAno(sb, ano) {
+    if (!sb.arquivos?.somaTotal) return null;
     try {
-      const l = await sb.notasExtras.ano(ano);
-      return { ano, lista: Array.isArray(l) ? l : null };
+      const r = await sb.arquivos.somaTotal(ano, _extrasLigado() ? 1 : 0);
+      return r && Array.isArray(r.meses) && Array.isArray(r.trimestres) && r.ano ? r : null;
     } catch (_) {
-      return { ano, lista: null };
+      return null;
     }
   }
+  let _somaSeq = 0; // descarta resposta atrasada da soma total
+  async function _recarregarSoma() {
+    const atual = _eq;
+    if (!atual || atual.offline) return;
+    const seq = ++_somaSeq;
+    const r = await _somaDoAno(atual.sb, atual.ano);
+    if (_eq !== atual || seq !== _somaSeq) return;
+    _eq.soma = r;
+    if (!_custoAberto && !_fatAberto && !_detalheId && _eqF.aba === 'resumo') _pintarEquipe(); // não mexe na tela aberta por cima
+  }
+  /* ids das notas fora do faturamento (Set|null), no mesmo estilo */
   async function _foraDoFaturamento(sb) {
     if (!sb.faturamentoFora) return null;
     try {
@@ -2117,7 +2020,7 @@ Dá para desmarcar uma por uma depois.`,
       /* o ANO inteiro (evolução e mês, com fotos e quem lançou) + o HISTÓRICO de todos os anos só
          com o que o saldo precisa: dele sai o saldo dos meses anteriores de cada colaborador.
          Se o histórico não carregar, a lista segue com o ano e avisa que o saldo é só do mês. */
-      const [notasAno, repAno, hist, folhaLinhas, extras, fora] = await Promise.all([
+      const [notasAno, repAno, hist, folhaLinhas, soma, fora] = await Promise.all([
         sb.notas.list({
           ano,
           fields:
@@ -2126,7 +2029,7 @@ Dá para desmarcar uma por uma depois.`,
         sb.repasses.list({ ano }),
         _historico(sb),
         _folhaDoAno(sb, ano),
-        _extrasDoAno(sb, ano),
+        _somaDoAno(sb, ano),
         _foraDoFaturamento(sb),
       ]);
       const acumOk = !!hist;
@@ -2212,7 +2115,7 @@ Dá para desmarcar uma por uma depois.`,
         ano,
         podeConsolidar,
         folhaLinhas,
-        extras,
+        soma,
         fora,
         porId: new Map([[currentUser.id, currentUser], ...todos.map((c) => [c.id, c])]),
       };
@@ -2304,14 +2207,21 @@ Dá para desmarcar uma por uma depois.`,
          "fora" continuam no gasto e no saldo; só saem do faturamento, como no Resumo e na aba Pessoas. */
       const fora = await foraDaFicha;
       if (seq !== _fichaSeq) return;
-      const notasFat = fora ? notas.filter((n) => !fora.has(String(n.id))) : notas;
-      const notasForaFat = fora ? notas.filter((n) => fora.has(String(n.id))) : [];
+      /* build 687: a nota extra só entra no faturamento com a chave "incluir notas extras" ligada */
+      const marcadaFora = (n) => !!fora && fora.has(String(n.id));
+      const notasFat = notas.filter((n) => !marcadaFora(n) && _eqPassaExtra(n));
+      const notasForaFat = notas.filter((n) => marcadaFora(n) && _eqPassaExtra(n));
+      const extrasSemChave = notas.filter((n) => !marcadaFora(n) && !_eqPassaExtra(n));
       const faturamentoMes = _r2(soma(notasFat));
-      const foraSub = !fora
-        ? ' · fora não carregou'
-        : notasForaFat.length
-          ? ` · ${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} (${brl(soma(notasForaFat))})`
-          : '';
+      const foraSub =
+        (!fora
+          ? ' · fora não carregou'
+          : notasForaFat.length
+            ? ` · ${notasForaFat.length} ${notasForaFat.length === 1 ? 'nota fora' : 'notas fora'} (${brl(soma(notasForaFat))})`
+            : '') +
+        (extrasSemChave.length
+          ? ` · ${extrasSemChave.length} ${extrasSemChave.length === 1 ? 'nota extra' : 'notas extras'} fora (${brl(soma(extrasSemChave))}, chave desligada)`
+          : '');
       const g = (t) => soma(notasProprias.filter((n) => n.tipo === t));
       const r = (t) => soma(reps.filter((x) => x.tipo === t && recebido(x) && !ehRecargaR(x)));
       /* Saldo dos meses ANTERIORES ao aberto (01/10/2026): o que sobrou de
@@ -2849,7 +2759,7 @@ Dá para desmarcar uma por uma depois.`,
           ${kpiToque(
             'kpi-fat',
             'Ver o faturamento do mês por categoria',
-            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · ${notasForaFat.length ? 'despesas que contam' : 'todas as despesas'}${esc(foraSub)}</span>${_splitRDMRDA(soma(notasFat.filter((n) => n.tipo === 'RDM')), soma(notasFat.filter((n) => n.tipo === 'RDA')))}`
+            `<span class="cdet-kpi-ico">🧮</span><span class="cdet-kpi-lbl">Faturamento do mês</span><span class="cdet-kpi-val">${brl(faturamentoMes)}</span><span class="cdet-kpi-sub">${MESES_LONGO[mes - 1]} · ${notasForaFat.length || extrasSemChave.length ? 'despesas que contam' : 'todas as despesas'}${esc(foraSub)}</span>${_splitRDMRDA(soma(notasFat.filter((n) => n.tipo === 'RDM')), soma(notasFat.filter((n) => n.tipo === 'RDA')))}`
           )}
           <div class="cdet-kpi ${semFoto || semValor ? 'warn link' : ''}" ${semFoto || semValor ? `role="button" tabindex="0" data-filtro="pend" title="Listar só as notas sem foto ou sem valor" onclick="Gestor.filtrarNotas('pend')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();Gestor.filtrarNotas('pend')}"` : ''}><span class="cdet-kpi-ico">${semFoto || semValor ? '⚠️' : '✅'}</span><span class="cdet-kpi-lbl">Pendências</span><span class="cdet-kpi-val">${semFoto + semValor}</span><span class="cdet-kpi-sub">${semFoto} sem foto · ${semValor} sem valor</span>${semFoto || semValor ? '<span class="cdet-kpi-ver">Ver quais ›</span>' : ''}</div>
         </div>
@@ -3724,13 +3634,10 @@ Dá para desmarcar uma por uma depois.`,
     abrirCustoFolha,
     pedirCustoFolha,
     fecharCustoFolha,
-    abrirNotasExtras,
-    pedirNotasExtras,
-    fecharNotasExtras,
     abrirFatAjuste,
     fecharFatAjuste,
-    somarExtra,
-    somarExtras,
+    ligarExtras,
+    somaAba,
     eqFiltro,
     eqLimpar,
     eqAba,

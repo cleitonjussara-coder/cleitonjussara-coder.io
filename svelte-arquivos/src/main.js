@@ -23,6 +23,7 @@ let colab = null;
 const FAT = { faturamento: true, nome: 'Faturamento' }; // "colaborador" de mentira: a pasta Faturamento (empresa pagou direto)
 let mes = null;
 let folha = false; // dentro da pasta Folha de pagamento do colaborador (28/11/2026)
+let extrasPasta = false; // dentro da subpasta "Notas extras" do Faturamento (build 687)
 let resumo = null;
 let lista = null;
 /* Busca do ano inteiro, abaixo dos meses de cada pasta (05/11/2026): notas do ano e os filtros de cada tela. Os filtros
@@ -40,6 +41,19 @@ let graficosAbertos = false;
    ficha faz switchView (que busca a lista) e logo depois abrirColab — a lista, chegando atrasada, desenhava por
    cima da pasta já aberta (22/10/2026). */
 let seq = 0;
+
+/* Chave "incluir notas extras" (build 687, 03/12/2026): window.FatExtras (fat-ajuste.js) guarda no aparelho. O resumo, o ZIP, a
+   planilha e o PDF do Faturamento vão com extras=1|0; o resumo guardado vale só para a chave com que veio. */
+const extrasOn = () => !!globalThis.FatExtras?.ligado?.();
+const ext = () => (extrasOn() ? 1 : 0);
+/* resumo.faturamento.extras é {qtd, total} desde o 687 */
+const extrasDe = (x) => ({ qtd: Number(x?.extras?.qtd) || 0, total: Number(x?.extras?.total) || 0 });
+async function buscarResumo() {
+  const e = ext();
+  const r = await dep.sb.arquivos.resumo(ano, e);
+  return { ...r, _ext: e };
+}
+const resumoVale = () => !!resumo && resumo.ano === ano && resumo._ext === ext();
 
 const ini = (n) =>
   (n || '?')
@@ -110,6 +124,9 @@ function mostrar(nivel, dados) {
         graficosAbertos = v;
       },
       onAbrirFolha: abrirFolha,
+      onAbrirExtras: abrirExtras,
+      onAbrirFolhaValores: () => dep.abrirCustoFolha?.(),
+      onLigarExtras: ligarExtras,
       onContarFolha: contarFolha,
       folhaAcoes: {
         onEnviar: enviarFolha,
@@ -133,6 +150,7 @@ async function render() {
   const s = ++seq;
   try {
     if (colab && folha && dep.veFolha?.()) await renderFolha(s);
+    else if (colab?.faturamento && extrasPasta) await renderExtras(s);
     else if (colab && mes) await renderMes(s);
     else if (colab) await renderMeses(s);
     else await renderColabs(s);
@@ -144,7 +162,7 @@ async function render() {
 async function renderColabs(s) {
   dep.voltarRodape(null);
   mostrar('carregando', null);
-  const r = await dep.sb.arquivos.resumo(ano);
+  const r = await buscarResumo();
   if (s !== seq) return; // outra tela já foi pedida
   resumo = r;
   const cs = resumo.colaboradores || [];
@@ -154,12 +172,14 @@ async function renderColabs(s) {
   const semAnexo = cs.reduce((s, c) => s + (c.qtd - c.com_anexo), 0);
 
   const f = resumo.faturamento;
-  /* build 686: o total da pasta já soma folha e notas extras; ano só com folha mostra o total, não "sem notas" */
+  /* build 686: o total da pasta já soma a folha; ano só com folha mostra o total, não "sem notas". Build 687: as notas extras
+     ficam na subpasta delas (fora da contagem) e só somam com a chave ligada (o servidor já manda o total certo) */
+  const fQtd = f ? f.qtd - extrasDe(f).qtd : 0;
   const faturamento = f
     ? {
         sub:
-          f.qtd || f.total
-            ? `${f.qtd} nota${f.qtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}`
+          fQtd || f.total
+            ? `${fQtd} nota${fQtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}`
             : `sem notas em ${ano}`,
       }
     : null;
@@ -224,8 +244,8 @@ async function renderColabs(s) {
 }
 
 async function renderMeses(s) {
-  if (!resumo || resumo.ano !== ano) {
-    const r = await dep.sb.arquivos.resumo(ano);
+  if (!resumoVale()) {
+    const r = await buscarResumo();
     if (s !== seq) return;
     resumo = r;
   }
@@ -246,6 +266,9 @@ async function renderMeses(s) {
   (c.meses || []).forEach((m) => {
     porMes[m.mes] = m;
   });
+  /* na pasta Faturamento as notas extras não entram na contagem: ficam na subpasta "Notas extras" */
+  const qtdDe = (x) => (c.faturamento ? x.qtd - extrasDe(x).qtd : x.qtd);
+  const qtd = qtdDe(c);
   const meses = [];
   for (let m = 1; m <= 12; m++) {
     const d = porMes[m];
@@ -253,7 +276,7 @@ async function renderMeses(s) {
       mes: m,
       nome: dep.MESES[m - 1],
       vazio: !d,
-      qtdTxt: d ? d.qtd + (d.qtd === 1 ? ' nota' : ' notas') : '—',
+      qtdTxt: d ? qtdDe(d) + (qtdDe(d) === 1 ? ' nota' : ' notas') : '—',
       valTxt: d ? brl(d.total) : '',
       alertaTxt: d && d.qtd - d.com_anexo ? `${d.qtd - d.com_anexo} sem anexo` : '',
     });
@@ -261,10 +284,12 @@ async function renderMeses(s) {
   mostrar('meses', {
     veFolha: !c.faturamento && c.role !== 'contabilidade' && !!dep.veFolha?.(),
     cabecalhoTitulo: `📁 ${esc(c.nome || c.email)}`,
-    cabecalhoSub: c.qtd || c.total ? '' : `0 notas em ${ano}`,
-    temNotas: !!c.qtd,
+    cabecalhoSub: qtd || c.total ? '' : `0 notas em ${ano}`,
+    temNotas: !!qtd,
     comAnexo: c.com_anexo,
     ehFaturamento: !!c.faturamento,
+    chaveExtras: extrasOn(),
+    fat: c.faturamento ? cartoesFat(c) : null,
     meses,
     mesesAbertos,
     graficosAbertos,
@@ -275,34 +300,49 @@ async function renderMeses(s) {
     dataMin: `${ano}-01-01`,
     dataMax: `${ano}-12-31`,
     resumoAno:
-      c.qtd || c.total
+      qtd || c.total
         ? {
             totalTxt: brl(c.total),
-            qtd: c.qtd,
+            qtd,
             anexoTxt: !c.qtd
               ? 'sem notas'
               : c.qtd - c.com_anexo
                 ? `${c.qtd - c.com_anexo} sem anexo`
                 : 'todas com anexo',
             temAlerta: !!(c.qtd - c.com_anexo),
-            inclTxt: inclTxt(c.folha, c.extras, c.fora_qtd, c.fora_total),
+            inclTxt: c.faturamento ? inclTxt(c.folha, c.extras, c.fora_qtd, c.fora_total) : '',
           }
         : null,
   });
 }
 
 const FILTRO_VAZIO = { busca: '', cat: '', de: '', ate: '' };
-/* build 686: o que o total da pasta Faturamento traz além das notas, e as notas fora que ele não soma */
+/* build 686: o que o total da pasta Faturamento traz além das notas, e as notas fora que ele não soma. Build 687: as notas
+   extras entram em "inclui" só com a chave ligada; desligada, a frase diz que não somam. */
 function inclTxt(folha, extras, foraQtd, foraTotal) {
   const { brl } = dep;
+  const x = extrasDe({ extras });
   const partes = [];
   if (folha > 0) partes.push(`folha ${brl(folha)}`);
-  if (extras > 0) partes.push(`notas extras ${brl(extras)}`);
+  if (x.total > 0 && extrasOn()) partes.push(`notas extras ${brl(x.total)}`);
   const inclui = partes.length ? `inclui ${partes.join(' · ')}` : '';
+  const semChave = x.total > 0 && !extrasOn() ? `notas extras ${brl(x.total)} não somam (chave desligada)` : '';
   const fora = foraQtd
     ? `${foraQtd} nota${foraQtd === 1 ? '' : 's'} fora do faturamento (${brl(foraTotal || 0)}) não soma${foraQtd === 1 ? '' : 'm'}`
     : '';
-  return [inclui, fora].filter(Boolean).join(' · ');
+  return [inclui, semChave, fora].filter(Boolean).join(' · ');
+}
+/* Cartões da pasta Faturamento do ano (build 687): a folha por linhas (abre a tela da Equipe) e a subpasta Notas extras */
+function cartoesFat(c) {
+  const { brl } = dep;
+  const x = extrasDe(c);
+  const on = extrasOn();
+  return {
+    folhaTxt: Number(c.folha) > 0 ? `folha de ${ano}: ${brl(c.folha)}` : `nenhuma folha lançada em ${ano}`,
+    extrasQtdTxt: x.qtd ? `${x.qtd} nota${x.qtd === 1 ? '' : 's'}` : `nenhuma nota extra em ${ano}`,
+    extrasTotalTxt: x.qtd ? `${brl(x.total)} ${on ? 'no total' : 'não soma (chave desligada)'}` : '',
+    extrasOn: on,
+  };
 }
 const semAcento = (s) =>
   String(s || '')
@@ -356,12 +396,15 @@ async function carregarAno() {
   if (!listaAno) {
     const a = ano,
       pasta = pastaDe(colab);
-    const l = await dep.sb.arquivos.notas(colab.user_id, a, null, colab.faturamento);
+    const l = await dep.sb.arquivos.notas(colab.user_id, a, null, colab.faturamento, ext());
     if (a !== ano || pasta !== pastaDe(colab)) return { grupos: [] };
     listaAno = l;
   }
-  return { grupos: agrupar(listaAno.notas || []) };
+  return { grupos: agrupar(semExtras(listaAno.notas || [])) };
 }
+
+/* a lista normal do Faturamento não mostra as notas extras (build 687): elas ficam na subpasta "Notas extras" */
+const semExtras = (ns) => (colab?.faturamento ? ns.filter((n) => !n.extra) : ns);
 
 function guardarFiltro(f) {
   if (mes) filtroMes = f;
@@ -374,16 +417,16 @@ async function renderMes(s) {
     `‹ ${colab.faturamento ? 'Faturamento' : (colab.nome || 'Meses').split(' ')[0]}`
   );
   mostrar('carregando', null);
-  const l = await dep.sb.arquivos.notas(colab.user_id, ano, mes, colab.faturamento);
+  const l = await dep.sb.arquivos.notas(colab.user_id, ano, mes, colab.faturamento, ext());
   if (s !== seq) return;
   lista = l;
-  const ns = lista.notas || [];
+  const ns = semExtras(lista.notas || []);
   const { brl, esc } = dep;
   /* build 686: na pasta Faturamento o total do mês é o do servidor (o da Planilha): notas menos as fora + folha + notas
      extras que somam. A nota fora continua na lista, riscada, sem somar. */
-  if (colab.faturamento && (!resumo || resumo.ano !== ano)) {
+  if (colab.faturamento && !resumoVale()) {
     try {
-      const r = await dep.sb.arquivos.resumo(ano);
+      const r = await buscarResumo();
       if (s !== seq) return;
       resumo = r;
     } catch {
@@ -426,6 +469,7 @@ async function renderMes(s) {
     recolher,
     relatorios: !!colab.faturamento && recolher,
     ehFaturamento: !!colab.faturamento,
+    chaveExtras: extrasOn(),
     abertas: abertasMes,
     graficosAbertos,
     resumo: comResumo
@@ -479,6 +523,7 @@ function abrirFaturamento() {
   colab = FAT;
   mes = null;
   folha = false;
+  extrasPasta = false;
   mesesAbertos = false;
   graficosAbertos = false;
   limparBuscas();
@@ -488,6 +533,7 @@ function abrirColab(id) {
   colab = (resumo?.colaboradores || []).find((c) => c.user_id === id) || { user_id: id };
   mes = null;
   folha = false;
+  extrasPasta = false;
   mesesAbertos = false;
   graficosAbertos = false;
   limparBuscas();
@@ -501,6 +547,7 @@ function abrirMes(m) {
 }
 function voltarMeses() {
   folha = false;
+  extrasPasta = false;
   mes = null;
   lista = null;
   filtroMes = null;
@@ -511,9 +558,65 @@ function voltarColabs() {
   colab = null;
   mes = null;
   folha = false;
+  extrasPasta = false;
   lista = null;
   limparBuscas();
   render();
+}
+
+/* ── Notas extras do Faturamento (build 687, 03/12/2026) ───────────
+   Subpasta do Faturamento do ano: as notas marcadas nota_extra, por categoria, com os arquivos (abrem e baixam como as outras).
+   O total só soma no faturamento com a chave ligada; desligada aparece em cinza, como informação. A extra marcada "fora"
+   fica riscada e nunca soma. */
+function abrirExtras() {
+  extrasPasta = true;
+  mes = null;
+  render();
+}
+function ligarExtras(b) {
+  globalThis.FatExtras?.ligar(!!b);
+  resumo = null; // o total do servidor muda com a chave
+  lista = null;
+  render();
+}
+async function renderExtras(s) {
+  dep.voltarRodape('Arquivos.voltarMeses()', '‹ Faturamento');
+  mostrar('carregando', null);
+  if (!listaAno) {
+    const l = await dep.sb.arquivos.notas(colab.user_id, ano, null, true, ext());
+    if (s !== seq) return;
+    listaAno = l;
+  }
+  if (!resumoVale()) {
+    try {
+      const r = await buscarResumo();
+      if (s !== seq) return;
+      resumo = r;
+    } catch {
+      /* sem o resumo, soma a lista */
+    }
+  }
+  const { brl } = dep;
+  const ns = (listaAno.notas || []).filter((n) => n.extra);
+  const grupos = agrupar(ns).map((g) => {
+    const soma = g.itens.reduce((t, n) => t + n.conta, 0);
+    return { ...g, resumoTxt: `${g.itens.length} nota${g.itens.length === 1 ? '' : 's'} · ${brl(soma)}` };
+  });
+  const somaLista = ns.reduce((t, n) => t + (n.fora ? 0 : Number(n.valor) || 0), 0);
+  const doResumo = resumo?.faturamento ? extrasDe(resumo.faturamento) : null;
+  const on = extrasOn();
+  const total = doResumo ? doResumo.total : somaLista;
+  mostrar('extras', {
+    cabecalhoTitulo: `⭐ Notas extras · ${ano}`,
+    cabecalhoSub: `${ns.length} nota${ns.length === 1 ? '' : 's'} · ${ns.filter((n) => n.foto_path).length} com anexo`,
+    grupos,
+    temNotas: !!ns.length,
+    totalTxt: brl(total),
+    extrasOn: on,
+    chaveExtras: on,
+    acoes: true,
+    podeExcluir: !!dep.podeExcluir?.(),
+  });
 }
 
 /* ── Folha de pagamento (28/11/2026) ─────────────────────────── */
@@ -529,7 +632,7 @@ async function renderFolha(s) {
   mostrar('carregando', null);
   if (!colab.nome) {
     // chegou direto pela ficha ou pela volta de outra tela
-    resumo = resumo && resumo.ano === ano ? resumo : await dep.sb.arquivos.resumo(ano);
+    resumo = resumoVale() ? resumo : await buscarResumo();
     colab = (resumo.colaboradores || []).find((c) => c.user_id === colab.user_id) || colab;
   }
   const r = await dep.sb.folha.listar(colab.user_id, ano);
@@ -669,7 +772,7 @@ async function baixarZip(m) {
   }
   dep.setLoading(true, m ? `Montando o ZIP de ${dep.MESES_LONGO[m]}…` : `Montando o ZIP de ${ano} (pode levar 1 min)…`);
   try {
-    const blob = await dep.sb.arquivos.zip(colab.user_id, ano, m, colab.faturamento);
+    const blob = await dep.sb.arquivos.zip(colab.user_id, ano, m, colab.faturamento, ext());
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const nome = (colab.pasta || colab.nome || 'colaborador').replace(/[^A-Za-z0-9_-]+/g, '_');
@@ -746,7 +849,7 @@ async function baixarPlanilhaFat() {
   }
   dep.setLoading(true, `Gerando a Planilha de Faturamento de ${ano}…`);
   try {
-    const blob = await dep.sb.relatorio.faturamento(ano, null, 'xlsx');
+    const blob = await dep.sb.relatorio.faturamento(ano, null, 'xlsx', ext());
     _salvarBlob(blob, `Planilha_Faturamento_${ano}.xlsx`);
     dep.toast(`Planilha pronta (${(blob.size / 1024 / 1024).toFixed(1)} MB) ✅`);
   } catch (e) {
@@ -764,7 +867,7 @@ async function baixarRelatorioFat(formato) {
   }
   dep.setLoading(true, `Gerando o relatório de ${dep.MESES_LONGO[mes]}…`);
   try {
-    const blob = await dep.sb.relatorio.faturamento(ano, mes, formato);
+    const blob = await dep.sb.relatorio.faturamento(ano, mes, formato, ext());
     _salvarBlob(blob, `Relatorio_Faturamento_${ano}-${String(mes).padStart(2, '0')}.${formato}`);
     dep.toast('Relatório pronto ✅');
   } catch (e) {
@@ -776,6 +879,7 @@ async function baixarRelatorioFat(formato) {
 
 function reset() {
   folha = false;
+  extrasPasta = false;
   colab = null;
   mes = null;
   lista = null;
@@ -787,13 +891,14 @@ function reset() {
 /* Voltar para Arquivos reabre a pasta e o mês onde a pessoa estava (07/11/2026, pedido do Cleiton: "voltando para início da
    aba"). switchView() guarda isto ao sair e devolve ao voltar, antes de montar. */
 function estado() {
-  return { colab, mes, folha, ano, mesesAbertos, graficosAbertos };
+  return { colab, mes, folha, extrasPasta, ano, mesesAbertos, graficosAbertos };
 }
 function restaurar(e) {
   if (!e) return;
   colab = e.colab || null;
   mes = e.mes || null;
   folha = !!e.folha;
+  extrasPasta = !!e.extrasPasta;
   lista = null;
   if (e.ano) ano = e.ano;
   mesesAbertos = !!e.mesesAbertos;

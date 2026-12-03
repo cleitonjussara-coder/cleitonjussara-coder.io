@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Cliente da API: folha por linhas (build 687), notas extras e notas fora do faturamento (01/12/2026).
+// Cliente da API: folha por linhas (build 687), chave das notas extras e soma total (build 687) e notas fora do
+// faturamento (01/12/2026).
 //   node scripts/testar-api-folha-extras.js
 const fs = require('fs'),
   path = require('path'),
@@ -36,6 +37,7 @@ const ctx = {
       headers: { get: () => 'application/json' },
       json: async () => ({}),
       text: async () => '{}',
+      blob: async () => ({ size: 1 }),
     };
   },
 };
@@ -74,22 +76,69 @@ const confere = (ok, msg) => {
     valor: 6,
   });
   await caso('folhaLancamentos.apagar', () => API.folhaLancamentos.apagar('x1'), 'DELETE', '/folha/x1');
-  await caso('notasExtras.ano', () => API.notasExtras.ano(2026), 'GET', '/notas-extras?ano=2026');
+  confere(!('notasExtras' in API), 'notasExtras (notas digitadas do 686) removido');
   await caso(
-    'notasExtras.criar',
-    () => API.notasExtras.criar({ data: '2026-03-01', valor: 5 }),
-    'POST',
-    '/notas-extras',
-    { data: '2026-03-01', valor: 5 }
+    'arquivos.somaTotal',
+    () => API.arquivos.somaTotal(2026, true),
+    'GET',
+    '/arquivos/soma-total?ano=2026&extras=1'
   );
-  await caso('notasExtras.editar', () => API.notasExtras.editar(7, { valor: 6 }), 'PUT', '/notas-extras/7', {
-    valor: 6,
-  });
-  await caso('notasExtras.apagar', () => API.notasExtras.apagar(7), 'DELETE', '/notas-extras/7');
-  await caso('notasExtras.soma', () => API.notasExtras.soma([1, 2], true), 'PUT', '/notas-extras/soma', {
-    ids: [1, 2],
-    soma: true,
-  });
+  await caso(
+    'arquivos.resumo extras=0',
+    () => API.arquivos.resumo(2026, false),
+    'GET',
+    '/arquivos/resumo?ano=2026&extras=0'
+  );
+  await caso(
+    'arquivos.resumo sem a chave no aparelho',
+    () => API.arquivos.resumo(2026),
+    'GET',
+    '/arquivos/resumo?ano=2026&extras=0'
+  );
+  ctx.FatExtras = { ligado: () => true, ligar: () => true };
+  await caso(
+    'arquivos.resumo segue a chave',
+    () => API.arquivos.resumo(2026),
+    'GET',
+    '/arquivos/resumo?ano=2026&extras=1'
+  );
+  await caso(
+    'arquivos.somaTotal segue a chave',
+    () => API.arquivos.somaTotal(2026),
+    'GET',
+    '/arquivos/soma-total?ano=2026&extras=1'
+  );
+  await caso(
+    'arquivos.notas do Faturamento',
+    () => API.arquivos.notas(null, 2026, 3, true),
+    'GET',
+    '/arquivos/notas?ano=2026&mes=3&faturamento=1&extras=1'
+  );
+  await caso(
+    'arquivos.notas de colaborador (sem extras)',
+    () => API.arquivos.notas('u1', 2026, null, false),
+    'GET',
+    '/arquivos/notas?user_id=u1&ano=2026'
+  );
+  await caso(
+    'arquivos.zip do Faturamento',
+    () => API.arquivos.zip(null, 2026, 3, true, false),
+    'GET',
+    '/arquivos/zip?ano=2026&mes=3&faturamento=1&extras=0'
+  );
+  await caso(
+    'relatorio.faturamento (PDF do mês)',
+    () => API.relatorio.faturamento(2026, 3, undefined, false),
+    'GET',
+    '/relatorio/faturamento?ano=2026&mes=3&extras=0'
+  );
+  await caso(
+    'relatorio.faturamento (planilha segue a chave)',
+    () => API.relatorio.faturamento(2026, null, 'xlsx'),
+    'GET',
+    '/relatorio/faturamento?ano=2026&formato=xlsx&extras=1'
+  );
+  delete ctx.FatExtras;
   await caso('faturamentoFora.lista', () => API.faturamentoFora.lista(), 'GET', '/faturamento/fora');
   await caso('faturamentoFora.marcar', () => API.faturamentoFora.marcar(['a'], true), 'PUT', '/faturamento/fora', {
     ids: ['a'],

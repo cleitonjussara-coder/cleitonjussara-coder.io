@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Faturamento do Resumo da Equipe (build 686, 01/12/2026): notas (menos as marcadas "fora") + total da folha + notas extras
-// marcadas para somar; tela "Ajustar" (fat-ajuste.js) que escolhe quais notas contam.
+// Faturamento do Resumo da Equipe (build 686, 01/12/2026; build 687: folha por linhas): notas (menos as marcadas "fora") +
+// folha; tela "Ajustar" (fat-ajuste.js) que escolhe quais notas contam. As notas extras (nota_extra) têm teste próprio
+// (testar-notas-extras.js).
 //   node scripts/testar-fat-ajuste.js
-// Roda gestor.js, custo-folha.js, notas-extras.js e fat-ajuste.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
+// Roda gestor.js, custo-folha.js e fat-ajuste.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
 const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
@@ -20,7 +21,7 @@ const confere = (ok, msg) => {
   if (!ok) falhas++;
 };
 
-const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'dangerously' });
+const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'dangerously', url: 'http://localhost/' });
 const w = dom.window;
 w.eval(`
   var MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -35,7 +36,6 @@ w.eval(`
 `);
 w.eval(fonteCategorias);
 w.eval(ler('custo-folha.js'));
-w.eval(ler('notas-extras.js'));
 w.eval(ler('fat-ajuste.js'));
 w.eval(ler('gestor.js') + ';window.Gestor = Gestor;');
 const G = w.Gestor;
@@ -70,28 +70,12 @@ const todas = [
   nota('n3', 'b', 3, 200, 'Alimentação'),
   nota('n4', 'a', 2, 80, 'Abastecimento'),
 ];
-const nx = (id, data, categoria, valor, soma) => ({
-  id,
-  data,
-  mes: Number(data.slice(5, 7)),
-  descricao: 'Extra ' + id,
-  categoria,
-  valor,
-  soma_faturamento: soma,
-});
-
 let folha = [
   { mes: 3, valor: 1500 },
   { mes: 2, valor: 1600.5 },
 ];
-let extras = [
-  nx(1, '2026-03-05', 'alimentacao', 50, true),
-  nx(2, '2026-03-08', 'outros', 70, false),
-  nx(3, '2026-02-10', 'outros', 30, true),
-];
 let fora = ['n3', 'apagada-depois']; // a segunda nota foi apagada depois de marcada
-let falhaFora = false,
-  falhaExtras = false;
+let falhaFora = false;
 const chamadas = [];
 const sb = {
   notas: {
@@ -106,17 +90,6 @@ const sb = {
     ano: async (ano) => ({
       lancamentos: ano === 2026 ? folha.map((x) => ({ id: 'f' + x.mes, ano, descricao: null, ...x })) : [],
     }),
-  },
-  notasExtras: {
-    ano: async (ano) => {
-      if (falhaExtras) throw new Error('sem servidor');
-      return extras.filter((n) => n.data.startsWith(String(ano))).map((n) => ({ ...n }));
-    },
-    soma: async (ids, soma) => {
-      chamadas.push(['soma', [...ids], soma]);
-      extras = extras.map((n) => (ids.includes(n.id) ? { ...n, soma_faturamento: soma } : n));
-      return extras.map((n) => ({ ...n }));
-    },
   },
   faturamentoFora: {
     lista: async () => {
@@ -160,22 +133,15 @@ const mudar = (sel, v) => {
 (async () => {
   console.log('Total do Resumo');
   await carregar();
-  // notas 100 + 40 + 200, menos a n3 (fora) = 140; folha 1500; extra 1 (soma) 50; extra 2 (não soma) fica de fora
-  confere(hero() === dinheiro(140 + 1500 + 50), `total = notas − fora + folha + extras que somam (${hero()})`);
-  confere(
-    el.querySelector('.cf-parcela:not(.nx-parcela) b')?.textContent === dinheiro(1500),
-    'parcela da folha separada'
-  );
-  confere(
-    el.querySelector('.nx-parcela b')?.textContent === dinheiro(50),
-    'parcela das notas extras separada (só a que soma)'
-  );
+  // notas 100 + 40 + 200, menos a n3 (fora) = 140; folha 1500
+  confere(hero() === dinheiro(140 + 1500), `total = notas − fora + folha (${hero()})`);
+  confere(el.querySelector('.cf-parcela b')?.textContent === dinheiro(1500), 'parcela da folha separada');
   confere(
     el.querySelector('.fat-fora-txt')?.textContent === `1 nota fora do faturamento (${dinheiro(200)})`,
     'cartão mostra a nota fora e o valor dela (a apagada não conta)'
   );
   confere(!!el.querySelector('.fat-ajustar'), 'botão Ajustar');
-  confere(perto(somaCats(), 1690), `Por categoria fecha com o total (${somaCats()})`);
+  confere(perto(somaCats(), 1640), `Por categoria fecha com o total (${somaCats()})`);
   confere(perto(somaRank(), 140), `ranking soma só as notas que contam (${somaRank()})`);
   confere(
     ![...el.querySelectorAll('.db-rank-name')].some((e) => e.textContent.includes('Bia')),
@@ -185,28 +151,19 @@ const mudar = (sel, v) => {
 
   console.log('Filtros');
   G.eqFiltro('cat', 'alimentacao');
-  confere(
-    hero() === dinheiro(50),
-    `categoria Alimentação: nota fora sai, extra da categoria entra, folha sai (${hero()})`
-  );
-  const alim = [...el.querySelectorAll('.eqp-cat')].find((b) => b.textContent.includes('Alimentação'));
-  confere(alim && valorDe(alim.querySelector('b').textContent) === 50, 'linha da categoria bate com o total filtrado');
-  confere(
-    !el.querySelector('.cf-parcela:not(.nx-parcela)') &&
-      el.querySelector('.nx-parcela b')?.textContent === dinheiro(50),
-    'categoria: sem a parcela da folha, com a da extra da categoria'
-  );
+  confere(hero() === dinheiro(0), `categoria Alimentação: nota fora sai, folha sai (${hero()})`);
+  confere(!el.querySelector('.cf-parcela'), 'categoria: sem a parcela da folha');
   G.eqLimpar();
   G.eqFiltro('cat', 'abastecimento');
   confere(
-    hero() === dinheiro(140) && !el.querySelector('.nx-parcela'),
+    hero() === dinheiro(140) && !el.querySelector('.cf-parcela'),
     `categoria Abastecimento: só as notas (${hero()})`
   );
   G.eqLimpar();
   G.eqFiltro('colab', 'a');
   confere(
-    hero() === dinheiro(140) && !el.querySelector('.cf-parcela') && !el.querySelector('.nx-parcela'),
-    `filtro de pessoa: folha e extras ficam fora (${hero()})`
+    hero() === dinheiro(140) && !el.querySelector('.cf-parcela'),
+    `filtro de pessoa: folha fica fora (${hero()})`
   );
   confere(perto(somaCats(), 140), 'categorias com filtro de pessoa batem com o total');
   G.eqLimpar();
@@ -214,14 +171,11 @@ const mudar = (sel, v) => {
   confere(hero() === dinheiro(0) && !el.querySelector('.cf-parcela'), 'filtro de regime: folha fora');
   G.eqLimpar();
   G.eqFiltro('pag', 'colab');
-  confere(
-    hero() === dinheiro(100) && !el.querySelector('.nx-parcela'),
-    `Colaboradores: sem folha e sem extras (${hero()})`
-  );
+  confere(hero() === dinheiro(100) && !el.querySelector('.cf-parcela'), `Colaboradores: sem folha (${hero()})`);
   G.eqLimpar();
   G.eqFiltro('modo', 'anual');
-  confere(hero() === dinheiro(220 + 3100.5 + 80), `ano: notas − fora + folhas + extras que somam (${hero()})`);
-  confere(perto(somaCats(), 220 + 3100.5 + 80), 'ano: categorias fecham com o total');
+  confere(hero() === dinheiro(220 + 3100.5), `ano: notas − fora + folhas (${hero()})`);
+  confere(perto(somaCats(), 220 + 3100.5), 'ano: categorias fecham com o total');
   G.eqFiltro('modo', 'mensal');
 
   console.log('Mês sem folha');
@@ -229,26 +183,6 @@ const mudar = (sel, v) => {
   confere(hero() === dinheiro(0) && !texto().includes('NaN'), `mês vazio mostra 0 e nunca NaN (${hero()})`);
   confere(!texto().includes('nota fora do faturamento'), 'sem nota fora, sem a frase');
   await carregar();
-
-  console.log('Notas extras no fechamento');
-  const caixa = (id) => el.querySelector(`input.fat-nx[data-id="${id}"]`);
-  confere(
-    caixa(1)?.checked === true && caixa(2)?.checked === false && !caixa(3),
-    'lista as extras do mês com a marca de soma'
-  );
-  caixa(2).checked = true;
-  caixa(2).dispatchEvent(new w.Event('change', { bubbles: true }));
-  await espera();
-  confere(JSON.stringify(chamadas.pop()) === JSON.stringify(['soma', [2], true]), 'marcar manda soma([id], true)');
-  confere(hero() === dinheiro(140 + 1500 + 120), `extra marcada entra no total (${hero()})`);
-  el.querySelector('.fat-nx-nenhuma').click();
-  await espera();
-  confere(JSON.stringify(chamadas.pop()) === JSON.stringify(['soma', [1, 2], false]), 'desmarcar todas em lote');
-  confere(hero() === dinheiro(140 + 1500), `sem extras somando (${hero()})`);
-  caixa(1).checked = true;
-  caixa(1).dispatchEvent(new w.Event('change', { bubbles: true }));
-  await espera();
-  chamadas.length = 0;
 
   console.log('Tela Ajustar');
   el.querySelector('.fat-ajustar').click();
@@ -280,7 +214,7 @@ const mudar = (sel, v) => {
   await espera();
   confere(JSON.stringify(chamadas.pop()) === JSON.stringify(['fora', ['n3'], false]), 'pôr de volta');
   el.querySelector('.fa-voltar').click();
-  confere(hero() === dinheiro(200 + 1500 + 50), `depois de salvar o Resumo recalcula (${hero()})`);
+  confere(hero() === dinheiro(200 + 1500), `depois de salvar o Resumo recalcula (${hero()})`);
   confere(texto().includes('2 notas fora do faturamento'), 'contagem nova');
 
   console.log('Lotes de até 500');
@@ -397,7 +331,7 @@ const mudar = (sel, v) => {
         ')'
     );
     confere(
-      hero() === dinheiro(100 + 40 + 20.008 + 200 + 1500 + 50),
+      hero() === dinheiro(100 + 40 + 20.008 + 200 + 1500),
       'total soma as mesmas parcelas sem arredondar (' + hero() + ')'
     );
     todas.length = antes;
@@ -406,14 +340,11 @@ const mudar = (sel, v) => {
   console.log('Falha ao carregar');
   G.reset();
   falhaFora = true;
-  falhaExtras = true;
   await carregar();
-  confere(
-    texto().includes('notas fora do faturamento não carregaram') && texto().includes('notas extras não carregaram'),
-    'avisa o que não carregou'
-  );
-  confere(!el.querySelector('.fat-ajustar') && !el.querySelector('input.fat-nx'), 'não deixa editar o que não viu');
-  confere(hero() === dinheiro(340 + 1500), `total sem a marca de fora e sem extras (${hero()})`);
+  confere(texto().includes('notas fora do faturamento não carregaram'), 'avisa o que não carregou');
+  confere(!el.querySelector('.fat-ajustar'), 'não deixa editar o que não viu');
+  confere(hero() === dinheiro(340 + 1500), `total sem a marca de fora (${hero()})`);
+  confere(!/notas extras não carregaram/.test(texto()), 'sem o aviso das notas extras digitadas (686)');
   G.abrirFatAjuste?.();
   confere(!el.querySelector('.fa-item'), 'tela Ajustar não abre sem a lista de fora');
 

@@ -37,6 +37,9 @@
     mesesCurtos = [],
     onGraficosAbertos = () => {},
     onAbrirFolha = () => {},
+    onAbrirExtras = () => {},
+    onAbrirFolhaValores = () => {},
+    onLigarExtras = () => {},
     onContarFolha = null,
     folhaAcoes = {},
   } = $props();
@@ -313,6 +316,22 @@
   {/if}
 {/snippet}
 
+{#snippet chaveExtras()}
+  <label class="fx-chave-l arq-fx">
+    <input
+      type="checkbox"
+      class="fx-chave"
+      checked={!!dados.chaveExtras}
+      onchange={(e) => onLigarExtras(e.currentTarget.checked)}
+    />
+    <span
+      ><b>⭐ Incluir notas extras</b><small
+        >Fica guardado neste aparelho. Vale para os totais, a planilha, o PDF e o ZIP.</small
+      ></span
+    >
+  </label>
+{/snippet}
+
 {#snippet cabecalho(titulo, sub)}
   <div class="arq-hd">
     <div class="mes-nav" style="margin-left:auto">
@@ -457,6 +476,30 @@
         <span class="arq-seta">›</span>
       </button>
     {/if}
+    {#if dados.fat}
+      {@render chaveExtras()}
+      <button class="arq-colab arq-folha-card arq-fat-folha" onclick={onAbrirFolhaValores}>
+        <div class="arq-folha-ico">💼</div>
+        <div class="arq-colab-txt">
+          <div class="arq-colab-nome">Folha de pagamento (valores)</div>
+          <div class="arq-colab-sub">{dados.fat.folhaTxt}</div>
+          <span class="arq-folha-cad">quanto a empresa pagou por mês (13º, férias) · não são os holerites</span>
+        </div>
+        <span class="arq-seta">›</span>
+      </button>
+      <button class="arq-colab arq-folha-card arq-fat-extras" onclick={onAbrirExtras}>
+        <div class="arq-folha-ico">⭐</div>
+        <div class="arq-colab-txt">
+          <div class="arq-colab-nome">Notas extras</div>
+          <div class="arq-colab-sub">
+            {dados.fat.extrasQtdTxt}{#if dados.fat.extrasTotalTxt}{' · '}<span
+                class={dados.fat.extrasOn ? '' : 'arq-off'}>{dados.fat.extrasTotalTxt}</span
+              >{/if}
+          </div>
+        </div>
+        <span class="arq-seta">›</span>
+      </button>
+    {/if}
     {#if dados.resumoAno}
       <div class="arq-kpis">
         <div class="arq-kpi arq-kpi-total"><small>Total do ano</small><b>{dados.resumoAno.totalTxt}</b></div>
@@ -517,6 +560,23 @@
       {/if}
     {/if}
   </div>
+{:else if nivel === 'extras'}
+  <div class="db-container">
+    {@render cabecalho(dados.cabecalhoTitulo, dados.cabecalhoSub)}
+    {@render chaveExtras()}
+    <div class="db-card arq-extras-total {dados.extrasOn ? '' : 'arq-off'}">
+      <small>Total das notas extras</small><b>{dados.totalTxt}</b>
+      <span
+        >{dados.extrasOn ? 'soma no faturamento (chave ligada)' : 'não soma no faturamento: a chave está desligada'} · as
+        marcadas "fora" nunca somam</span
+      >
+    </div>
+    {#if dados.temNotas}
+      {@render lista(dados.grupos)}
+    {:else}
+      <div class="db-card" style="text-align:center;color:var(--text2)">Nenhuma nota extra em {ano}.</div>
+    {/if}
+  </div>
 {:else if nivel === 'folha'}
   <div class="db-container">
     {@render cabecalho('💼 Folha de pagamento', dados.cabecalhoSub)}
@@ -539,6 +599,7 @@
       </div>
       {#if dados.resumo.inclTxt}<div class="arq-incl">{dados.resumo.inclTxt}</div>{/if}
     {/if}
+    {#if dados.ehFaturamento}{@render chaveExtras()}{/if}
     {#if dados.temNotas}
       {@render graficos('mes', meses[dados.mes - 1])}
       {@render filtros('Buscar nas notas do mês')}
