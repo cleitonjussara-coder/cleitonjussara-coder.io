@@ -1371,6 +1371,11 @@
         font-size: 12.5px;
         color: var(--text2);
       }
+      /* build 693: fornecedor lido sem espaço ("COMERCIALDECOMBUSTIVEIS...") passava da borda a 320 px */
+      .lote-conf-campo b {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
       .lote-conf-arq {
         font-weight: 400;
         font-size: 13.5px;
@@ -1379,7 +1384,9 @@
       }
       .lote-conf-grade {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        /* build 693: lado a lado só se cada campo tiver 150 px (a data com o ícone do calendário não cabia em 141 px a
+           320 px e cortava); abaixo disso, um embaixo do outro */
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
         gap: 10px;
       }
       .lote-conf-grade label {
