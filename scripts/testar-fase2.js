@@ -277,6 +277,21 @@ async function parteRevisao() {
     'depois do formulário, a revisão volta'
   );
 
+  /* 03/12/2026: formulário que sumiu sem passar pelo fecharFormNota deixava a revisão presa em "corrigindo", com todos os
+     botões mudos, até o ✕ não encerrava */
+  const S = revisao();
+  await S.w.verFoto('a');
+  await pausa();
+  S.botao('corrigir').click();
+  await pausa();
+  await S.w.verFoto('a');
+  await pausa();
+  S.botao('prox').click();
+  await pausa();
+  confere(!S.w.Revisao.corrigindo() && /Nota 2 de 3/.test(S.t()), 'correção abandonada: Próxima volta a funcionar');
+  S.botao('corrigir').click();
+  confere(S.chamadas() === 'editar:a,editar:b', 'e Corrigir também');
+
   const P = revisao({ papel: 'colaborador' });
   await P.w.verFoto('a');
   await pausa();
