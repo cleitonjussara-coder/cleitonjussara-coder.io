@@ -694,9 +694,12 @@ globalThis.API = (() => {
      linhas por mês (13º, férias). Fica fora de `folha` acima, que é a pasta de holerites (e já tem um `apagar`). */
   const folhaLancamentos = {
     ano: (ano) => req('GET', '/folha', { query: { ano } }), // { lancamentos: [{ id, ano, mes, descricao, valor, data_pagamento }] }
-    criar: (body) => req('POST', '/folha', { body }), // devolve a linha criada
+    criar: (body) => req('POST', '/folha', { body }), // devolve a linha criada; body.id (UUID do app) repetido devolve a existente (build 693)
     editar: (id, body) => req('PUT', `/folha/${encodeURIComponent(id)}`, { body }), // devolve a linha
     apagar: (id) => req('DELETE', `/folha/${encodeURIComponent(id)}`),
+    /* build 693: apagar é lógico; o histórico diz quem criou/alterou/apagou e a linha apagada volta pelo restaurar */
+    historico: (ano) => req('GET', '/folha/historico', { query: { ano } }), // { ano, historico: [...] }
+    restaurar: (id) => req('POST', `/folha/${encodeURIComponent(id)}/restaurar`), // devolve a linha
   };
 
   /* Notas fora do faturamento (01/12/2026): lista de ids e marcação em lote. */

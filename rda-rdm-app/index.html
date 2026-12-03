@@ -3988,6 +3988,47 @@
       .cf-erro:empty {
         display: none;
       }
+      /* histórico da folha (693): botão discreto no topo e lista de ações; quebra a linha a 320 px */
+      #app-content .cf-historico {
+        float: right;
+        min-height: 44px;
+        padding: 0 10px;
+        margin: 0 0 0 8px;
+        border: 0;
+        background: none;
+        color: var(--text2);
+        font: inherit;
+        font-size: 14px;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      .cf-hist-item {
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        margin-top: 8px;
+        padding-top: 8px;
+        overflow-wrap: anywhere;
+      }
+      .cf-hist-topo {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 10px;
+      }
+      .cf-hist-val {
+        margin-top: 4px;
+        font-size: 14px;
+      }
+      .cf-hist-exclusao .cf-hist-topo b {
+        color: #ff8a8a;
+      }
+      .cf-hist-item [data-cf-restaurar] {
+        min-height: 44px;
+        margin-top: 8px;
+      }
+      #app-content .cf-hist-fechar {
+        margin-left: auto;
+        min-height: 44px;
+      }
       .cf-form-btns {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

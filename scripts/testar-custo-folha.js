@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Folha de pagamento por linhas (build 687, 03/12/2026; no 686 era um total por mês): várias folhas no mesmo mês
 // (novembro e dezembro têm o 13º), inserir, editar e apagar, e a soma do mês no Resumo da Equipe.
+// Build 693: o app gera o id da linha nova e o reutiliza nas novas tentativas (salvar duas vezes não duplica), e a tela
+// tem o "🕓 Histórico" (quem criou, alterou e apagou) com "Restaurar" para a linha apagada por engano.
 //   node scripts/testar-custo-folha.js
 // Roda gestor.js e custo-folha.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
 const fs = require('fs');
@@ -88,7 +90,16 @@ let banco = [
 ];
 let falhaCarga = false,
   falhaGravar = false,
+  caiDepoisDeGravar = false, // o servidor grava e a resposta se perde (a internet cai no meio)
   novoId = 0;
+let apagadas = [];
+let historico = [];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const semId = (c) => {
+  const x = copia(c);
+  delete x.id;
+  return x;
+};
 const chamadas = [];
 const copia = (x) => JSON.parse(JSON.stringify(x));
 const sb = {
@@ -109,8 +120,15 @@ const sb = {
     criar: async (corpo) => {
       chamadas.push(['criar', copia(corpo)]);
       if (falhaGravar) throw new Error('caiu a rede');
-      const l = { id: 'novo' + ++novoId, descricao: null, data_pagamento: null, ...copia(corpo) };
+      /* como o servidor (build 693): id repetido devolve a linha que existe, sem trocar nada */
+      const ja = corpo.id && banco.find((x) => x.id === corpo.id);
+      if (ja) return copia(ja);
+      const l = { descricao: null, data_pagamento: null, ...copia(corpo), id: corpo.id || 'novo' + ++novoId };
       banco.push(l);
+      if (caiDepoisDeGravar) {
+        caiDepoisDeGravar = false;
+        throw new Error('Sem conexão com o servidor');
+      }
       return copia(l);
     },
     editar: async (id, corpo) => {
@@ -123,8 +141,22 @@ const sb = {
     apagar: async (id) => {
       chamadas.push(['apagar', id]);
       if (falhaGravar) throw new Error('caiu a rede');
+      apagadas.push(banco.find((x) => x.id === id));
       banco = banco.filter((x) => x.id !== id);
       return { ok: true };
+    },
+    historico: async (ano) => {
+      chamadas.push(['historico', ano]);
+      if (falhaCarga) throw new Error('sem servidor');
+      return { ano, historico: copia(historico) };
+    },
+    restaurar: async (id) => {
+      chamadas.push(['restaurar', id]);
+      if (falhaGravar) throw new Error('caiu a rede');
+      const l = apagadas.find((x) => x.id === id);
+      apagadas = apagadas.filter((x) => x.id !== id);
+      banco.push(l);
+      return copia(l);
     },
   },
 };
@@ -235,13 +267,18 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   salvar();
   await espera();
   confere(
-    JSON.stringify(gravacoes()[0]) ===
-      JSON.stringify([
-        'criar',
-        { ano: 2026, mes: 12, descricao: '2ª parcela do 13º', valor: 2500.25, data_pagamento: '2026-12-20' },
-      ]),
+    gravacoes()[0][0] === 'criar' &&
+      JSON.stringify(semId(gravacoes()[0][1])) ===
+        JSON.stringify({
+          ano: 2026,
+          mes: 12,
+          descricao: '2ª parcela do 13º',
+          valor: 2500.25,
+          data_pagamento: '2026-12-20',
+        }),
     'inserir chama criar com mês, descrição livre, valor e data: ' + JSON.stringify(gravacoes()[0])
   );
+  confere(UUID.test(gravacoes()[0][1].id), 'a linha nova leva o id (UUID) gerado no app: ' + gravacoes()[0][1].id);
   confere(
     !el.querySelector('.cf-form') && itens(12).length === 1,
     'salvou: formulário fecha e dezembro mostra a linha'
@@ -254,9 +291,13 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   salvar();
   await espera();
   confere(
-    JSON.stringify(gravacoes()[1][1]) ===
+    JSON.stringify(semId(gravacoes()[1][1])) ===
       JSON.stringify({ ano: 2026, mes: 3, descricao: '<b>Férias</b>', valor: 300, data_pagamento: null }),
     'sem data de pagamento vai null: ' + JSON.stringify(gravacoes()[1][1])
+  );
+  confere(
+    UUID.test(gravacoes()[1][1].id) && gravacoes()[1][1].id !== gravacoes()[0][1].id,
+    'cada formulário novo tem o seu id'
   );
   confere(
     !mesEl(3).querySelector('b b') && texto(mesEl(3)).includes('<b>Férias</b>'),
@@ -309,6 +350,50 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   salvar();
   await espera();
   confere(itens(7).length === 1 && !el.querySelector('.cf-form'), 'tentou de novo e gravou');
+  const julho = gravacoes().filter((c) => c[0] === 'criar' && c[1].mes === 7);
+  confere(
+    julho.length === 2 && UUID.test(julho[0][1].id) && julho[0][1].id === julho[1][1].id,
+    'a nova tentativa reutiliza o mesmo id'
+  );
+
+  console.log('Salvar duas vezes quando a internet cai depois de gravar (build 693)');
+  el.querySelector('.cf-inserir').click();
+  preencher({ mes: '8', descricao: 'Folha de agosto', valor: '3.000' });
+  caiDepoisDeGravar = true;
+  salvar();
+  await espera();
+  confere(
+    !!el.querySelector('.cf-form') && texto().includes('continua na tela'),
+    'a resposta se perdeu: o formulário fica'
+  );
+  salvar();
+  await espera();
+  const agosto = gravacoes().filter((c) => c[0] === 'criar' && c[1].mes === 8);
+  confere(agosto.length === 2 && agosto[0][1].id === agosto[1][1].id, 'tentou de novo com o mesmo id');
+  confere(
+    banco.filter((l) => l.mes === 8).length === 1 && itens(8).length === 1 && !el.querySelector('.cf-form'),
+    'uma linha só em agosto (sem duplicar), e o formulário fecha'
+  );
+
+  console.log('Mesmo id com dados diferentes vira edição (build 693)');
+  el.querySelector('.cf-inserir').click();
+  preencher({ mes: '9', valor: '100' });
+  caiDepoisDeGravar = true;
+  salvar();
+  await espera();
+  preencher({ valor: '150' }); // corrigiu o valor antes de tentar de novo
+  salvar();
+  await espera();
+  const set = gravacoes().slice(-3);
+  confere(
+    set[0][0] === 'criar' && set[1][0] === 'criar' && set[2][0] === 'editar' && set[2][1] === set[0][1].id,
+    'o servidor devolveu a linha antiga (100): o app faz PUT com o valor novo: ' + JSON.stringify(set.map((c) => c[0]))
+  );
+  confere(
+    banco.filter((l) => l.mes === 9).length === 1 && banco.find((l) => l.mes === 9).valor === 150,
+    'setembro com uma linha de 150'
+  );
+  confere(mesEl(9).querySelector('.cf-mes-total').textContent.trim() === dinheiro(150), 'a tela mostra 150');
 
   console.log('Editar');
   acao('l3', 'editar');
@@ -372,6 +457,10 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
     'cancelou a confirmação: nada apagado'
   );
   confere(texto({ textContent: JSON.stringify(w.perguntas[0]) }).includes('1ª parcela do 13º'), 'a pergunta diz qual');
+  confere(
+    /Histórico/.test(w.perguntas[0].mensagem) && !/Não dá para desfazer/.test(w.perguntas[0].mensagem),
+    'a pergunta diz que dá para restaurar pelo Histórico'
+  );
   w.respostaConfirmacao = true;
   acao('l4', 'apagar');
   await espera();
@@ -389,6 +478,81 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   confere(itens(11).length === 1, 'falha ao apagar: a linha continua');
   falhaGravar = false;
 
+  console.log('Histórico e restaurar (build 693)');
+  historico = [
+    {
+      id: 3,
+      folha_id: 'l4',
+      acao: 'exclusao',
+      alterado_em: '2026-12-04T13:05:00.000000Z',
+      por_nome: 'Gestora Ana',
+      por_papel: 'Gestor',
+      antes: { ano: 2026, mes: 11, descricao: '1ª parcela do 13º', valor: 2500.25, data_pagamento: '2026-11-30' },
+      depois: null,
+      pode_restaurar: true,
+    },
+    {
+      id: 2,
+      folha_id: 'l3',
+      acao: 'edicao',
+      alterado_em: '2026-12-04T02:30:00.000000Z',
+      por_nome: '<i>Contador</i>',
+      por_papel: 'Contador',
+      antes: { ano: 2026, mes: 11, descricao: 'Folha de novembro', valor: 5000, data_pagamento: '2026-12-05' },
+      depois: { ano: 2026, mes: 11, descricao: 'Folha de novembro', valor: 5100, data_pagamento: null },
+      pode_restaurar: false,
+    },
+    {
+      id: 1,
+      folha_id: 'l3',
+      acao: 'criacao',
+      alterado_em: '2026-12-01T12:00:00.000000Z',
+      por_nome: 'Gestora Ana',
+      por_papel: 'Gestor',
+      antes: null,
+      depois: { ano: 2026, mes: 11, descricao: 'Folha de novembro', valor: 5000, data_pagamento: '2026-12-05' },
+      pode_restaurar: false,
+    },
+  ];
+  const btHist = el.querySelector('.cf-historico');
+  confere(!!btHist && /Histórico/.test(btHist.textContent), 'botão 🕓 Histórico na tela da folha');
+  btHist.click();
+  await espera();
+  confere(
+    chamadas.some((c) => c[0] === 'historico' && c[1] === 2026),
+    'abre o histórico do ano em sb.folhaLancamentos.historico'
+  );
+  const hist = el.querySelector('.cf-hist');
+  const th = texto(hist);
+  confere(!!hist && el.querySelectorAll('.cf-hist-item').length === 3, 'três registros no histórico');
+  confere(th.includes('Apagou') && th.includes('Alterou') && th.includes('Criou'), 'diz criou, alterou e apagou');
+  confere(
+    th.includes('Gestora Ana') && th.includes('Contador') && !hist.querySelector('i'),
+    'diz quem (nome como texto)'
+  );
+  confere(th.includes('04/12/2026 10:05'), 'hora no fuso de Brasília (13:05 UTC → 10:05): ' + th.slice(0, 200));
+  confere(th.includes('03/12/2026 23:30'), 'virada do dia no fuso de Brasília (02:30 UTC do dia 4 → 23:30 do dia 3)');
+  confere(
+    th.includes(dinheiro(5000).replace(/\s+/g, ' ')) && th.includes(dinheiro(5100).replace(/\s+/g, ' ')),
+    'a edição mostra o valor antes e depois'
+  );
+  const restaurar = [...hist.querySelectorAll('[data-cf-restaurar]')];
+  confere(restaurar.length === 1 && restaurar[0].dataset.cfRestaurar === 'l4', 'só a exclusão em vigor tem Restaurar');
+  restaurar[0].click();
+  await espera();
+  confere(
+    JSON.stringify(gravacoes().at(-1)) === JSON.stringify(['restaurar', 'l4']) && itens(11).length === 2,
+    'restaurar chama restaurar(id) e a linha volta a novembro'
+  );
+  confere(
+    mesEl(11).querySelector('.cf-mes-total').textContent.trim() === dinheiro(5100 + 2500.25),
+    'o total de novembro volta a contar a linha'
+  );
+  el.querySelector('.cf-historico').click();
+  await espera();
+  el.querySelector('.cf-hist-fechar').click();
+  confere(!el.querySelector('.cf-hist'), 'fechar o histórico volta à lista');
+
   console.log('Sem a folha');
   G.reset();
   falhaCarga = true;
@@ -405,7 +569,10 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   falhaCarga = false;
   el.querySelector('.cf-tentar').click();
   await espera();
-  confere(!!el.querySelector('.cf-inserir') && itens(11).length === 1, 'tentar de novo carrega a lista');
+  confere(
+    !!el.querySelector('.cf-inserir') && itens(11).length === 2,
+    'tentar de novo carrega a lista (com a restaurada)'
+  );
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\ntudo certo');
   process.exit(falhas ? 1 : 0);

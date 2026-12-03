@@ -3,7 +3,11 @@
    descrição livre ("1ª parcela do 13º"), valor e data de pagamento opcional; o mês pode ter várias (novembro e dezembro
    costumam ter duas). A linha vale no MÊS escolhido, não no da data de pagamento. O gestor.js carrega as linhas do ano
    (sb.folhaLancamentos) e soma as do mês ao faturamento; aqui ficam a leitura do valor e a tela do ano.
-   O formulário fica em memória até salvar: redesenhar a tela ou falhar a rede não apaga o que foi digitado. */
+   O formulário fica em memória até salvar: redesenhar a tela ou falhar a rede não apaga o que foi digitado.
+   Build 693 (04/12/2026): a linha nova leva um id gerado aqui quando o formulário abre, e as novas tentativas usam o mesmo
+   id (o servidor devolve a linha que já existe em vez de duplicar; se ela não bater com o digitado, o app faz PUT). Apagar
+   deixou de ser definitivo: o "🕓 Histórico" mostra quem criou, alterou e apagou, quando e os valores, e restaura a linha
+   apagada por engano. */
 window.CustoFolha = (() => {
   const LIMITE = 9999999.99;
   const NOMES = [
@@ -37,6 +41,31 @@ window.CustoFolha = (() => {
       .split('-')
       .reverse()
       .join('/');
+  /* data e hora no fuso de Brasília ("04/12/2026 10:05"), qualquer que seja o fuso do aparelho */
+  const quando = (iso) => {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .format(d)
+      .replace(',', '');
+  };
+  /* id da linha nova (UUID v4); sem crypto.randomUUID (navegador antigo), monta com getRandomValues */
+  function novoId() {
+    if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
   /* soma de valores de até 2 casas: só tira o resto do ponto flutuante (0,1 + 0,2), não arredonda valor nenhum */
   const centavos = (v) => Math.round(v * 100) / 100;
 
@@ -68,14 +97,17 @@ window.CustoFolha = (() => {
   }
 
   let _tela = null; // o que a tela aberta recebeu
-  let _form = null; // null = sem formulário; { id|null, usuarioId, ano, mes, descricao, valor, data, erro, sujo }
+  let _form = null; // null = sem formulário; { id|null, idNovo, usuarioId, ano, mes, descricao, valor, data, erro, sujo }
+  let _hist = null; // null = histórico fechado; { ano, itens: [...]|null, erro }
   const _ocupadas = new Set(); // linhas com uma chamada em andamento (toque duplo não repete)
 
   /* contexto: { el, cabecalho, mes, ano, sb, usuarioId, linhas: [...]|null, aoMudar(linhas), aoVoltar(), aoRecarregar() } */
   function desenhar(c) {
     if (_form && (_form.ano !== c.ano || _form.usuarioId !== c.usuarioId)) _form = null; // outro ano ou outra conta
+    if (_hist && _hist.ano !== c.ano) _hist = null;
     _tela = c;
     const topo = `<button type="button" class="btn btn-outline cf-voltar">‹ Voltar</button>
+      <button type="button" class="cf-historico" aria-label="Histórico da folha: quem criou, alterou e apagou">🕓 Histórico</button>
       <h3 class="cf-titulo">💼 Folha de pagamento</h3><p class="cf-dica">Custo para a empresa (salário + encargos), de todos juntos. Cada folha conta no mês escolhido; o mês pode ter várias (13º, férias).</p>${c.cabecalho}`;
     if (!c.linhas) {
       c.el.innerHTML = `<div class="eqp cf">${topo}<div class="db-card"><p>Não deu para carregar a folha. Confira a internet.</p>
@@ -108,10 +140,19 @@ window.CustoFolha = (() => {
     }).join('');
     c.el.innerHTML = `<div class="eqp cf">${topo}
       <div class="db-card cf-total"><span>Total de ${c.ano}<small>${doAno.length} ${doAno.length === 1 ? 'lançamento' : 'lançamentos'}</small></span><b>${brl(totalAno)}</b></div>
+      ${_hist ? _histHTML() : ''}
       ${_form ? _formHTML() : '<button type="button" class="btn btn-primary btn-full cf-inserir">＋ Inserir folha</button>'}
       ${meses}
     </div>`;
     c.el.querySelector('.cf-voltar').addEventListener('click', () => c.aoVoltar());
+    c.el.querySelector('.cf-historico').addEventListener('click', () => _abrirHistorico());
+    c.el.querySelector('.cf-hist-fechar')?.addEventListener('click', () => {
+      _hist = null;
+      desenhar(c);
+    });
+    c.el
+      .querySelectorAll('[data-cf-restaurar]')
+      .forEach((b) => b.addEventListener('click', () => _restaurar(b.dataset.cfRestaurar, b)));
     c.el.querySelector('.cf-inserir')?.addEventListener('click', () => _abrirForm(null, c.mes));
     c.el
       .querySelectorAll('[data-cf-mes]')
@@ -182,6 +223,7 @@ window.CustoFolha = (() => {
     }
     _form = {
       id: l ? l.id : null,
+      idNovo: l ? null : novoId(), // o mesmo em todas as tentativas de salvar esta linha nova
       usuarioId: c.usuarioId,
       ano: c.ano,
       mes: l ? l.mes : mes,
@@ -244,7 +286,13 @@ window.CustoFolha = (() => {
     botao.textContent = 'Salvando…';
     let resp;
     try {
-      resp = f.id ? await c.sb.folhaLancamentos.editar(f.id, corpo) : await c.sb.folhaLancamentos.criar(corpo);
+      if (f.id) resp = await c.sb.folhaLancamentos.editar(f.id, corpo);
+      else {
+        resp = await c.sb.folhaLancamentos.criar({ id: f.idNovo, ...corpo });
+        /* o id já existia (a tentativa anterior gravou e a resposta se perdeu) com outros dados: vira edição */
+        if (resp && resp.id !== undefined && !_bate(resp, corpo))
+          resp = await c.sb.folhaLancamentos.editar(f.idNovo, corpo);
+      }
     } catch (e) {
       f.erro = 'Não salvou: ' + (e?.message || 'erro') + '. O que você digitou continua na tela.';
       if (_tela === c && _form === f) {
@@ -267,12 +315,108 @@ window.CustoFolha = (() => {
     else c.aoRecarregar();
   }
 
+  /* a linha que o servidor devolveu é a que foi digitada? */
+  function _bate(resp, corpo) {
+    const l = linhas({ lancamentos: [resp] })[0];
+    return (
+      l.ano === corpo.ano &&
+      l.mes === corpo.mes &&
+      (l.descricao || null) === (corpo.descricao || null) &&
+      l.valor === corpo.valor &&
+      (l.data_pagamento || null) === (corpo.data_pagamento || null)
+    );
+  }
+
+  const ACAO = { criacao: 'Criou', edicao: 'Alterou', exclusao: 'Apagou', restauracao: 'Restaurou' };
+  const resumoLinha = (x) =>
+    x
+      ? `${esc(x.descricao || 'Folha')} · ${Maiusc(NOMES[x.mes - 1] || '')} de ${esc(x.ano)} · <b>${brl(Number(x.valor))}</b>${
+          x.data_pagamento ? ` · pago em ${dataBR(x.data_pagamento)}` : ''
+        }`
+      : '';
+  /* na edição, só o que mudou: "Valor: R$ 5.000,00 → R$ 5.100,00" */
+  function _mudancas(a, d) {
+    if (!a || !d) return resumoLinha(a || d);
+    const campos = [
+      ['Mês', (x) => `${Maiusc(NOMES[x.mes - 1] || '')} de ${x.ano}`],
+      ['Descrição', (x) => x.descricao || '—'],
+      ['Valor', (x) => brl(Number(x.valor))],
+      ['Pagamento', (x) => (x.data_pagamento ? dataBR(x.data_pagamento) : '—')],
+    ];
+    const mud = campos
+      .filter(([, f]) => f(a) !== f(d))
+      .map(([n, f]) => `<div>${n}: ${esc(f(a))} → <b>${esc(f(d))}</b></div>`)
+      .join('');
+    return `<div>${esc(d.descricao || 'Folha')}</div>${mud}`;
+  }
+
+  function _histHTML() {
+    const h = _hist;
+    let corpo;
+    if (h.erro) corpo = `<p class="cf-erro">${esc(h.erro)}</p>`;
+    else if (!h.itens) corpo = '<p class="cf-vazio">Carregando…</p>';
+    else if (!h.itens.length) corpo = `<p class="cf-vazio">Nada registrado em ${esc(h.ano)}.</p>`;
+    else
+      corpo = h.itens
+        .map(
+          (x) => `<div class="cf-hist-item cf-hist-${esc(x.acao)}">
+          <div class="cf-hist-topo"><b>${esc(ACAO[x.acao] || x.acao)}</b> <span>${esc(quando(x.alterado_em))}</span></div>
+          <div class="cf-item-sub">${esc(x.por_nome || '')}${x.por_papel ? ` (${esc(x.por_papel)})` : ''}</div>
+          <div class="cf-hist-val">${x.acao === 'edicao' ? _mudancas(x.antes, x.depois) : resumoLinha(x.depois || x.antes)}</div>
+          ${x.pode_restaurar ? `<button type="button" class="btn btn-outline" data-cf-restaurar="${esc(x.folha_id)}">↩️ Restaurar</button>` : ''}
+        </div>`
+        )
+        .join('');
+    return `<section class="db-card cf-hist" aria-label="Histórico da folha"><div class="cf-mes-topo"><b>🕓 Histórico de ${esc(h.ano)}</b>
+      <button type="button" class="btn btn-outline cf-hist-fechar">Fechar</button></div>
+      <p class="cf-dica">Quem criou, alterou e apagou cada folha, quando (horário de Brasília) e os valores.</p>${corpo}</section>`;
+  }
+
+  async function _abrirHistorico() {
+    const c = _tela;
+    const h = { ano: c.ano, itens: null, erro: '' };
+    _hist = h;
+    desenhar(c);
+    try {
+      const r = await c.sb.folhaLancamentos.historico(c.ano);
+      h.itens = (r && Array.isArray(r.historico) && r.historico) || [];
+    } catch (e) {
+      h.erro = 'Não deu para abrir o histórico: ' + (e?.message || 'erro');
+    }
+    if (_hist === h && _tela === c) desenhar(c);
+  }
+
+  async function _restaurar(id, botao) {
+    const c = _tela;
+    if (_ocupadas.has(id)) return;
+    _ocupadas.add(id);
+    if (botao) botao.disabled = true;
+    try {
+      const resp = await c.sb.folhaLancamentos.restaurar(id);
+      toast('✓ Folha restaurada', 'ok');
+      _hist = null;
+      let lista = null;
+      try {
+        lista = await _listaCom(c, resp, id);
+      } catch (_) {
+        lista = null;
+      }
+      if (lista) c.aoMudar(lista);
+      else c.aoRecarregar();
+    } catch (e) {
+      toast('Não restaurou: ' + (e?.message || 'erro'), 'err');
+      if (botao) botao.disabled = false;
+    } finally {
+      _ocupadas.delete(id);
+    }
+  }
+
   async function _apagar(l) {
     const c = _tela;
     if (_ocupadas.has(l.id)) return;
     const ok = await window.pedirConfirmacao({
       titulo: 'Apagar esta folha?',
-      mensagem: `${l.descricao || 'Folha'} · ${brl(l.valor)} (${NOMES[l.mes - 1]} de ${l.ano}). Não dá para desfazer.`,
+      mensagem: `${l.descricao || 'Folha'} · ${brl(l.valor)} (${NOMES[l.mes - 1]} de ${l.ano}). Se for engano, dá para restaurar pelo 🕓 Histórico.`,
       confirmar: 'Apagar',
       perigo: true,
     });
