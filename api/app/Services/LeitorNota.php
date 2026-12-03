@@ -45,6 +45,9 @@ class LeitorNota
         .'data = data de EMISSÃO no formato AAAA-MM-DD. '
         .'numero e serie = somente o número e a série do documento, um único número cada. '
         .'Exceção: em recibo de pedágio o numero é o código "SEQ No" (8-4-4-4-12 caracteres hexadecimais com hífens), copie-o inteiro. '
+        /* 03/12/2026: duas passagens da EcoRodovias e dois comprovantes da lavanderia, mesmo dia e valor, só se separam pelo número */
+        .'Recibo de pedágio sem "SEQ No" e sem "DFE" visíveis na foto (só a parte "Registro de Passagem Veicular"): numero = os dígitos depois de "COMPR:" (a autorização e o ARQC do cartão NÃO são o número); a data vem como "07.10.26-08:56" = 07/10/2026 às 08:56. '
+        .'Comprovante da maquininha Stone sem nota fiscal junto: numero = os dígitos depois de "AUT". '
         .'dfe = somente em recibo de pedágio que traga "DFE N:" ou "ID RECIBO/DFE:" (ex.: "DFE N: JLEE546J82JK", "ID RECIBO/DFE:PKPM242B8334/" → "PKPM242B8334", "Recibo:NLOLUCVB828M"): copie o código inteiro, com letras e números; nesse caso deixe numero null (DOC, NSU e autorização "A:" do cartão não são o número). '
         /* 25/11/2026 (pedido do Cleiton): a empresa tem várias antenas Starlink e cada uma gera um recibo igual no valor */
         .'Recibo da Starlink: numero = o código da fatura que começa com "INV-" (ex.: "INV-DF-BRA-24033363-67467-46"), copiado inteiro com letras e hífens; '

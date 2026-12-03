@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 690;
+const APP_BUILD = 692;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -704,14 +704,14 @@ function _ajustarRotulosDoDocumento() {
     num.innerHTML = !ehRecibo
       ? 'Número da nota'
       : pedagio
-        ? opc('opcional; o SEQ No ou DFE do recibo, se houver')
+        ? opc('opcional; o SEQ No, DFE ou COMPR do recibo, se houver')
         : opc('opcional, se o recibo tiver');
   if (ser) ser.textContent = 'Série';
   if (campoNum)
     campoNum.placeholder = !ehRecibo
       ? 'Automático pela chave'
       : pedagio
-        ? 'SEQ ou DFE do recibo (deixe em branco se não houver)'
+        ? 'SEQ, DFE ou COMPR do recibo (deixe em branco se não houver)'
         : 'Opcional — deixe em branco se não houver';
   const campoPlaca = $('nf-placa-campo'); // placa só no recibo de pedágio; o valor é gravado só nesse caso
   if (campoPlaca) campoPlaca.style.display = pedagio ? '' : 'none';
