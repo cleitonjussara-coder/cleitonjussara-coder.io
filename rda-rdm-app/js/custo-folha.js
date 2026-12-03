@@ -168,8 +168,18 @@ window.CustoFolha = (() => {
     c.el.querySelector('.cf-salvar').addEventListener('click', _salvar);
   }
 
-  function _abrirForm(l, mes) {
+  async function _abrirForm(l, mes) {
     const c = _tela;
+    /* já há um formulário digitado e não salvo: pergunta antes de trocar (nunca descarta em silêncio) */
+    if (_form && _form.sujo) {
+      const ok = await window.pedirConfirmacao({
+        titulo: 'Descartar o que você digitou?',
+        mensagem: `A folha de ${NOMES[_form.mes - 1] || 'mês'} que você estava ${_form.id ? 'editando' : 'inserindo'} ainda não foi salva. Se continuar, o que foi digitado se perde.`,
+        confirmar: 'Descartar',
+        perigo: true,
+      });
+      if (!ok || _tela !== c) return;
+    }
     _form = {
       id: l ? l.id : null,
       usuarioId: c.usuarioId,

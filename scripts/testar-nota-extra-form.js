@@ -74,6 +74,11 @@ async function main() {
   {
     const w = janela('gestor');
     confere(!!caixa(w) && caixa(w).type === 'checkbox', 'existe o checkbox nf-nota-extra');
+    const dica = w.document.getElementById(caixa(w)?.getAttribute('aria-describedby') || '-');
+    confere(
+      !!dica && /Só gestor\/admin veem/.test(dica.textContent),
+      'a dica está ligada ao checkbox (aria-describedby)'
+    );
     confere(/⭐ Nota extra/.test(grupo(w)?.textContent || ''), 'rótulo "⭐ Nota extra"');
     confere(
       /Só gestor\/admin veem\. Fica numa pasta separada do Faturamento e só soma quando você ligar 'incluir notas extras'\./.test(
@@ -160,8 +165,8 @@ async function main() {
   {
     const ab = trecho('async function abrirFormNota(', 'window.Fechamento?.abrirForm(dados)');
     confere(
-      /_ajustarNotaExtra\(\s*dados\.nota_extra === true\s*\)/.test(ab),
-      'abrirFormNota preenche a partir da nota'
+      /_ajustarNotaExtra\(\s*!!dados\.nota_extra\s*\)/.test(ab),
+      'abrirFormNota preenche a partir da nota (true, 1 ou "1" marcam)'
     );
     const lote = fs.readFileSync(path.join(raiz, 'js', 'lote-notas.js'), 'utf8');
     confere(/const dados = \{ \.\.\.S\.base,/.test(lote), 'o lote reabre o formulário com S.base (leva a marca)');

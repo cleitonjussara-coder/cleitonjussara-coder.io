@@ -337,6 +337,32 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
     'novembro atualizado sem duplicar a linha'
   );
 
+  console.log('Formulário digitado não some em silêncio');
+  el.querySelector('.cf-inserir').click();
+  preencher({ descricao: 'Férias', valor: '900' });
+  w.respostaConfirmacao = false;
+  acao('l3', 'editar');
+  await espera();
+  confere(
+    w.perguntas.length === 1 && /Descartar/.test(w.perguntas[0].titulo) && campo('valor').value === '900',
+    '✏️ com rascunho: pergunta e, se cancelar, o digitado continua'
+  );
+  mesEl(5).querySelector('.cf-mes-inserir').click();
+  await espera();
+  confere(w.perguntas.length === 2 && campo('descricao').value === 'Férias', '＋ com rascunho: pergunta também');
+  w.respostaConfirmacao = true;
+  acao('l3', 'editar');
+  await espera();
+  confere(
+    w.perguntas.length === 3 && campo('valor').value === '5.100,00' && campo('descricao').value === 'Folha de novembro',
+    'confirmou: abre a linha escolhida'
+  );
+  el.querySelector('.cf-cancelar').click();
+  el.querySelector('.cf-inserir').click();
+  acao('l3', 'editar');
+  confere(w.perguntas.length === 3 && campo('mes').value === '11', 'formulário sem nada digitado troca sem perguntar');
+  el.querySelector('.cf-cancelar').click();
+  w.perguntas.length = 0;
   console.log('Apagar');
   w.respostaConfirmacao = false;
   acao('l4', 'apagar');

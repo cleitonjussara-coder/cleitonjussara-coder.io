@@ -13121,10 +13121,15 @@
           <!-- 03/12/2026: só gestor/admin, só em nota de Faturamento. Controle: _ajustarNotaExtra(). -->
           <div class="field" id="nf-nota-extra-group" style="display: none">
             <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer">
-              <input type="checkbox" id="nf-nota-extra" style="width: 22px; height: 22px" />
+              <input
+                type="checkbox"
+                id="nf-nota-extra"
+                aria-describedby="nf-nota-extra-dica"
+                style="width: 22px; height: 22px"
+              />
               ⭐ Nota extra
             </label>
-            <div style="font-size: 13px; color: var(--text2); margin-top: 4px">
+            <div id="nf-nota-extra-dica" style="font-size: 13px; color: var(--text2); margin-top: 4px">
               Só gestor/admin veem. Fica numa pasta separada do Faturamento e só soma quando você ligar 'incluir notas
               extras'.
             </div>

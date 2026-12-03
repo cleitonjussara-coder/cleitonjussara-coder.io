@@ -13586,7 +13586,7 @@ async function abrirFormNota(dados = {}) {
     _ajustarCamposDeCategoria();
     const p = $('nf-pagamento');
     if (p) p.value = dados.pagamento || 'cv';
-    _ajustarNotaExtra(dados.nota_extra === true);
+    _ajustarNotaExtra(!!dados.nota_extra); // vem true, 1 ou '1' conforme a origem: nunca desmarcar em silêncio
   }
   _valorEditadoManual = false;
   _sugestaoPendente = null;
