@@ -353,6 +353,22 @@ class NotasExtraFaturamentoTest extends TestCase
         }
     }
 
+    public function test_ano_padrao_da_pasta_segue_o_fuso_de_brasilia(): void
+    {
+        $this->cenario();
+        Sanctum::actingAs($this->gestor);
+        /* 01/01/2027 01:00 em UTC ainda é 31/12/2026 22:00 em Brasília: sem ?ano, a pasta abre 2026 */
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-01 01:00:00', 'UTC'));
+        try {
+            $this->assertSame(self::ANO, $this->getJson('/api/arquivos/resumo')->assertOk()->json('ano'));
+            $this->assertSame(self::ANO, $this->getJson('/api/arquivos/notas?faturamento=1')->assertOk()->json('ano'));
+            $this->get('/api/arquivos/zip?faturamento=1&extras=1&mes=3')->assertOk(); // em 2027 não haveria notas (404)
+            $this->get('/api/relatorio/faturamento?formato=xlsx&mes=3')->assertOk();
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_soma_total_so_para_quem_ve_tudo(): void
     {
         $this->cenario();

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Colaborador;
+use App\Services\PontoCalculo;
 use App\Services\RelatorioCv;
 use App\Services\RelatorioKm;
 use App\Services\RelatorioRdmRda;
@@ -246,8 +247,9 @@ class RelatorioController extends Controller
             'formato' => ['nullable', 'in:pdf,xlsx'],
             'extras' => ['nullable', 'boolean'],   // chave "incluir notas extras" (build 687); padrão desligada
         ]);
-        $ano = (int) ($d['ano'] ?? now()->year);
-        $mes = (int) ($d['mes'] ?? now()->month);
+        $agora = now(PontoCalculo::TZ); // fuso de Brasília: na virada do ano o padrão não pula para o ano seguinte
+        $ano = (int) ($d['ano'] ?? $agora->year);
+        $mes = (int) ($d['mes'] ?? $agora->month);
         $extras = (bool) ($d['extras'] ?? false);
 
         @ini_set('memory_limit', '512M');

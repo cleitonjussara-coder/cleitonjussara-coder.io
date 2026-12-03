@@ -35,7 +35,7 @@ class ArquivosController extends Controller
     {
         $u = $r->user();
         $pedido = $r->validate(['ano' => ['nullable', 'integer', 'min:2020', 'max:2100'], 'extras' => ['nullable', 'boolean']]);
-        $ano = (int) ($pedido['ano'] ?? now()->year);
+        $ano = (int) ($pedido['ano'] ?? now(PontoCalculo::TZ)->year);
         $comExtras = (bool) ($pedido['extras'] ?? false);   // chave "incluir notas extras" (build 687), só para o Faturamento
 
         $linhas = Nota::query()->visiveisPara($u)
@@ -201,7 +201,7 @@ class ArquivosController extends Controller
             'faturamento' => ['nullable', 'boolean'],
             'extras' => ['nullable', 'boolean'],   // aceito por simetria (build 687): a lista mostra as extras de qualquer jeito
         ]);
-        $ano = (int) ($d['ano'] ?? now()->year);
+        $ano = (int) ($d['ano'] ?? now(PontoCalculo::TZ)->year);
 
         $fat = (bool) ($d['faturamento'] ?? false);
         if ($fat) {
@@ -265,7 +265,7 @@ class ArquivosController extends Controller
         $comExtras = (bool) ($d['extras'] ?? false);
         abort_if($fat && ! $u->veTudo(), 403, 'Só gestor, admin ou contabilidade baixam o Faturamento');
         $alvo = $fat ? $u : $this->alvo($u, $d['user_id'] ?? null);
-        $ano = (int) ($d['ano'] ?? now()->year);
+        $ano = (int) ($d['ano'] ?? now(PontoCalculo::TZ)->year);
         $mes = isset($d['mes']) ? (int) $d['mes'] : null;
         $comPlanilha = (bool) ($d['planilha'] ?? true);
 
@@ -414,7 +414,7 @@ class ArquivosController extends Controller
             'ano' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             'mes' => ['nullable', 'integer', 'min:1', 'max:12'],
         ]);
-        $ano = (int) ($d['ano'] ?? now()->year);
+        $ano = (int) ($d['ano'] ?? now(PontoCalculo::TZ)->year);
         $mes = isset($d['mes']) ? (int) $d['mes'] : null;
 
         @ini_set('memory_limit', '512M');
