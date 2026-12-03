@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 689;
+const APP_BUILD = 690;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -4894,6 +4894,16 @@ const _escolherModoFaturamento = () =>
     ['lote', '📚 Várias notas de uma vez'],
   ]);
 
+/* Lançar nota extra (03/12/2026, pedido do Cleiton): entrada própria no Início, já com a marca. É o mesmo lançamento de
+   Faturamento, com mais um caminho: buscar o documento (PDF, XML ou imagem) logo depois da categoria. */
+const _escolherModoNotaExtra = () =>
+  _janelaOpcoes('⭐ Lançar nota extra', 'Como quer lançar?', [
+    ['qr', '📷 Ler QR Code'],
+    ['arquivo', '📎 Buscar documento (PDF, XML ou imagem)'],
+    ['manual', '📝 Nota sem QR (foto ou digitar)'],
+    ['lote', '📚 Várias notas de uma vez'],
+  ]);
+
 function _lancarFaturamento(alvo, modo) {
   if (modo === 'lote') {
     LoteNotas.abrir(alvo);
@@ -4902,7 +4912,26 @@ function _lancarFaturamento(alvo, modo) {
   if (modo === 'qr') {
     _faturamentoPreEscolhido = alvo;
     iniciarQR();
-  } else abrirSeletorTipoLancamento({ ...alvo, _manual: true });
+  } else
+    abrirSeletorTipoLancamento({ ...alvo, _manual: true, ...(modo === 'arquivo' ? { _buscarArquivo: true } : {}) });
+}
+
+async function iniciarNotaExtra() {
+  if (!_ehGestorOuAdmin()) return;
+  _limparPreEscolhas(); // aba ou pagamento esquecidos pulariam a escolha da categoria
+  const modo = await _escolherModoNotaExtra();
+  if (!modo) return;
+  const escolha = await _janelaOpcoes('⭐ Lançar nota extra', 'De quem é esta nota?', [
+    ['colab', '👤 Lançar por colaborador'],
+    ['indep', '🏢 Lançar nota independente (sem colaborador)'],
+  ]);
+  const base = { pagamento: 'empresa', nota_extra: true };
+  if (escolha === 'indep') _lancarFaturamento({ ...base, user_id: null, semColaborador: true }, modo);
+  else if (escolha === 'colab') {
+    abrirSeletorColaborador('⭐ Nota extra — de qual colaborador?', (id) => {
+      _lancarFaturamento({ ...base, user_id: id, semColaborador: false }, modo);
+    });
+  }
 }
 
 async function iniciarFaturamento() {
@@ -6644,6 +6673,11 @@ function renderInicio() {
         ? `<button class="ih-cta ih-cta-fat" onclick="iniciarFaturamento()">
       <span class="ih-cta-mais" aria-hidden="true">🏢</span>
       <span class="ih-cta-t"><b>Lançar nota de Faturamento</b><small>QR Code ou sem QR</small></span>
+      <em aria-hidden="true">›</em>
+    </button>
+    <button class="ih-cta ih-cta-fat ih-cta-extra" onclick="iniciarNotaExtra()">
+      <span class="ih-cta-mais" aria-hidden="true">⭐</span>
+      <span class="ih-cta-t"><b>Lançar nota extra</b><small>QR Code, documento ou várias de uma vez</small></span>
       <em aria-hidden="true">›</em>
     </button>`
         : ''
@@ -12763,6 +12797,10 @@ function selecionarTipoLancamento(tipo, subtipo = null) {
      aqui, e não um "abrir sozinho" que o celular bloquearia. */
   if (dados._manual) {
     _dadosLancamentoPendentes = dados;
+    if (dados._buscarArquivo) {
+      lancarManualComAnexo('arquivo'); // no mesmo toque da categoria: o seletor de arquivo exige gesto
+      return;
+    }
     if (dados._direitoParaFoto) {
       lancarManualComAnexo('foto', { automatico: true });
       return;
@@ -12816,6 +12854,7 @@ function lancarManualComAnexo(modo, opts = {}) {
   delete dados._manual;
   delete dados._sugestao;
   delete dados._direitoParaFoto;
+  delete dados._buscarArquivo;
   fecharSeletorTipoLancamento();
   abrirFormNota(dados); // parte síncrona: campos preenchidos e overlay aberto
   if (modo === 'foto' || modo === 'arquivo') {
@@ -15774,9 +15813,10 @@ async function _salvarNotaInterno() {
       /* próxima nota do lote */
     } else if (_ehNova && saved.pagamento === 'empresa') {
       const dono = saved.user_id || null;
+      const extra = !!saved.nota_extra; // a próxima continua extra
       setTimeout(async () => {
         const mais = await pedirConfirmacao({
-          titulo: 'Nota de Faturamento salva ✅',
+          titulo: extra ? 'Nota extra salva ✅' : 'Nota de Faturamento salva ✅',
           mensagem: dono
             ? `Lançar mais uma nota para ${equipePorId[dono]?.nome || 'o mesmo colaborador'}?`
             : 'Lançar mais uma nota sem colaborador?',
@@ -15784,8 +15824,14 @@ async function _salvarNotaInterno() {
           cancelar: 'Concluir',
         });
         if (!mais) return;
-        const modo = await _escolherModoFaturamento();
-        if (modo) _lancarFaturamento({ user_id: dono, pagamento: 'empresa', semColaborador: !dono }, modo);
+        const modo = await (extra ? _escolherModoNotaExtra() : _escolherModoFaturamento());
+        const alvo = {
+          user_id: dono,
+          pagamento: 'empresa',
+          semColaborador: !dono,
+          ...(extra ? { nota_extra: true } : {}),
+        };
+        if (modo) _lancarFaturamento(alvo, modo);
       }, 400);
     }
   } finally {
