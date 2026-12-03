@@ -22,6 +22,9 @@ class PastaModelo
 
     public const GRUPO_RDA = 'RDA ALIMENTAÇÃO';
 
+    /** subdivisão da pasta Faturamento com as notas extras (build 687) */
+    public const NOTAS_EXTRAS = 'Notas extras';
+
     /* subtipo gravado na nota → categoria da pasta (a planilha diz
        "Hospedagem", a pasta diz "HOSPEDAGENS") */
     public const CATEGORIA_RDM = ['abastecimento' => 'ABASTECIMENTO', 'hospedagem' => 'HOSPEDAGENS',
@@ -94,6 +97,20 @@ class PastaModelo
         $partes = [$raiz, $a >= 2000 ? (string) $a : 'sem-ano', ...self::trilhaGrupo($n), self::mesPasta($m)];
 
         return implode('/', $partes);
+    }
+
+    /**
+     * Pasta da nota dentro de "Faturamento" (build 687): a nota extra fica na subdivisão "Notas extras", com a mesma árvore
+     * por baixo — Faturamento/2026/Notas extras/RDM DESPESAS CORPORATIVAS/OUTROS/03 mar.
+     */
+    public static function pastaFaturamento(Nota $n): string
+    {
+        if (! $n->nota_extra) {
+            return self::pastaSob('Faturamento', $n);
+        }
+        [$m, $a] = self::mesAno($n);
+
+        return implode('/', ['Faturamento', $a >= 2000 ? (string) $a : 'sem-ano', self::NOTAS_EXTRAS, ...self::trilhaGrupo($n), self::mesPasta($m)]);
     }
 
     /** "2026-01-15 POSTO IPIRANGA R$120,00.jpg" — legível na pasta, sem depender do app. */

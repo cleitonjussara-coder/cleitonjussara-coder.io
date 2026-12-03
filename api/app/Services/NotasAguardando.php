@@ -57,10 +57,11 @@ class NotasAguardando
      *
      * @return array<int, string>
      */
-    public static function doFaturamento(int $ano, ?int $mes = null, string $onde = 'nesta planilha'): array
+    public static function doFaturamento(int $ano, ?int $mes = null, string $onde = 'nesta planilha', bool $extras = false): array
     {
-        /* build 686: a nota marcada "fora do faturamento" não entraria de qualquer jeito, então não é contada aqui */
-        $q = FaturamentoAjustes::semFora(Nota::query()->aguardandoConferencia()->where('pagamento', 'empresa')->where('ano', $ano)->when($mes, fn ($w) => $w->where('mes', $mes)));
+        /* build 686: a nota marcada "fora do faturamento" não entraria de qualquer jeito, então não é contada aqui; build 687:
+           a nota extra também não, quando a chave "incluir notas extras" está desligada */
+        $q = FaturamentoAjustes::semFora(FaturamentoAjustes::comExtras(Nota::query()->aguardandoConferencia()->where('pagamento', 'empresa')->where('ano', $ano)->when($mes, fn ($w) => $w->where('mes', $mes)), $extras));
 
         return array_values(array_filter([self::fraseDa($q, $onde)]));
     }

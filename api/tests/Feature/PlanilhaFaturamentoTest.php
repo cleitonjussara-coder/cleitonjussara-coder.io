@@ -132,9 +132,12 @@ class PlanilhaFaturamentoTest extends TestCase
         $this->assertSame(2, (int) $paulo[13]);
         $semDono = $this->linhaQueComeca($res, 'Sem colaborador específico');
         $this->assertEqualsWithDelta(200, $semDono[12], 0.001);
-        /* três quadros, três TOTAL GERAL: por mês e por colaborador (build 686: Folha na L, Total na M, Notas na N); colaborador × mês (Total na N) */
+        /* quatro quadros, quatro TOTAL GERAL: por mês e por colaborador (build 686: Folha na L, Total na M, Notas na N);
+           colaborador × mês (Total na N); por trimestre (build 687, mesmas colunas do quadro por mês) */
         $totais = array_values(array_filter($res, fn ($l) => $l[0] === 'TOTAL GERAL'));
-        $this->assertCount(3, $totais);
+        $this->assertCount(4, $totais);
+        $this->assertEqualsWithDelta(550.5, $totais[3][12], 0.001);
+        $this->assertSame(3, (int) $totais[3][13]);
         $this->assertEqualsWithDelta(550.5, $totais[0][12], 0.001);
         $this->assertSame(3, (int) $totais[0][13]);
         $this->assertEqualsWithDelta(550.5, $totais[1][12], 0.001);

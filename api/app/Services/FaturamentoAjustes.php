@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Nota;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -9,20 +10,49 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * O que o Resumo da Equipe marca no faturamento (build 686, 01/12/2026) e que a Planilha de Faturamento, o PDF do mês e a
- * pasta Faturamento seguem: as linhas da folha por mês (folha_lancamentos), as notas extras marcadas para somar
- * (notas_extras.soma_faturamento) e as notas marcadas "fora do faturamento" (notas_fora_faturamento), que saem dos
- * valores. Valores como gravados (2 casas), sem arredondar.
+ * pasta Faturamento seguem: as linhas da folha por mês (folha_lancamentos) e as notas marcadas "fora do faturamento"
+ * (notas_fora_faturamento), que saem dos valores. Valores como gravados (2 casas), sem arredondar.
+ *
+ * Build 687 (03/12/2026): a nota extra é uma nota de Faturamento marcada (notas.nota_extra) e só soma com a chave
+ * "incluir notas extras" (parâmetro extras=1); a marcada "fora" nunca soma. As notas extras digitadas do 686
+ * (tabela notas_extras) saíram de uso: a tabela e os dados ficam, nada mais as lê.
  */
 class FaturamentoAjustes
 {
     public const FOLHA = 'Folha de pagamento';
 
-    public const EMPRESA = 'Empresa (folha e notas extras)';
+    public const EMPRESA = 'Empresa (folha de pagamento)';
 
     /** Sem as tabelas (migração ainda não rodou) tudo fica como antes, sem erro. Sem cache: é uma consulta leve. */
     private static function temTabelas(): bool
     {
-        return Schema::hasTable('folha_lancamentos') && Schema::hasTable('notas_extras') && Schema::hasTable('notas_fora_faturamento');
+        return Schema::hasTable('folha_lancamentos') && Schema::hasTable('notas_fora_faturamento');
+    }
+
+    /** Tira da consulta de notas as notas extras. Sem a coluna (antes da migração) nenhuma nota é extra. */
+    public static function semExtras($q)
+    {
+        if (! Nota::temNotaExtra()) {
+            return $q;
+        }
+
+        return $q->where(fn ($w) => $w->where('notas.nota_extra', false)->orWhereNull('notas.nota_extra'));
+    }
+
+    /** Só as notas extras. */
+    public static function soExtras($q)
+    {
+        if (! Nota::temNotaExtra()) {
+            return $q->whereRaw('1 = 0');
+        }
+
+        return $q->where('notas.nota_extra', true);
+    }
+
+    /** A chave "incluir notas extras": ligada, a consulta fica como está; desligada, as extras saem. */
+    public static function comExtras($q, bool $incluir)
+    {
+        return $incluir ? $q : self::semExtras($q);
     }
 
     /** Tira da consulta de notas as marcadas "fora do faturamento". */
@@ -78,26 +108,6 @@ class FaturamentoAjustes
         return array_filter($out, fn ($v) => $v != 0.0);
     }
 
-    /**
-     * Notas extras marcadas para somar, por data: [{data: 'Y-m-d', mes, descricao, categoria, valor}].
-     * A categoria que não é das conhecidas vira 'outros'.
-     */
-    public static function extras(int $ano, ?int $mes = null): array
-    {
-        if (! self::temTabelas()) {
-            return [];
-        }
-
-        return DB::table('notas_extras')->where('ano', $ano)->where('soma_faturamento', true)
-            ->when($mes, fn ($q) => $q->where('mes', $mes))
-            ->orderBy('data')->orderBy('id')->get()
-            ->map(fn ($e) => [
-                'data' => substr((string) $e->data, 0, 10), 'mes' => (int) $e->mes, 'descricao' => (string) $e->descricao,
-                'categoria' => array_key_exists((string) $e->categoria, RelatorioFaturamentoXlsx::ROTULO_CAT) ? (string) $e->categoria : 'outros',
-                'valor' => (float) $e->valor,
-            ])->all();
-    }
-
     /** Último dia do mês, a data da linha da folha. */
     public static function dataDaFolha(int $ano, int $mes): string
     {
@@ -105,20 +115,11 @@ class FaturamentoAjustes
     }
 
     /**
-     * As linhas da empresa de um mês, já em ordem de data (a folha no último dia, depois dos extras do mesmo dia):
-     * [{data, tipo: 'Folha'|'Extra', categoria (chave ou 'folha'), descricao, valor}].
+     * As linhas da empresa de um mês (build 687: só a folha, no último dia; a nota extra é uma nota e vai com as notas):
+     * [{data, tipo: 'Folha', categoria: 'folha', descricao, valor}].
      */
-    public static function linhasDoMes(int $ano, int $mes, ?float $folha, array $extras): array
+    public static function linhasDoMes(int $ano, int $mes, ?float $folha): array
     {
-        $out = [];
-        foreach ($extras as $e) {
-            $out[] = ['data' => $e['data'], 'tipo' => 'Extra', 'categoria' => $e['categoria'], 'descricao' => $e['descricao'], 'valor' => $e['valor'], 'ordem' => 0];
-        }
-        if ($folha) {
-            $out[] = ['data' => self::dataDaFolha($ano, $mes), 'tipo' => 'Folha', 'categoria' => 'folha', 'descricao' => self::FOLHA, 'valor' => $folha, 'ordem' => 1];
-        }
-        usort($out, fn ($a, $b) => [$a['data'], $a['ordem']] <=> [$b['data'], $b['ordem']]);
-
-        return $out;
+        return $folha ? [['data' => self::dataDaFolha($ano, $mes), 'tipo' => 'Folha', 'categoria' => 'folha', 'descricao' => self::FOLHA, 'valor' => $folha]] : [];
     }
 }

@@ -234,6 +234,7 @@ class RelatorioController extends Controller
     /**
      * GET /relatorio/faturamento?ano&mes — PDF do que a empresa pagou direto no mês (26/09/2026).
      * formato=xlsx (22/10/2026): a Planilha de Faturamento do ANO inteiro (RESUMO + uma aba por mês); `mes` não conta.
+     * extras=1 (build 687): inclui as notas extras (menos as marcadas "fora"); sem ele, ficam de fora.
      */
     public function faturamento(Request $r): BinaryFileResponse
     {
@@ -243,9 +244,11 @@ class RelatorioController extends Controller
             'ano' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             'mes' => ['nullable', 'integer', 'min:1', 'max:12'],
             'formato' => ['nullable', 'in:pdf,xlsx'],
+            'extras' => ['nullable', 'boolean'],   // chave "incluir notas extras" (build 687); padrão desligada
         ]);
         $ano = (int) ($d['ano'] ?? now()->year);
         $mes = (int) ($d['mes'] ?? now()->month);
+        $extras = (bool) ($d['extras'] ?? false);
 
         @ini_set('memory_limit', '512M');
         @set_time_limit(120);
@@ -254,7 +257,7 @@ class RelatorioController extends Controller
             $svc = app(\App\Services\RelatorioFaturamentoXlsx::class);
             /* com mes: relatório só daquele mês, do botão da pasta Faturamento; sem mes: a planilha do ano inteiro */
             $doMes = ! empty($d['mes']) ? (int) $d['mes'] : null;
-            $ss = $svc->gerar($ano, $u, $doMes);
+            $ss = $svc->gerar($ano, $u, $doMes, $extras);
             $svc->xlsx($ss, $arquivo);
             $ss->disconnectWorksheets();
 
@@ -262,7 +265,7 @@ class RelatorioController extends Controller
                 ->deleteFileAfterSend(true);
         }
         $arquivo = $this->temporario('fat_', 'pdf');
-        app(\App\Services\RelatorioFaturamentoPdf::class)->gerar($ano, $mes, $arquivo, $u);
+        app(\App\Services\RelatorioFaturamentoPdf::class)->gerar($ano, $mes, $arquivo, $u, $extras);
 
         return response()->download($arquivo, sprintf('Relatorio_Faturamento_%d-%02d.pdf', $ano, $mes), ['Content-Type' => 'application/pdf'])
             ->deleteFileAfterSend(true);

@@ -14,7 +14,9 @@ use Dompdf\Dompdf;
  * e o total. Só gestor/admin/contabilidade. A4 retrato, Dompdf.
  *
  * Build 686 (01/12/2026): segue as marcas do Resumo da Equipe, como a Planilha de Faturamento — a folha de pagamento do
- * mês e as notas extras marcadas para somar entram como linhas da "Empresa"; as notas marcadas "fora" saem.
+ * mês entra como linha da "Empresa"; as notas marcadas "fora" saem.
+ * Build 687 (03/12/2026): a nota extra (notas.nota_extra) só entra com a chave "incluir notas extras" ($extras), com o
+ * tipo "Extra"; a marcada "fora" nunca.
  */
 class RelatorioFaturamentoPdf
 {
@@ -22,24 +24,24 @@ class RelatorioFaturamentoPdf
 
     private const CAT = ['abastecimento' => 'Abastecimento', 'hospedagem' => 'Hospedagem', 'locação de veículos' => 'Locação de Veículos', 'pedágio' => 'Pedágio', 'manutenção de veículos' => 'Manutenção de Veículos', 'exames' => 'Exames', 'contabilidade' => 'Contabilidade', 'outros' => 'Outros'];
 
-    public function gerar(int $ano, int $mes, string $arquivo, ?Colaborador $gerador = null): void
+    public function gerar(int $ano, int $mes, string $arquivo, ?Colaborador $gerador = null, bool $extras = false): void
     {
         $d = new Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
         $d->setPaper('A4', 'portrait');
-        $d->loadHtml($this->html($ano, $mes, $gerador));
+        $d->loadHtml($this->html($ano, $mes, $gerador, $extras));
         $d->render();
         file_put_contents($arquivo, $d->output());
     }
 
     /** O HTML do relatório (separado de gerar() para poder ser conferido sem renderizar o PDF) */
-    public function html(int $ano, int $mes, ?Colaborador $gerador = null): string
+    public function html(int $ano, int $mes, ?Colaborador $gerador = null, bool $extras = false): string
     {
-        $notas = FaturamentoAjustes::semFora(Nota::query()->where('deleted', false)->where('ano', $ano)->where('mes', $mes)
-            ->where('pagamento', 'empresa')->noRelatorio())
+        $notas = FaturamentoAjustes::semFora(FaturamentoAjustes::comExtras(Nota::query()->where('deleted', false)->where('ano', $ano)->where('mes', $mes)
+            ->where('pagamento', 'empresa')->noRelatorio(), $extras))
             ->orderBy('data')->orderBy('created_at')->get();
-        $empresa = FaturamentoAjustes::linhasDoMes($ano, $mes, FaturamentoAjustes::folha($ano, $mes)[$mes] ?? null, FaturamentoAjustes::extras($ano, $mes));
-        $nExtras = count(array_filter($empresa, fn ($l) => $l['tipo'] === 'Extra'));
-        $temFolha = count($empresa) > $nExtras;
+        $empresa = FaturamentoAjustes::linhasDoMes($ano, $mes, FaturamentoAjustes::folha($ano, $mes)[$mes] ?? null);
+        $nExtras = $notas->filter(fn ($n) => (bool) $n->nota_extra)->count();
+        $temFolha = (bool) $empresa;
 
         $colabIds = $notas->pluck('user_id')->merge($notas->pluck('created_by'))->filter()->unique();
         $pessoas = Colaborador::query()->whereIn('id', $colabIds)->get()->keyBy('id');
@@ -57,13 +59,13 @@ class RelatorioFaturamentoPdf
 
         $total = (float) $notas->sum('valor') + array_sum(array_column($empresa, 'valor'));
         $sub = $notas->count().' nota'.($notas->count() === 1 ? '' : 's')
-            .($nExtras ? ' · '.$nExtras.' nota'.($nExtras === 1 ? '' : 's').' extra'.($nExtras === 1 ? '' : 's') : '')
+            .($nExtras ? ' ('.$nExtras.' extra'.($nExtras === 1 ? '' : 's').')' : '')
             .($temFolha ? ' · folha de pagamento' : '');
 
         $h = '<div class="faixa">FATURAMENTO — PAGO DIRETO PELA EMPRESA — '.$e(mb_strtoupper($periodo)).'</div>'
             .'<div class="meta">Petermann &amp; Morais · Serviços Agronômicos · gerado em '.$geradoEm.($gerador ? ' por '.$e($gerador->nome ?: $gerador->email) : '').'</div>'
-            .'<p class="nota">Notas pagas direto pela empresa, sem passar pelo colaborador — não entram no saldo nem nas planilhas de RDM/RDA ou C.V. de ninguém. Entram também a folha de pagamento do mês e as notas extras marcadas para somar; as notas marcadas fora do faturamento não entram.</p>'
-            .NotasAguardando::html(NotasAguardando::doFaturamento($ano, $mes, 'neste relatório'))
+            .'<p class="nota">Notas pagas direto pela empresa, sem passar pelo colaborador — não entram no saldo nem nas planilhas de RDM/RDA ou C.V. de ninguém. Entra também a folha de pagamento do mês'.($extras ? ' e entram as notas extras' : '; as notas extras não entram').'; as notas marcadas fora do faturamento não entram.</p>'
+            .NotasAguardando::html(NotasAguardando::doFaturamento($ano, $mes, 'neste relatório', $extras))
             .'<table class="kpis"><tr>'
             .'<td><span class="lbl">Total no período</span><span class="val">'.$brl($total).'</span><span class="sub">'.$e($sub).'</span></td>'
             .'</tr></table>';
@@ -74,8 +76,9 @@ class RelatorioFaturamentoPdf
         }
         foreach ($notas as $n) {
             $cat = $n->tipo === 'RDA' ? 'Alimentação' : (self::CAT[mb_strtolower((string) $n->subtipo)] ?? ($n->subtipo ?: 'Outros'));
+            $tipo = $n->nota_extra ? 'Extra' : (string) $n->tipo;   // build 687
             $h .= '<tr><td>'.$dt($n->data).'</td><td class="esq">'.$e($nomeDono($n->user_id)).'</td>'
-                .'<td><span class="tipo '.$e($n->tipo).'">'.$e($n->tipo).'</span></td><td>'.$e($cat).'</td>'
+                .'<td><span class="tipo '.$e($tipo).'">'.$e($tipo).'</span></td><td>'.$e($cat).'</td>'
                 .'<td class="esq">'.$e(mb_substr((string) ($n->razao_social ?: '—'), 0, 40)).'</td><td>'.$e($n->cnpjFormatado()).'</td>'
                 .'<td class="num">'.$brl($n->valor).'</td><td class="esq">'.$e($nomeDe($n->created_by)).'</td></tr>';
         }

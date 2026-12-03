@@ -7,6 +7,7 @@ use App\Models\Nota;
 use App\Services\FotoStorage;
 use App\Services\NotasAguardando;
 use App\Services\PastaModelo;
+use App\Services\PontoCalculo;
 use App\Services\RelatorioCv;
 use App\Services\FaturamentoAjustes;
 use App\Services\RelatorioFaturamentoXlsx;
@@ -23,6 +24,7 @@ use ZipArchive;
  *   GET /arquivos/resumo?ano            → por colaborador e mês: qtd e total
  *   GET /arquivos/notas?user_id&ano&mes → notas do mês com miniatura assinada
  *   GET /arquivos/zip?user_id&ano[&mes] → ZIP na árvore da pasta modelo
+ *   GET /arquivos/soma-total?ano&extras → faturamento + extras + folha + equipe por mês, trimestre e ano (build 687)
  * Colaborador vê só o próprio; gestor/admin vê qualquer um.
  */
 class ArquivosController extends Controller
@@ -32,7 +34,9 @@ class ArquivosController extends Controller
     public function resumo(Request $r): JsonResponse
     {
         $u = $r->user();
-        $ano = (int) ($r->validate(['ano' => ['nullable', 'integer', 'min:2020', 'max:2100']])['ano'] ?? now()->year);
+        $pedido = $r->validate(['ano' => ['nullable', 'integer', 'min:2020', 'max:2100'], 'extras' => ['nullable', 'boolean']]);
+        $ano = (int) ($pedido['ano'] ?? now()->year);
+        $comExtras = (bool) ($pedido['extras'] ?? false);   // chave "incluir notas extras" (build 687), só para o Faturamento
 
         $linhas = Nota::query()->visiveisPara($u)
             ->where('deleted', false)->where('ano', $ano)
@@ -70,37 +74,48 @@ class ArquivosController extends Controller
         /* Build 686 (01/12/2026): os VALORES seguem as marcas do Resumo da Equipe, como a Planilha de Faturamento — a nota
            marcada "fora" sai do total (o arquivo dela continua na pasta: qtd e com_anexo contam todas), a folha do mês e as
            notas extras que somam entram. Mês só com folha/extras aparece com qtd 0. */
+        /* Build 687 (03/12/2026): a nota extra é uma nota marcada; o arquivo dela conta em qtd/com_anexo (fica na subpasta
+           "Notas extras") e o valor só entra no total com extras=1. extras: {qtd, total} do mês é sempre calculado — total é
+           o que entraria com a chave ligada (sem as fora e sem a que aguarda conferência). */
         $fat = null;
         if ($u->veTudo()) {
             $base = fn () => Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano);
             $porMes = [];
+            $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => ['qtd' => 0, 'total' => 0.0]];
             foreach ($base()->selectRaw("mes, count(*) as qtd, sum(case when foto_path is not null and foto_path != '' then 1 else 0 end) as com_anexo")
                 ->groupBy('mes')->get() as $l) {
-                $porMes[(int) $l->mes] = ['mes' => (int) $l->mes, 'qtd' => (int) $l->qtd, 'total' => 0.0, 'com_anexo' => (int) $l->com_anexo, 'folha' => 0.0, 'extras' => 0.0];
+                $porMes[(int) $l->mes] = ['qtd' => (int) $l->qtd, 'com_anexo' => (int) $l->com_anexo] + $vazio((int) $l->mes);
             }
-            $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => 0.0];
             /* o valor é o da Planilha de Faturamento: sem as fora e sem a nota que aguarda conferência (noRelatorio) */
-            foreach (FaturamentoAjustes::semFora($base()->noRelatorio())->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
+            foreach (FaturamentoAjustes::semFora(FaturamentoAjustes::comExtras($base()->noRelatorio(), $comExtras))->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
                 $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
                 $porMes[(int) $l->mes]['total'] += (float) $l->total;
+            }
+            foreach (FaturamentoAjustes::soExtras($base())->selectRaw('mes, count(*) as qtd')->groupBy('mes')->get() as $l) {
+                $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
+                $porMes[(int) $l->mes]['extras']['qtd'] = (int) $l->qtd;
+            }
+            foreach (FaturamentoAjustes::semFora(FaturamentoAjustes::soExtras($base()->noRelatorio()))->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
+                $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
+                $porMes[(int) $l->mes]['extras']['total'] += (float) $l->total;
             }
             foreach (FaturamentoAjustes::folha($ano) as $m => $v) {
                 $porMes[$m] ??= $vazio($m);
                 $porMes[$m]['folha'] += $v;
                 $porMes[$m]['total'] += $v;
             }
-            foreach (FaturamentoAjustes::extras($ano) as $e) {
-                $porMes[$e['mes']] ??= $vazio($e['mes']);
-                $porMes[$e['mes']]['extras'] += $e['valor'];
-                $porMes[$e['mes']]['total'] += $e['valor'];
-            }
             ksort($porMes);
-            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => round($x['extras'], 2)] + $x, $porMes));
+            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => ['qtd' => $x['extras']['qtd'], 'total' => round($x['extras']['total'], 2)]] + $x, $porMes));
             $fora = FaturamentoAjustes::soFora($base())->selectRaw('count(*) as qtd, sum(valor) as total')->first();
             $fat = [
                 'qtd' => array_sum(array_column($meses, 'qtd')), 'total' => round(array_sum(array_column($meses, 'total')), 2),
                 'com_anexo' => array_sum(array_column($meses, 'com_anexo')), 'meses' => $meses,
-                'folha' => round(array_sum(array_column($meses, 'folha')), 2), 'extras' => round(array_sum(array_column($meses, 'extras')), 2),
+                'folha' => round(array_sum(array_column($meses, 'folha')), 2),
+                'extras' => [
+                    'qtd' => array_sum(array_map(fn ($x) => $x['extras']['qtd'], $meses)),
+                    'total' => round(array_sum(array_map(fn ($x) => $x['extras']['total'], $meses)), 2),
+                ],
+                'com_extras' => $comExtras,
                 'fora_qtd' => (int) ($fora->qtd ?? 0), 'fora_total' => round((float) ($fora->total ?? 0), 2),
             ];
         }
@@ -184,6 +199,7 @@ class ArquivosController extends Controller
             'ano' => ['nullable', 'integer', 'min:2020', 'max:2100'],
             'mes' => ['nullable', 'integer', 'min:1', 'max:12'],
             'faturamento' => ['nullable', 'boolean'],
+            'extras' => ['nullable', 'boolean'],   // aceito por simetria (build 687): a lista mostra as extras de qualquer jeito
         ]);
         $ano = (int) ($d['ano'] ?? now()->year);
 
@@ -202,7 +218,8 @@ class ArquivosController extends Controller
         }
 
         /* build 686: na pasta Faturamento cada nota diz se está marcada "fora do faturamento" — o arquivo continua na
-           lista, mas a tela não soma o valor dela */
+           lista, mas a tela não soma o valor dela. Build 687: e se é nota extra (fica na subpasta "Notas extras", listada
+           e baixável mesmo com a chave desligada) */
         $foraIds = $fat ? FaturamentoAjustes::foraEntre($notas->pluck('id')->all()) : [];
         $out = [];
         foreach ($notas as $n) {
@@ -217,8 +234,8 @@ class ArquivosController extends Controller
                 'foto_path' => $temArq ? $n->foto_path : null, 'ext' => $ext,
                 'mini_url' => $temArq && in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true) ? $this->urls->urlMini($n->foto_path) : null,
                 'arquivo' => $temArq ? PastaModelo::nomeArquivo($n, $ext) : null,
-                'pasta' => $fat ? PastaModelo::pastaSob('Faturamento', $n) : PastaModelo::pastaDaNota($alvo, $n),
-            ] + ($fat ? ['fora' => isset($foraIds[$n->id])] : []);
+                'pasta' => $fat ? PastaModelo::pastaFaturamento($n) : PastaModelo::pastaDaNota($alvo, $n),
+            ] + ($fat ? ['fora' => isset($foraIds[$n->id]), 'extra' => (bool) $n->nota_extra] : []);
         }
 
         if ($fat) {
@@ -242,8 +259,10 @@ class ArquivosController extends Controller
             'mes' => ['nullable', 'integer', 'min:1', 'max:12'],
             'planilha' => ['nullable', 'boolean'],
             'faturamento' => ['nullable', 'boolean'],
+            'extras' => ['nullable', 'boolean'],   // Faturamento: chave "incluir notas extras" (build 687)
         ]);
         $fat = (bool) ($d['faturamento'] ?? false);
+        $comExtras = (bool) ($d['extras'] ?? false);
         abort_if($fat && ! $u->veTudo(), 403, 'Só gestor, admin ou contabilidade baixam o Faturamento');
         $alvo = $fat ? $u : $this->alvo($u, $d['user_id'] ?? null);
         $ano = (int) ($d['ano'] ?? now()->year);
@@ -255,7 +274,9 @@ class ArquivosController extends Controller
 
         /* 06/11/2026: o ZIP é entregável. Nota que aguarda conferência sai com o anexo e tudo, e um .txt conta quais são; se só
            houver ela no período, o ZIP sai com o aviso, para o 404 não dizer que não há nota nenhuma. */
-        $base = $fat ? $this->consultaFaturamento($ano, $mes) : Nota::query()->where('user_id', $alvo->id)->where('deleted', false)->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes));
+        /* build 687: no Faturamento, a nota extra só vai com a chave ligada, na subpasta "Notas extras" (a marcada "fora" vai
+           também, como a nota fora comum: o arquivo existe; a planilha é que não a soma) */
+        $base = $fat ? FaturamentoAjustes::comExtras($this->consultaFaturamento($ano, $mes), $comExtras) : Nota::query()->where('user_id', $alvo->id)->where('deleted', false)->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes));
         $notas = (clone $base)->noRelatorio()->orderBy('data')->orderBy('created_at')->get();
         $aguardando = (clone $base)->aguardandoConferencia()->orderBy('data')->get();
         abort_if($notas->isEmpty() && $aguardando->isEmpty(), 404, 'Nenhuma nota nesse período');
@@ -274,7 +295,7 @@ class ArquivosController extends Controller
                 continue;
             }
             $ext = strtolower(pathinfo($n->foto_path, PATHINFO_EXTENSION));
-            $destino = $this->nomeLivre(($fat ? PastaModelo::pastaSob('Faturamento', $n) : PastaModelo::pastaDaNota($alvo, $n)).'/'.PastaModelo::nomeArquivo($n, $ext), $usados);
+            $destino = $this->nomeLivre(($fat ? PastaModelo::pastaFaturamento($n) : PastaModelo::pastaDaNota($alvo, $n)).'/'.PastaModelo::nomeArquivo($n, $ext), $usados);
             $zip->addFile($raiz.'/'.$n->foto_path, $destino);
             $zip->setCompressionName($destino, ZipArchive::CM_STORE);   // jpg não comprime; STORE é instantâneo
         }
@@ -302,7 +323,7 @@ class ArquivosController extends Controller
                 if ($fat) {
                     $svc = app(RelatorioFaturamentoXlsx::class);
                     $rotulo = 'Faturamento';
-                    $ss = $svc->gerar($ano, $u);
+                    $ss = $svc->gerar($ano, $u, null, $comExtras);
                 } else {
                     $ehCv = $alvo->usaCartao();
                     $svc = $ehCv ? app(RelatorioCv::class) : app(RelatorioRdmRda::class);
@@ -327,6 +348,54 @@ class ArquivosController extends Controller
 
         return response()->download($tmp, "Notas_{$nome}_{$periodo}.zip", ['Content-Type' => 'application/zip'])
             ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * "Soma total" (build 687, 03/12/2026): por mês, trimestre e ano, o faturamento (notas de empresa que não são extras),
+     * as notas extras, a folha e a equipe (notas que não são de empresa), e o total. As extras entram no total só com
+     * extras=1, mas o valor delas vem sempre. As regras são as da Planilha de Faturamento: nota marcada "fora" não soma, e
+     * nota que aguarda conferência (noRelatorio) também não — vale igual para a equipe. Só quem vê tudo.
+     */
+    public function somaTotal(Request $r): JsonResponse
+    {
+        $u = $r->user();
+        abort_unless($u->veTudo(), 403, 'Só gestor, admin ou contabilidade veem a soma total');
+        $d = $r->validate([
+            'ano' => ['nullable', 'integer', 'min:2020', 'max:2100'],
+            'extras' => ['nullable', 'boolean'],
+        ]);
+        $ano = (int) ($d['ano'] ?? now(PontoCalculo::TZ)->year);
+        $comExtras = (bool) ($d['extras'] ?? false);
+
+        $base = fn () => FaturamentoAjustes::semFora(Nota::query()->where('deleted', false)->where('ano', $ano)->noRelatorio());
+        $empresa = fn () => $base()->where('pagamento', 'empresa');
+        $porMes = fn ($q) => $q->selectRaw('mes, sum(valor) as total')->groupBy('mes')->pluck('total', 'mes')->map(fn ($v) => (float) $v)->all();
+        $partes = [
+            'faturamento' => $porMes(FaturamentoAjustes::semExtras($empresa())),
+            'extras' => $porMes(FaturamentoAjustes::soExtras($empresa())),
+            'folha' => FaturamentoAjustes::folha($ano),
+            'equipe' => $porMes($base()->where(fn ($q) => $q->where('pagamento', '!=', 'empresa')->orWhereNull('pagamento'))),
+        ];
+        $linha = function (array $meses) use ($partes, $comExtras): array {
+            $x = [];
+            foreach ($partes as $k => $valores) {
+                $x[$k] = round(array_sum(array_map(fn ($m) => $valores[$m] ?? 0.0, $meses)), 2);
+            }
+            $x['total'] = round($x['faturamento'] + ($comExtras ? $x['extras'] : 0.0) + $x['folha'] + $x['equipe'], 2);
+
+            return $x;
+        };
+
+        $meses = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $meses[] = ['mes' => $m] + $linha([$m]);
+        }
+        $trimestres = [];
+        for ($t = 1; $t <= 4; $t++) {
+            $trimestres[] = ['t' => $t] + $linha(range(3 * $t - 2, 3 * $t));
+        }
+
+        return response()->json(['meses' => $meses, 'trimestres' => $trimestres, 'ano' => $linha(range(1, 12))]);
     }
 
     /**

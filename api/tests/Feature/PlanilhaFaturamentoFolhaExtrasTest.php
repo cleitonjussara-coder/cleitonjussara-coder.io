@@ -17,8 +17,9 @@ use Tests\TestCase;
 
 /**
  * Build 686 (01/12/2026): a Planilha de Faturamento, o PDF do mês e a pasta Faturamento seguem as marcas do Resumo da
- * Equipe — a folha de pagamento e as notas extras marcadas para somar entram; as notas marcadas "fora" saem (o arquivo
- * delas continua na pasta e no ZIP); as notas extras que não somam ficam de fora.
+ * Equipe — a folha de pagamento entra; as notas marcadas "fora" saem (o arquivo delas continua na pasta e no ZIP).
+ * Build 687 (03/12/2026): a nota extra é uma nota marcada (notas.nota_extra); aqui, com a chave "incluir notas extras"
+ * ligada, ela entra, e a nota extra marcada "fora" não. A chave desligada é coberta em NotasExtraFaturamentoTest.
  */
 class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
 {
@@ -53,7 +54,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
             'data' => sprintf('%d-%02d-10', self::ANO, $mes), 'mes' => $mes, 'ano' => self::ANO, 'razao_social' => 'FORNECEDOR',
             'pagamento' => 'empresa', 'deleted' => false,
         ], $campos));
-        $n->forceFill(['created_by' => $this->gestor->id, 'foto_path' => $campos['foto_path'] ?? null])->save();
+        $n->forceFill(['created_by' => $this->gestor->id, 'foto_path' => $campos['foto_path'] ?? null, 'nota_extra' => (bool) ($campos['nota_extra'] ?? false)])->save();
 
         return $n;
     }
@@ -63,17 +64,18 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         DB::table('folha_lancamentos')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'ano' => self::ANO, 'mes' => $mes, 'descricao' => 'Folha', 'valor' => $valor, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    private function extra(string $data, string $descricao, string $categoria, float $valor, bool $soma): void
+    /** Nota extra sem colaborador (build 687); $soma=false é a nota extra marcada "fora", que nunca soma. */
+    private function extra(string $data, string $descricao, string $subtipo, float $valor, bool $soma): void
     {
-        DB::table('notas_extras')->insert([
-            'data' => $data, 'ano' => (int) substr($data, 0, 4), 'mes' => (int) substr($data, 5, 2), 'descricao' => $descricao,
-            'categoria' => $categoria, 'valor' => $valor, 'soma_faturamento' => $soma, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $n = $this->nota(null, ['data' => $data, 'mes' => (int) substr($data, 5, 2), 'razao_social' => $descricao, 'subtipo' => $subtipo, 'valor' => $valor, 'nota_extra' => true]);
+        if (! $soma) {
+            DB::table('notas_fora_faturamento')->insert(['nota_id' => $n->id, 'created_at' => now(), 'updated_at' => now()]);
+        }
     }
 
     /**
-     * Março: nota de R$ 300 (Hospedagem), nota FORA de R$ 999, folha R$ 5.000,50, extra que soma R$ 1.200,25 (Outros),
-     * extra que não soma R$ 777. Abril: só a folha de R$ 4.000. Janeiro: nada.
+     * Março: nota de R$ 300 (Hospedagem), nota FORA de R$ 999, folha R$ 5.000,50, nota extra R$ 1.200,25 (Outros),
+     * nota extra marcada fora R$ 777. Abril: só a folha de R$ 4.000. Janeiro: nada.
      */
     private function cenario(): Nota
     {
@@ -87,8 +89,8 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         DB::table('notas_fora_faturamento')->insert(['nota_id' => $fora->id, 'created_at' => now(), 'updated_at' => now()]);
         $this->folha(3, 5000.50);
         $this->folha(4, 4000);
-        $this->extra('2026-03-15', 'Aluguel do escritório', 'outros', 1200.25, true);
-        $this->extra('2026-03-20', 'Extra que nao soma', 'hospedagem', 777, false);
+        $this->extra('2026-03-15', 'Aluguel do escritório', 'Outros', 1200.25, true);
+        $this->extra('2026-03-20', 'Extra que nao soma', 'Hospedagem', 777, false);
 
         return $fora;
     }
@@ -120,14 +122,14 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
     public function test_folha_e_extra_que_soma_entram_na_aba_do_mes_e_fora_e_extra_que_nao_soma_nao(): void
     {
         $this->cenario();
-        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor);
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, null, true);
 
         $mar = $this->linhas($ss, 'Mar');
-        /* notas primeiro; depois as linhas da empresa por data: o extra (15/03) e a folha (último dia do mês) */
+        /* as notas por data (a nota extra de 15/03 com Tipo "Extra"); depois a folha (último dia do mês) */
         $this->assertSame('HOTEL EMPRESA', $mar[4][4]);
         $extra = $mar[5];
         $this->assertSame('2026-03-15', XlsDate::excelToDateTimeObject($extra[0])->format('Y-m-d'));
-        $this->assertSame(['Empresa', 'Extra', 'Outros', 'Aluguel do escritório'], array_slice($extra, 1, 4));
+        $this->assertSame(['Sem colaborador específico', 'Extra', 'Outros', 'Aluguel do escritório'], array_slice($extra, 1, 4));
         $this->assertEqualsWithDelta(1200.25, $extra[8], 0.001);
         $folha = $mar[6];
         $this->assertSame('2026-03-31', XlsDate::excelToDateTimeObject($folha[0])->format('Y-m-d'));
@@ -159,14 +161,14 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
     public function test_resumo_tem_coluna_da_folha_linha_da_empresa_e_todos_os_quadros_fecham(): void
     {
         $this->cenario();
-        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor);
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, null, true);
         $res = $this->linhas($ss, 'RESUMO');
 
         $cab = array_values(array_filter($res, fn ($l) => ($l[0] ?? null) === 'Mês'))[0];
         $this->assertSame(['Outros', 'Folha de pagamento', 'Total', 'Notas'], array_slice($cab, 10, 4));
 
         $marco = $this->linhaQueComeca($res, 'Março');
-        $this->assertEqualsWithDelta(300, $marco[3], 0.001);       // Hospedagem, sem a nota fora nem o extra que não soma
+        $this->assertEqualsWithDelta(300, $marco[3], 0.001);       // Hospedagem, sem a nota fora nem a nota extra fora
         $this->assertEqualsWithDelta(1200.25, $marco[10], 0.001);  // Outros = o extra
         $this->assertEqualsWithDelta(5000.50, $marco[11], 0.001);  // Folha
         $this->assertEqualsWithDelta(6500.75, $marco[12], 0.001);
@@ -177,18 +179,23 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $janeiro = $this->linhaQueComeca($res, 'Janeiro');
         $this->assertEqualsWithDelta(0, $janeiro[12], 0.001);
 
-        $empresa = $this->linhaQueComeca($res, 'Empresa (folha e notas extras)');
+        $empresa = $this->linhaQueComeca($res, 'Empresa (folha de pagamento)');
         $this->assertNotNull($empresa);
-        $this->assertEqualsWithDelta(1200.25, $empresa[10], 0.001);
+        $this->assertEqualsWithDelta(0, $empresa[10], 0.001, 'a nota extra é de quem a nota é, não da empresa');
         $this->assertEqualsWithDelta(9000.50, $empresa[11], 0.001);
-        $this->assertEqualsWithDelta(10200.75, $empresa[12], 0.001);
+        $this->assertEqualsWithDelta(9000.50, $empresa[12], 0.001);
+        $this->assertEqualsWithDelta(1200.25, $this->linhaQueComeca($res, 'Sem colaborador específico')[12], 0.001);
         $paulo = $this->linhaQueComeca($res, 'Paulo Silva');
         $this->assertEqualsWithDelta(300, $paulo[12], 0.001);
 
-        /* os três quadros fecham no mesmo TOTAL GERAL, igual à soma dos totais das abas de mês */
+        /* os quatro quadros (mês, colaborador, colaborador × mês, trimestre) fecham no mesmo TOTAL GERAL, igual à soma dos
+           totais das abas de mês */
         $esperado = 300 + 1200.25 + 5000.50 + 4000;
         $totais = array_values(array_filter($res, fn ($l) => $l[0] === 'TOTAL GERAL'));
-        $this->assertCount(3, $totais);
+        $this->assertCount(4, $totais);
+        $this->assertEqualsWithDelta($esperado, $totais[3][12], 0.001);
+        $this->assertEqualsWithDelta(6500.75, $this->linhaQueComeca($res, 'T1')[12], 0.001);
+        $this->assertEqualsWithDelta(4000, $this->linhaQueComeca($res, 'T2')[12], 0.001);
         $this->assertEqualsWithDelta($esperado, $totais[0][12], 0.001);
         $this->assertEqualsWithDelta($esperado, $totais[1][12], 0.001);
         $this->assertEqualsWithDelta($esperado, $totais[2][13], 0.001);
@@ -204,7 +211,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
     public function test_relatorio_do_mes_soma_a_folha_e_o_extra_nas_categorias(): void
     {
         $this->cenario();
-        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, 3);
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, 3, true);
 
         $this->assertSame(['CATEGORIAS', 'Mar'], $ss->getSheetNames());
         $cat = $this->linhas($ss, 'CATEGORIAS');
@@ -227,13 +234,13 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
     {
         $this->gestor = $this->pessoa('gestor', 'Gestora Ana');
         $this->nota(null, ['razao_social' => 'POSTO', 'valor' => 80.1, 'subtipo' => 'Abastecimento', 'mes' => 5]);
-        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor);
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, null, true);
 
         $mai = $this->linhas($ss, 'Mai');
         $this->assertSame('TOTAL', $mai[5][0]);
         $this->assertEqualsWithDelta(80.1, $mai[5][8], 0.001);
         $res = $this->linhas($ss, 'RESUMO');
-        $this->assertNull($this->linhaQueComeca($res, 'Empresa (folha e notas extras)'), 'sem folha nem extras, sem a linha da empresa');
+        $this->assertNull($this->linhaQueComeca($res, 'Empresa (folha de pagamento)'), 'sem folha, sem a linha da empresa');
         $this->assertEqualsWithDelta(0, $this->linhaQueComeca($res, 'Maio')[11], 0.001);
         $this->assertEqualsWithDelta(80.1, $this->linhaQueComeca($res, 'Maio')[12], 0.001);
         $ss->disconnectWorksheets();
@@ -246,7 +253,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
     public function test_pdf_do_mes_traz_a_folha_e_o_extra_e_tira_a_nota_fora(): void
     {
         $this->cenario();
-        $html = app(RelatorioFaturamentoPdf::class)->html(self::ANO, 3, $this->gestor);
+        $html = app(RelatorioFaturamentoPdf::class)->html(self::ANO, 3, $this->gestor, true);
 
         $this->assertStringContainsString('Folha de pagamento', $html);
         $this->assertStringContainsString('Aluguel do escritório', $html);
@@ -266,24 +273,24 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $fora = $this->cenario();
         Sanctum::actingAs($this->gestor);
 
-        $r = $this->getJson('/api/arquivos/resumo?ano='.self::ANO)->assertOk();
-        $this->assertSame(2, $r->json('faturamento.qtd'), 'os dois arquivos continuam na pasta');
+        $r = $this->getJson('/api/arquivos/resumo?extras=1&ano='.self::ANO)->assertOk();
+        $this->assertSame(4, $r->json('faturamento.qtd'), 'os quatro arquivos continuam na pasta (inclusive os fora)');
         $this->assertEqualsWithDelta(10500.75, $r->json('faturamento.total'), 0.001);
         $this->assertEqualsWithDelta(9000.50, $r->json('faturamento.folha'), 0.001);
-        $this->assertEqualsWithDelta(1200.25, $r->json('faturamento.extras'), 0.001);
-        $this->assertSame(1, $r->json('faturamento.fora_qtd'));
-        $this->assertEqualsWithDelta(999, $r->json('faturamento.fora_total'), 0.001);
+        $this->assertEqualsWithDelta(1200.25, $r->json('faturamento.extras.total'), 0.001);
+        $this->assertSame(2, $r->json('faturamento.fora_qtd'));
+        $this->assertEqualsWithDelta(999 + 777, $r->json('faturamento.fora_total'), 0.001);
         $meses = collect($r->json('faturamento.meses'))->keyBy('mes');
         $this->assertSame([3, 4], $meses->keys()->all());
         $this->assertEqualsWithDelta(6500.75, $meses[3]['total'], 0.001);
-        $this->assertSame(2, $meses[3]['qtd']);
+        $this->assertSame(4, $meses[3]['qtd']);
         $this->assertEqualsWithDelta(4000, $meses[4]['total'], 0.001);
         $this->assertSame(0, $meses[4]['qtd']);
 
         $notas = $this->getJson('/api/arquivos/notas?faturamento=1&ano='.self::ANO.'&mes=3')->assertOk()->json('notas');
         $this->assertContains($fora->id, array_column($notas, 'id'), 'a nota fora continua na lista de arquivos');
 
-        $resp = $this->get('/api/arquivos/zip?faturamento=1&ano='.self::ANO.'&mes=3');
+        $resp = $this->get('/api/arquivos/zip?faturamento=1&extras=1&ano='.self::ANO.'&mes=3');
         $resp->assertOk();
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($resp->baseResponse->getFile()->getPathname()) === true);
@@ -294,7 +301,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $xlsx = tempnam(sys_get_temp_dir(), 'fat').'.xlsx';
         file_put_contents($xlsx, $zip->getFromName('Faturamento/2026/Planilha_Faturamento_2026.xlsx'));
         $zip->close();
-        $this->assertCount(3, $nomes, implode(', ', $nomes));   // 2 anexos (inclusive o da nota fora) + a planilha
+        $this->assertCount(4, $nomes, implode(', ', $nomes));   // 2 anexos (inclusive o da nota fora) + SEM ANEXO (as extras) + a planilha
         $this->assertNotEmpty(array_filter($nomes, fn ($n) => str_contains($n, 'HOTEL FORA')));
 
         $ss = \PhpOffice\PhpSpreadsheet\IOFactory::load($xlsx);
@@ -326,8 +333,8 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $atrasada->forceFill(['fora_fechamento_em' => now()])->save();
         Sanctum::actingAs($this->gestor);
 
-        $r = $this->getJson('/api/arquivos/resumo?ano='.self::ANO)->assertOk();
-        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor);
+        $r = $this->getJson('/api/arquivos/resumo?extras=1&ano='.self::ANO)->assertOk();
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, null, true);
         $totalGeral = (float) array_values(array_filter($this->linhas($ss, 'RESUMO'), fn ($l) => $l[0] === 'TOTAL GERAL'))[0][12];
         $marco = (float) $this->totalDaAba($this->linhas($ss, 'Mar'));
         $ss->disconnectWorksheets();
@@ -335,7 +342,7 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $this->assertEqualsWithDelta(10500.75, $totalGeral, 0.001, 'a nota que aguarda conferência não entra na planilha');
         $this->assertEqualsWithDelta($totalGeral, $r->json('faturamento.total'), 0.001);
         $this->assertEqualsWithDelta($marco, collect($r->json('faturamento.meses'))->firstWhere('mes', 3)['total'], 0.001);
-        $this->assertSame(3, $r->json('faturamento.qtd'), 'o arquivo da nota que aguarda continua contado na pasta');
+        $this->assertSame(5, $r->json('faturamento.qtd'), 'o arquivo da nota que aguarda continua contado na pasta');
     }
 
     public function test_colaborador_comum_continua_barrado(): void
