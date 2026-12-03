@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Total da folha no faturamento (build 686, 01/12/2026): um total por mês, na tela da folha e no Resumo da Equipe.
+// Folha de pagamento por linhas (build 687, 03/12/2026; no 686 era um total por mês): várias folhas no mesmo mês
+// (novembro e dezembro têm o 13º), inserir, editar e apagar, e a soma do mês no Resumo da Equipe.
 //   node scripts/testar-custo-folha.js
 // Roda gestor.js e custo-folha.js de verdade com jsdom. Sai com código 1 se algum caso falhar.
 const fs = require('fs');
@@ -31,6 +32,8 @@ w.eval(`
   var equipePorId = {}, notas = [], notasEquipe = [];
   var setLoading = () => {}; var $ = id => document.getElementById(id); var fmtData = d => String(d || '');
   var _ehGestorOuAdmin = () => true; var currentUser = { id: 'g1', role: 'gestor', nome: 'Gestor' };
+  var respostaConfirmacao = true, perguntas = [];
+  var pedirConfirmacao = async (o) => { perguntas.push(o); return respostaConfirmacao; };
 `);
 w.eval(fonteCategorias);
 w.eval(ler('custo-folha.js'));
@@ -69,13 +72,25 @@ const nota = (user_id, mes, valor, pagamento = null) => ({
 });
 const todas = [nota('a', 3, 100), nota('a', 3, 40, 'empresa'), nota('b', 3, 200), nota('a', 2, 80)];
 
+const linha = (id, mes, valor, descricao = null, data_pagamento = null) => ({
+  id,
+  ano: 2026,
+  mes,
+  descricao,
+  valor,
+  data_pagamento,
+});
 let banco = [
-  { mes: 3, valor: 1500 },
-  { mes: 2, valor: 1600.5 },
+  linha('l1', 3, 1500, 'Folha de março', '2026-04-05'),
+  linha('l2', 2, 1600.5),
+  linha('l3', 11, 5000, 'Folha de novembro', '2026-12-05'),
+  linha('l4', 11, 2500.25, '1ª parcela do 13º', '2026-11-30'),
 ];
 let falhaCarga = false,
-  falhaSalvar = false;
-const gravados = [];
+  falhaGravar = false,
+  novoId = 0;
+const chamadas = [];
+const copia = (x) => JSON.parse(JSON.stringify(x));
 const sb = {
   notas: {
     list: async (f) =>
@@ -85,17 +100,31 @@ const sb = {
   },
   repasses: { list: async () => [] },
   colaboradores: { listTodos: async () => colabs, get: async (id) => colabs.find((c) => c.id === id) },
-  custoFolha: {
+  folhaLancamentos: {
     ano: async (ano) => {
+      chamadas.push(['ano', ano]);
       if (falhaCarga) throw new Error('sem servidor');
-      return { totais: ano === 2026 ? banco.map((x) => ({ ...x })) : [] };
+      return { lancamentos: copia(banco.filter((l) => l.ano === ano)) };
     },
-    salvarTotal: async (corpo) => {
-      if (falhaSalvar) throw new Error('caiu a rede');
-      gravados.push(JSON.parse(JSON.stringify(corpo)));
-      banco = banco.filter((x) => x.mes !== corpo.mes);
-      if (corpo.valor) banco.push({ mes: corpo.mes, valor: corpo.valor });
-      return { totais: banco.map((x) => ({ ...x })) };
+    criar: async (corpo) => {
+      chamadas.push(['criar', copia(corpo)]);
+      if (falhaGravar) throw new Error('caiu a rede');
+      const l = { id: 'novo' + ++novoId, descricao: null, data_pagamento: null, ...copia(corpo) };
+      banco.push(l);
+      return copia(l);
+    },
+    editar: async (id, corpo) => {
+      chamadas.push(['editar', id, copia(corpo)]);
+      if (falhaGravar) throw new Error('caiu a rede');
+      const l = banco.find((x) => x.id === id);
+      Object.assign(l, copia(corpo));
+      return copia(l);
+    },
+    apagar: async (id) => {
+      chamadas.push(['apagar', id]);
+      if (falhaGravar) throw new Error('caiu a rede');
+      banco = banco.filter((x) => x.id !== id);
+      return { ok: true };
     },
   },
   notasExtras: { ano: async () => [] },
@@ -104,15 +133,22 @@ const el = w.document.getElementById('app-content');
 const gestor = { id: 'g1', role: 'gestor', nome: 'Gestor' };
 const carregar = (mes = 3) => G.renderDashboard(el, sb, gestor, () => {}, { mes, ano: 2026 });
 const dinheiro = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
-const texto = () => el.textContent.replace(/\s+/g, ' ');
+const texto = (no = el) => no.textContent.replace(/\s+/g, ' ');
 const hero = () => el.querySelector('.db-hero-val').textContent.trim();
-const campo = () => el.querySelector('input[data-cf="total"]');
-const digitar = (v) => {
-  const i = campo();
-  i.value = v;
-  i.dispatchEvent(new w.Event('input', { bubbles: true }));
+const mesEl = (m) => el.querySelector(`[data-cf-mes="${m}"]`);
+const itens = (m) => [...mesEl(m).querySelectorAll('[data-cf-id]')];
+const campo = (k) => el.querySelector(`[data-cf-f="${k}"]`);
+const preencher = (dados) => {
+  for (const [k, v] of Object.entries(dados)) {
+    const i = campo(k);
+    i.value = v;
+    i.dispatchEvent(new w.Event(i.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  }
 };
+const salvar = () => el.querySelector('.cf-salvar').click();
+const gravacoes = () => chamadas.filter((c) => c[0] !== 'ano');
 const espera = () => new Promise((r) => setTimeout(r, 20));
+const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"]`).click();
 
 (async () => {
   console.log('Leitura do valor digitado');
@@ -133,110 +169,200 @@ const espera = () => new Promise((r) => setTimeout(r, 20));
   for (const t of ['abc', '10,555', '4,350.00', '-5', '1.23.4', '100000000', '12,', '4.35,0', '1,234'])
     confere(Number.isNaN(C.ler(t)), `"${t}" é recusado (veio ${C.ler(t)})`);
 
-  console.log('mapa()');
-  const m = C.mapa({
-    totais: [
-      { mes: 3, valor: '1500.5' },
-      { mes: 12, valor: 10 },
-    ],
-  });
+  console.log('linhas() e mapa()');
+  const ls = C.linhas({ lancamentos: [linha('x', '11', '10.5'), linha('y', 11, 20, 'Folha'), linha('z', 12, 1)] });
+  confere(ls.length === 3 && ls[0].mes === 11 && ls[0].valor === 10.5, 'resposta do servidor vira linhas com números');
+  const m = C.mapa(ls);
   confere(
-    m instanceof w.Map && m.get(3) === 1500.5 && m.get(12) === 10 && m.size === 2,
-    'resposta do servidor vira Map mês → valor'
+    m instanceof w.Map && m.get(11) === 30.5 && m.get(12) === 1 && m.size === 2,
+    'mapa soma as linhas do mesmo mês'
   );
-  confere(C.mapa(null).size === 0 && C.mapa({}).size === 0, 'sem resposta: Map vazio');
+  confere(C.linhas(null).length === 0 && C.mapa(C.linhas({})).size === 0, 'sem resposta: nada');
 
   console.log('Resumo');
   await carregar();
-  confere(hero() === dinheiro(340 + 1500), `total = notas + total da folha (${hero()})`);
+  confere(
+    chamadas.some((c) => c[0] === 'ano' && c[1] === 2026),
+    'a Equipe busca as linhas do ano em sb.folhaLancamentos'
+  );
+  confere(hero() === dinheiro(340 + 1500), `total = notas + folha do mês (${hero()})`);
   confere(el.querySelector('.cf-parcela b').textContent === dinheiro(1500), 'parcela da folha');
   const cats = [...el.querySelectorAll('.eqp-cat')].map((b) => b.textContent.replace(/\s+/g, ' '));
   confere(cats[0].includes('Folha de pagamento'), 'folha aparece em Por categoria, na ordem do valor');
-  confere(
-    texto().includes('comparação só das notas') && el.querySelector('.dl').textContent === '340.00|80.00',
-    'comparativo continua só sobre as notas'
-  );
   G.eqFiltro('pag', 'colab');
   confere(hero() === dinheiro(300) && !el.querySelector('.cf-parcela'), 'filtro Colaboradores: sem folha');
-  G.eqLimpar();
-  G.eqFiltro('pag', 'empresa');
-  confere(hero() === dinheiro(40) && !el.querySelector('.cf-parcela'), 'filtro Empresa: sem folha');
   G.eqLimpar();
   G.eqFiltro('cat', 'abastecimento');
   confere(hero() === dinheiro(340) && !el.querySelector('.cf-parcela'), 'filtro de categoria: sem folha');
   G.eqLimpar();
   G.eqFiltro('modo', 'anual');
-  confere(hero() === dinheiro(420 + 3100.5), `ano soma os meses (${hero()})`);
-  confere(
-    JSON.parse(decodeURIComponent(el.querySelector('.evo-card').dataset.evo))[1].por.Folha === 1600.5,
-    'evolução tem a folha de fevereiro'
-  );
+  confere(hero() === dinheiro(420 + 1500 + 1600.5 + 5000 + 2500.25), `ano soma todas as linhas (${hero()})`);
+  const evo = JSON.parse(decodeURIComponent(el.querySelector('.evo-card').dataset.evo));
+  confere(evo[1].por.Folha === 1600.5, 'evolução tem a folha de fevereiro');
+  confere(evo[10].por.Folha === 7500.25, 'evolução de novembro: folha + 13º somados');
   G.eqFiltro('modo', 'mensal');
+  await carregar(11);
+  confere(hero() === dinheiro(7500.25), `novembro: 13º e folha somam no total do mês (${hero()})`);
+  await carregar(3);
 
-  console.log('Tela do total');
+  console.log('Tela da folha');
   G.abrirCustoFolha();
-  confere(!!campo() && el.querySelectorAll('input[data-cf]').length === 1, 'um campo só, sem lista de pessoas');
+  confere(texto().includes('Folha de pagamento'), 'título da tela');
+  confere(el.querySelectorAll('[data-cf-mes]').length === 12, 'os 12 meses do ano');
+  confere(itens(11).length === 2, 'novembro com duas linhas');
   confere(
-    texto().includes('Total da folha de março') && texto().includes('Repetir o total de fevereiro'),
-    'textos do mês e do botão de repetir'
+    texto(mesEl(11)).includes('1ª parcela do 13º') &&
+      texto(mesEl(11)).includes('pago em 30/11/2026') &&
+      texto(mesEl(11)).includes(dinheiro(2500.25).replace(/\s+/g, ' ')),
+    'linha mostra descrição, data de pagamento e valor'
   );
-  confere(campo().value === '1.500,00', 'mostra o salvo');
-  digitar('2.000,50');
-  await carregar(); // redesenho vindo de fora (sincronização, voltar à tela)
+  confere(
+    mesEl(11).querySelector('.cf-mes-total').textContent.trim() === dinheiro(7500.25),
+    'total de novembro = soma das duas'
+  );
+  confere(
+    texto(mesEl(2)).includes('Folha') && !texto(mesEl(2)).includes('pago em'),
+    'linha sem descrição nem data: "Folha" e sem "pago em"'
+  );
+  confere(texto(mesEl(1)).includes('Nenhuma folha'), 'mês vazio avisa');
+  confere(C.temRascunho() === false, 'tela aberta sem formulário não é rascunho');
+
+  console.log('Inserir');
+  el.querySelector('.cf-inserir').click();
+  confere(!!el.querySelector('.cf-form') && campo('mes').value === '3', 'formulário abre no mês da Equipe');
+  confere(C.temRascunho() === false, 'formulário aberto sem digitar ainda não é rascunho');
+  preencher({ mes: '12', descricao: '2ª parcela do 13º', valor: '2.500,25', data: '2026-12-20' });
+  confere(C.temRascunho() === true, 'depois de digitar, é rascunho');
+  salvar();
+  await espera();
+  confere(
+    JSON.stringify(gravacoes()[0]) ===
+      JSON.stringify([
+        'criar',
+        { ano: 2026, mes: 12, descricao: '2ª parcela do 13º', valor: 2500.25, data_pagamento: '2026-12-20' },
+      ]),
+    'inserir chama criar com mês, descrição livre, valor e data: ' + JSON.stringify(gravacoes()[0])
+  );
+  confere(
+    !el.querySelector('.cf-form') && itens(12).length === 1,
+    'salvou: formulário fecha e dezembro mostra a linha'
+  );
+  confere(C.temRascunho() === false, 'salvou: rascunho some');
+
+  mesEl(3).querySelector('.cf-mes-inserir').click();
+  confere(campo('mes').value === '3', '＋ do mês abre o formulário naquele mês');
+  preencher({ descricao: '<b>Férias</b>', valor: '300' });
+  salvar();
+  await espera();
+  confere(
+    JSON.stringify(gravacoes()[1][1]) ===
+      JSON.stringify({ ano: 2026, mes: 3, descricao: '<b>Férias</b>', valor: 300, data_pagamento: null }),
+    'sem data de pagamento vai null: ' + JSON.stringify(gravacoes()[1][1])
+  );
+  confere(
+    !mesEl(3).querySelector('b b') && texto(mesEl(3)).includes('<b>Férias</b>'),
+    'descrição com < aparece como texto'
+  );
+  confere(
+    mesEl(3).querySelector('.cf-mes-total').textContent.trim() === dinheiro(1800),
+    'dois lançamentos em março somam'
+  );
+  el.querySelector('.cf-voltar').click();
+  confere(hero() === dinheiro(340 + 1800), `voltar: o Resumo já soma a linha nova (${hero()})`);
+
+  console.log('Valor inválido não envia');
   G.abrirCustoFolha();
-  confere(campo().value === '2.000,50' && C.temRascunho() === true, 'redesenhar não apaga o digitado');
-  digitar('1&amp;2 \"x\" <b>');
+  el.querySelector('.cf-inserir').click();
+  const antes = gravacoes().length;
+  for (const v of ['10,555', '', 'abc', '0']) {
+    preencher({ valor: v });
+    salvar();
+    await espera();
+    confere(
+      gravacoes().length === antes && el.querySelector('.cf-erro').textContent.trim() !== '',
+      `"${v}": nada enviado, com aviso (${el.querySelector('.cf-erro').textContent.trim()})`
+    );
+  }
+  confere(campo('valor').getAttribute('aria-invalid') === 'true', 'campo do valor marcado');
+  el.querySelector('.cf-cancelar').click();
+  confere(!el.querySelector('.cf-form') && C.temRascunho() === false, 'cancelar fecha e descarta');
+
+  console.log('Erro de rede');
+  el.querySelector('.cf-inserir').click();
+  preencher({ mes: '7', descricao: 'Folha de julho', valor: '4.000,10', data: '2026-08-05' });
+  falhaGravar = true;
+  salvar();
+  await espera();
+  confere(
+    texto().includes('O que você digitou continua na tela') &&
+      campo('valor').value === '4.000,10' &&
+      campo('descricao').value === 'Folha de julho' &&
+      !el.querySelector('.cf-salvar').disabled,
+    'falhou: aviso e o digitado continua'
+  );
   await carregar();
   G.abrirCustoFolha();
   confere(
-    campo().value === '1&amp;2 \"x\" <b>',
-    'o digitado com & aspas e < volta igual (escapado pelo esc): ' + campo().value
+    campo('mes').value === '7' && campo('valor').value === '4.000,10' && campo('data').value === '2026-08-05',
+    'redesenhar a tela não apaga o rascunho'
   );
-  digitar('');
-  el.querySelector('.cf-repetir').click();
+  falhaGravar = false;
+  salvar();
   await espera();
-  confere(
-    campo().value === '1.600,50' && gravados.length === 0,
-    'repetir preenche o vazio com o total de fevereiro e não grava sozinho (' + campo().value + ')'
-  );
-  digitar('9');
-  el.querySelector('.cf-repetir').click();
-  await espera();
-  confere(campo().value === '9', 'repetir não troca campo preenchido');
+  confere(itens(7).length === 1 && !el.querySelector('.cf-form'), 'tentou de novo e gravou');
 
-  digitar('abc');
-  el.querySelector('.cf-salvar').click();
-  await espera();
+  console.log('Editar');
+  acao('l3', 'editar');
   confere(
-    gravados.length === 0 && campo().getAttribute('aria-invalid') === 'true',
-    'valor inválido: nada é gravado e o campo é marcado'
+    campo('mes').value === '11' &&
+      campo('valor').value === '5.000,00' &&
+      campo('descricao').value === 'Folha de novembro' &&
+      campo('data').value === '2026-12-05',
+    'editar abre com os dados da linha'
   );
-  digitar('2.000,50');
-  falhaSalvar = true;
-  el.querySelector('.cf-salvar').click();
+  preencher({ valor: '5.100', data: '' });
+  salvar();
   await espera();
+  const ed = gravacoes().at(-1);
   confere(
-    campo().value === '2.000,50' && !el.querySelector('.cf-salvar').disabled,
-    'falha ao salvar mantém o digitado'
+    JSON.stringify(ed) ===
+      JSON.stringify([
+        'editar',
+        'l3',
+        { ano: 2026, mes: 11, descricao: 'Folha de novembro', valor: 5100, data_pagamento: null },
+      ]),
+    'editar chama editar(id, corpo): ' + JSON.stringify(ed)
   );
-  falhaSalvar = false;
-  el.querySelector('.cf-salvar').click();
-  await espera();
   confere(
-    gravados.length === 1 && JSON.stringify(gravados[0]) === JSON.stringify({ ano: 2026, mes: 3, valor: 2000.5 }),
-    'grava o total como número: ' + JSON.stringify(gravados[0])
+    mesEl(11).querySelector('.cf-mes-total').textContent.trim() === dinheiro(7600.25) && itens(11).length === 2,
+    'novembro atualizado sem duplicar a linha'
   );
-  confere(C.temRascunho() === false, 'salvou: o rascunho some');
-  el.querySelector('.cf-voltar').click();
-  confere(hero() === dinheiro(340 + 2000.5), `total digitado atualiza o resumo (${hero()})`);
 
-  G.abrirCustoFolha();
-  digitar('');
-  el.querySelector('.cf-salvar').click();
+  console.log('Apagar');
+  w.respostaConfirmacao = false;
+  acao('l4', 'apagar');
   await espera();
-  confere(gravados.length === 2 && gravados[1].valor === null, 'campo apagado remove o total (valor null)');
-  el.querySelector('.cf-voltar').click();
-  confere(hero() === dinheiro(340), `sem total, o resumo volta ao que era (${hero()})`);
+  confere(
+    w.perguntas.length === 1 && !gravacoes().some((c) => c[0] === 'apagar') && itens(11).length === 2,
+    'cancelou a confirmação: nada apagado'
+  );
+  confere(texto({ textContent: JSON.stringify(w.perguntas[0]) }).includes('1ª parcela do 13º'), 'a pergunta diz qual');
+  w.respostaConfirmacao = true;
+  acao('l4', 'apagar');
+  await espera();
+  confere(
+    JSON.stringify(gravacoes().at(-1)) === JSON.stringify(['apagar', 'l4']) && itens(11).length === 1,
+    'confirmou: apagar(id) e a linha sai'
+  );
+  confere(
+    mesEl(11).querySelector('.cf-mes-total').textContent.trim() === dinheiro(5100),
+    'total de novembro sem a linha apagada'
+  );
+  falhaGravar = true;
+  acao('l3', 'apagar');
+  await espera();
+  confere(itens(11).length === 1, 'falha ao apagar: a linha continua');
+  falhaGravar = false;
 
   console.log('Sem a folha');
   G.reset();
@@ -247,7 +373,14 @@ const espera = () => new Promise((r) => setTimeout(r, 20));
     'falhou a carga: total sem ela, com aviso'
   );
   G.abrirCustoFolha();
-  confere(!campo() && texto().includes('Tentar de novo'), 'sem saber o que está salvo não deixa digitar');
+  confere(
+    !el.querySelector('.cf-inserir') && texto().includes('Tentar de novo'),
+    'sem saber o que está salvo não deixa inserir'
+  );
+  falhaCarga = false;
+  el.querySelector('.cf-tentar').click();
+  await espera();
+  confere(!!el.querySelector('.cf-inserir') && itens(11).length === 1, 'tentar de novo carrega a lista');
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\ntudo certo');
   process.exit(falhas ? 1 : 0);

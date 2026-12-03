@@ -102,7 +102,11 @@ const sb = {
   },
   repasses: { list: async () => [] },
   colaboradores: { listTodos: async () => colabs, get: async (id) => colabs.find((c) => c.id === id) },
-  custoFolha: { ano: async (ano) => ({ totais: ano === 2026 ? folha.map((x) => ({ ...x })) : [] }) },
+  folhaLancamentos: {
+    ano: async (ano) => ({
+      lancamentos: ano === 2026 ? folha.map((x) => ({ id: 'f' + x.mes, ano, descricao: null, ...x })) : [],
+    }),
+  },
   notasExtras: {
     ano: async (ano) => {
       if (falhaExtras) throw new Error('sem servidor');

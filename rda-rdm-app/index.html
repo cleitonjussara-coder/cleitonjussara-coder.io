@@ -3862,35 +3862,112 @@
         color: var(--text2);
         margin: 0 0 8px;
       }
-      .cf-repetir,
-      .cf-salvar {
+      /* folha por linhas (687): mês em cartão, linha com quebra (sem grid 1fr + nowrap) para caber em 320 px */
+      .cf-inserir {
         min-height: 50px;
         margin-bottom: 8px;
       }
-      .cf-linha {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
-        gap: 10px;
+      .cf-mes-topo {
+        display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        padding: 8px 0;
+        gap: 6px 10px;
       }
-      .cf-linha b {
-        display: block;
+      .cf-mes-nome {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow-wrap: anywhere;
       }
-      .cf-falta {
-        display: block;
-        color: #ffd166;
+      .cf-mes-total {
+        white-space: nowrap;
       }
-      .cf-linha input {
+      #app-content .cf-mes-inserir {
+        flex: none;
+        width: 44px;
+        min-height: 44px;
+        padding: 0;
+      }
+      .cf-mes-atual {
+        outline: 2px solid rgba(185, 226, 74, 0.55);
+      }
+      .cf-mes-vazio .cf-mes-total {
+        opacity: 0.6;
+      }
+      .cf-vazio {
+        color: var(--text2);
+        margin: 4px 0 0;
+      }
+      .cf-item {
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        margin-top: 8px;
+        padding-top: 8px;
+      }
+      .cf-item-topo {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px 10px;
+      }
+      .cf-desc {
+        min-width: 0;
+        flex: 1 1 140px;
+        overflow-wrap: anywhere;
+      }
+      .cf-item-sub {
+        color: var(--text2);
+        font-size: 13.5px;
+        margin-top: 2px;
+      }
+      .cf-item-acoes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .cf-item-acoes .btn {
+        min-height: 44px;
+        padding-left: 8px;
+        padding-right: 8px;
+      }
+      .cf-form-t {
+        margin: 0 0 8px;
+      }
+      .cf-campo {
+        display: block;
+        margin: 0 0 10px;
+      }
+      .cf-campo > span {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .cf-campo .inp {
         width: 100%;
         min-width: 0;
         min-height: 46px;
-        text-align: right;
         font-size: 16px;
+        box-sizing: border-box;
       }
-      .cf-linha input[aria-invalid='true'] {
+      .cf-campo .inp[aria-invalid='true'] {
         outline: 3px solid #ff6b6b;
+      }
+      .cf-erro {
+        color: #ff8a8a;
+        font-weight: 700;
+        margin: 6px 0;
+        overflow-wrap: anywhere;
+      }
+      .cf-erro:empty {
+        display: none;
+      }
+      .cf-form-btns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+      }
+      .cf-form-btns .btn {
+        min-height: 50px;
       }
       #app-content .cf-total {
         display: flex;

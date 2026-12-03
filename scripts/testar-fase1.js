@@ -170,9 +170,10 @@ function recarga() {
   cf.toast = () => {};
   cf.eval(fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', 'js', 'custo-folha.js'), 'utf8'));
   const el = cf.document.getElementById('el');
-  cf.CustoFolha.desenhar({ el, cabecalho: '', mes: 11, ano: 2026, salvos: new cf.Map(), usuarioId: 'g' });
-  confere(cf.CustoFolha.temRascunho?.() === false, 'tela do total aberta sem digitar não conta como rascunho');
-  const campo = el.querySelector('input[data-cf]');
+  cf.CustoFolha.desenhar({ el, cabecalho: '', mes: 11, ano: 2026, linhas: [], usuarioId: 'g' });
+  el.querySelector('.cf-inserir').click();
+  confere(cf.CustoFolha.temRascunho?.() === false, 'formulário da folha aberto sem digitar não conta como rascunho');
+  const campo = el.querySelector('input[data-cf-f="valor"]');
   campo.value = '10';
   campo.dispatchEvent(new cf.Event('input'));
   confere(cf.CustoFolha.temRascunho?.() === true, 'depois de digitar, conta');

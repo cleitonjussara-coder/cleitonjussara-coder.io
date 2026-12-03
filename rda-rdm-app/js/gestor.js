@@ -1132,17 +1132,16 @@ Dá para desmarcar uma por uma depois.`,
     return [...mapa.values()].sort((a, b) => b.val - a.val);
   }
 
-  /* Total da folha (build 686, 01/12/2026): um total por mês (Map mês -> valor), sem dono. Não é nota: só conta com "Todos" no
+  /* Folha de pagamento (build 687; no 686 era um total por mês): as linhas do ano (_eq.folhaLinhas, null = não carregou), sem
+     dono; o total do mês é a soma das linhas daquele mês (folha + 13º, por exemplo). Não é nota: só conta com "Todos" no
      pagamento e sem filtro de pessoa ou regime (é da empresa, não de alguém); categoria de nota deixa a folha fora do total. */
   const _eqFolha = () =>
-    !_eq.custo
-      ? []
-      : [..._eq.custo].map(([mes, valor]) => ({
-          user_id: null,
-          mes: Number(mes),
-          valor: Number(valor) || 0,
-          tipo: 'Folha',
-        }));
+    (_eq.folhaLinhas || []).map((l) => ({
+      user_id: null,
+      mes: Number(l.mes),
+      valor: Number(l.valor) || 0,
+      tipo: 'Folha',
+    }));
   /* Notas extras que o gestor marcou para somar (01/12/2026). Também são da empresa: valem as mesmas regras da folha, mas cada uma
      tem categoria, então entram na linha dela em "Por categoria" e no total quando essa categoria está filtrada. */
   const _eqExtrasLista = () =>
@@ -1460,7 +1459,7 @@ Dá para desmarcar uma por uma depois.`,
     const parcela =
       (!mostraFolha
         ? ''
-        : _eq.custo
+        : _eq.folhaLinhas
           ? `<div class="eqp-soma cf-soma"><span aria-hidden="true">+</span><button class="cf-parcela" onclick="Gestor.abrirCustoFolha()"><small>💼 Folha de pagamento</small><b>${brl(c.folha)}</b></button></div>`
           : '<div class="cf-aviso">⚠️ A folha não carregou: o total está sem ela.</div>') +
       (offline || !c.daEmpresa || !window.NotasExtras || !_eqExtrasLista() || !c.extrasQtd
@@ -1523,7 +1522,7 @@ Dá para desmarcar uma por uma depois.`,
           ${c.tipos.map(([t, v]) => `<span>${esc(t)} ${brl(v)}</span>`).join('')}
         </div>
       </div>
-      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Total da folha do mês</button><button class="btn btn-outline btn-full cf-abrir" onclick="Gestor.abrirNotasExtras()">📁 Notas extras</button>'}
+      ${offline || !window.CustoFolha ? '' : '<button class="btn btn-primary btn-full cf-abrir" onclick="Gestor.abrirCustoFolha()">💼 Folha de pagamento</button><button class="btn btn-outline btn-full cf-abrir" onclick="Gestor.abrirNotasExtras()">📁 Notas extras</button>'}
       ${offline ? '' : _eqFatCardHTML(c, rotulo)}
       <div class="db-card">
         <div class="db-card-title"><span>Por categoria</span><span class="eqp-dica">${c.antCat ? esc(c.comparacao) + ' · ' : ''}toque para filtrar</span></div>
@@ -1843,25 +1842,47 @@ Dá para desmarcar uma por uma depois.`,
         <span class="mes-label">${MESES_LONGO[_eq.mes - 1]} ${_eq.ano}</span>
         <button class="btn-mes-nav" onclick="mudarMesEquipe(1)" aria-label="Próximo mês">›</button></div></div>`;
 
+  /* a folha mostra o ano inteiro (build 687): a seta troca o ano */
+  const _cabecalhoAno = () => `<div class="db-header eqp-topo"><div class="mes-nav">
+        <button class="btn-mes-nav" onclick="mudarAnoEquipe(-1)" aria-label="Ano anterior">‹</button>
+        <span class="mes-label">${_eq.ano}</span>
+        <button class="btn-mes-nav" onclick="mudarAnoEquipe(1)" aria-label="Próximo ano">›</button></div></div>`;
+
+  /* Folha de pagamento por linhas (build 687): as linhas do ano ficam em _eq.folhaLinhas; cada mudança devolve a lista nova */
   function _pintarCusto(topo) {
     const { el, mes, ano, sb, currentUser } = _eq;
     const y = el.scrollTop;
     window.CustoFolha.desenhar({
       el,
-      cabecalho: _cabecalhoMes(),
+      cabecalho: _cabecalhoAno(),
       mes,
       ano,
       sb,
       usuarioId: currentUser.id,
-      salvos: _eq.custo,
-      aoSalvar: (resp, anoSalvo) => {
-        if (!_eq || _eq.ano !== anoSalvo) return;
-        _eq.custo = window.CustoFolha.mapa(resp);
+      linhas: _eq.folhaLinhas || null,
+      aoMudar: (linhas) => {
+        if (!_eq || _eq.ano !== ano) return;
+        _eq.folhaLinhas = linhas;
         if (_custoAberto) _pintarEquipe();
       },
-      aoRecarregar: () => _ctx?.onRebuild?.(),
+      aoVoltar: fecharCustoFolha,
+      aoRecarregar: _recarregarFolha,
     });
     el.scrollTop = topo ? 0 : y;
+  }
+  let _folhaSeq = 0; // descarta resposta atrasada da folha
+  async function _recarregarFolha() {
+    const atual = _eq;
+    if (!atual) return;
+    const seq = ++_folhaSeq;
+    const linhas = await _folhaDoAno(atual.sb, atual.ano);
+    if (_eq !== atual || seq !== _folhaSeq) return;
+    if (!linhas) {
+      toast('Não deu para carregar a folha. Confira a internet.', 'err');
+      return;
+    }
+    _eq.folhaLinhas = linhas;
+    _pintarEquipe();
   }
 
   /* Notas extras (01/12/2026): a lista do ano vem do servidor ao abrir a pasta e fica em _eq.extras ({ ano, lista|null }) */
@@ -2048,11 +2069,12 @@ Dá para desmarcar uma por uma depois.`,
     return true;
   }
 
-  /* null = não carregou (a tela avisa e não deixa digitar por cima do que não viu) */
-  async function _custoDoAno(sb, ano) {
-    if (!window.CustoFolha || !sb.custoFolha) return null;
+  /* linhas da folha do ano; null = não carregou (o Resumo avisa e a tela não deixa lançar por cima do que não viu) */
+  async function _folhaDoAno(sb, ano) {
+    if (!window.CustoFolha || !sb.folhaLancamentos) return null;
     try {
-      return window.CustoFolha.mapa(await sb.custoFolha.ano(ano));
+      const r = await sb.folhaLancamentos.ano(ano);
+      return r && Array.isArray(r.lancamentos) ? window.CustoFolha.linhas(r) : null;
     } catch (_) {
       return null;
     }
@@ -2095,7 +2117,7 @@ Dá para desmarcar uma por uma depois.`,
       /* o ANO inteiro (evolução e mês, com fotos e quem lançou) + o HISTÓRICO de todos os anos só
          com o que o saldo precisa: dele sai o saldo dos meses anteriores de cada colaborador.
          Se o histórico não carregar, a lista segue com o ano e avisa que o saldo é só do mês. */
-      const [notasAno, repAno, hist, custo, extras, fora] = await Promise.all([
+      const [notasAno, repAno, hist, folhaLinhas, extras, fora] = await Promise.all([
         sb.notas.list({
           ano,
           fields:
@@ -2103,7 +2125,7 @@ Dá para desmarcar uma por uma depois.`,
         }),
         sb.repasses.list({ ano }),
         _historico(sb),
-        _custoDoAno(sb, ano),
+        _folhaDoAno(sb, ano),
         _extrasDoAno(sb, ano),
         _foraDoFaturamento(sb),
       ]);
@@ -2189,7 +2211,7 @@ Dá para desmarcar uma por uma depois.`,
         mes,
         ano,
         podeConsolidar,
-        custo,
+        folhaLinhas,
         extras,
         fora,
         porId: new Map([[currentUser.id, currentUser], ...todos.map((c) => [c.id, c])]),

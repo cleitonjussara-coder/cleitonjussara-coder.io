@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cliente da API: total da folha, notas extras e notas fora do faturamento (01/12/2026).
+// Cliente da API: folha por linhas (build 687), notas extras e notas fora do faturamento (01/12/2026).
 //   node scripts/testar-api-folha-extras.js
 const fs = require('fs'),
   path = require('path'),
@@ -67,14 +67,13 @@ const confere = (ok, msg) => {
       (corpo === undefined ? !c.body : c.body === JSON.stringify(corpo));
     confere(certo, `${nome} -> ${c.method} ${u.replace(/^.*\/api/, '')} ${c.body || ''}`);
   };
-  await caso('custoFolha.ano', () => API.custoFolha.ano(2026), 'GET', '/custo-folha?ano=2026');
-  await caso(
-    'custoFolha.salvarTotal',
-    () => API.custoFolha.salvarTotal({ ano: 2026, mes: 3, valor: 1234.5 }),
-    'PUT',
-    '/custo-folha/total',
-    { ano: 2026, mes: 3, valor: 1234.5 }
-  );
+  await caso('folhaLancamentos.ano', () => API.folhaLancamentos.ano(2026), 'GET', '/folha?ano=2026');
+  const linha = { ano: 2026, mes: 11, descricao: '1ª parcela do 13º', valor: 1234.5, data_pagamento: '2026-11-30' };
+  await caso('folhaLancamentos.criar', () => API.folhaLancamentos.criar(linha), 'POST', '/folha', linha);
+  await caso('folhaLancamentos.editar', () => API.folhaLancamentos.editar('a b', { valor: 6 }), 'PUT', '/folha/a%20b', {
+    valor: 6,
+  });
+  await caso('folhaLancamentos.apagar', () => API.folhaLancamentos.apagar('x1'), 'DELETE', '/folha/x1');
   await caso('notasExtras.ano', () => API.notasExtras.ano(2026), 'GET', '/notas-extras?ano=2026');
   await caso(
     'notasExtras.criar',
@@ -96,6 +95,10 @@ const confere = (ok, msg) => {
     ids: ['a'],
     fora: true,
   });
-  confere(!('salvar' in API.custoFolha), 'custoFolha.salvar removido');
+  confere(!('custoFolha' in API), 'custoFolha (total único do 686) removido');
+  confere(
+    typeof API.folha.listar === 'function' && typeof API.folha.apagar === 'function',
+    'folha (holerites) continua igual'
+  );
   process.exit(falhas ? 1 : 0);
 })();

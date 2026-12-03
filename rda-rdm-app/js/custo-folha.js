@@ -1,7 +1,9 @@
 'use strict';
-/* Total da folha (build 686, 01/12/2026, pedido do Cleiton): em vez de um valor por pessoa, a gestão digita UM total por mês
-   (salário + encargos de todos). O gestor.js soma esse total ao faturamento; aqui ficam a leitura do valor e a tela do mês.
-   O digitado fica em memória até salvar: redesenhar a tela ou trocar de mês não apaga. */
+/* Folha de pagamento por linhas (build 687, 03/12/2026, pedido do Paulo; no 686 era UM total por mês). Cada linha tem mês,
+   descrição livre ("1ª parcela do 13º"), valor e data de pagamento opcional; o mês pode ter várias (novembro e dezembro
+   costumam ter duas). A linha vale no MÊS escolhido, não no da data de pagamento. O gestor.js carrega as linhas do ano
+   (sb.folhaLancamentos) e soma as do mês ao faturamento; aqui ficam a leitura do valor e a tela do ano.
+   O formulário fica em memória até salvar: redesenhar a tela ou falhar a rede não apaga o que foi digitado. */
 window.CustoFolha = (() => {
   const LIMITE = 9999999.99;
   const NOMES = [
@@ -18,9 +20,10 @@ window.CustoFolha = (() => {
     'novembro',
     'dezembro',
   ];
+  const Maiusc = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const numero = (v) =>
     new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
-
+  const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
   const esc = (s) =>
     String(s ?? '')
       .replace(/&/g, '&amp;')
@@ -28,6 +31,15 @@ window.CustoFolha = (() => {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  const dataBR = (d) =>
+    String(d || '')
+      .slice(0, 10)
+      .split('-')
+      .reverse()
+      .join('/');
+  /* soma de valores de até 2 casas: só tira o resto do ponto flutuante (0,1 + 0,2), não arredonda valor nenhum */
+  const centavos = (v) => Math.round(v * 100) / 100;
+
   /* null = campo vazio; NaN = não dá para entender (nunca adivinha nem arredonda) */
   function ler(texto) {
     let t = String(texto ?? '').replace(/R\$|\s/g, '');
@@ -38,121 +50,239 @@ window.CustoFolha = (() => {
     return v <= LIMITE ? v : NaN;
   }
 
-  /* resposta do servidor { totais: [{ mes, valor }] } → Map<mes, valor> */
-  const mapa = (resp) => new Map(((resp && resp.totais) || []).map((l) => [Number(l.mes), Number(l.valor)]));
-
-  const _rascunhos = new Map(); // `usuário|ano-mes` → texto digitado
-  let _tela = null; // o que a tela aberta recebeu
-
-  const _chave = (c) => `${c.usuarioId}|${c.ano}-${c.mes}`;
-  const _salvo = (c) => c.salvos.get(c.mes) ?? null;
-  const _texto = (c) => {
-    const d = _rascunhos.get(_chave(c));
-    if (d !== undefined) return d;
-    const v = _salvo(c);
-    return v === null ? '' : numero(v);
-  };
-  const _anterior = (c) => (c.mes === 1 ? { mes: 12, ano: c.ano - 1 } : { mes: c.mes - 1, ano: c.ano });
-
-  /* aviso embaixo do campo e marca de erro; devolve o valor lido */
-  function _conferir() {
-    const campo = _tela.el.querySelector('input[data-cf]');
-    const aviso = _tela.el.querySelector('.cf-falta');
-    if (!campo) return null;
-    const v = ler(campo.value);
-    aviso.textContent = Number.isNaN(v) ? '⚠️ valor inválido' : v > 0 ? '' : '⚠️ falta preencher';
-    campo.setAttribute('aria-invalid', Number.isNaN(v) ? 'true' : 'false');
-    return v;
+  /* resposta do servidor { lancamentos: [...] } → linhas com mês e valor em número */
+  const linhas = (resp) =>
+    ((resp && Array.isArray(resp.lancamentos) && resp.lancamentos) || []).map((l) => ({
+      id: l.id,
+      ano: Number(l.ano),
+      mes: Number(l.mes),
+      descricao: l.descricao ?? null,
+      valor: Number(l.valor) || 0,
+      data_pagamento: l.data_pagamento ? String(l.data_pagamento).slice(0, 10) : null,
+    }));
+  /* linhas → Map<mês, soma das linhas do mês> */
+  function mapa(ls) {
+    const m = new Map();
+    (ls || []).forEach((l) => m.set(l.mes, centavos((m.get(l.mes) || 0) + l.valor)));
+    return m;
   }
 
-  /* contexto: { el, cabecalho, mes, ano, sb, usuarioId, salvos: Map<mes, valor>|null, aoSalvar(resp, ano), aoRecarregar() } */
+  let _tela = null; // o que a tela aberta recebeu
+  let _form = null; // null = sem formulário; { id|null, usuarioId, ano, mes, descricao, valor, data, erro, sujo }
+  const _ocupadas = new Set(); // linhas com uma chamada em andamento (toque duplo não repete)
+
+  /* contexto: { el, cabecalho, mes, ano, sb, usuarioId, linhas: [...]|null, aoMudar(linhas), aoVoltar(), aoRecarregar() } */
   function desenhar(c) {
+    if (_form && (_form.ano !== c.ano || _form.usuarioId !== c.usuarioId)) _form = null; // outro ano ou outra conta
     _tela = c;
-    const ant = _anterior(c);
-    const topo = `<button type="button" class="btn btn-outline cf-voltar" onclick="Gestor.fecharCustoFolha()">‹ Equipe</button>
-      <h3 class="cf-titulo">💼 Total da folha</h3><p class="cf-dica">Custo total para a empresa (salário + encargos), de todos juntos.</p>${c.cabecalho}`;
-    if (!c.salvos) {
-      c.el.innerHTML = `<div class="eqp cf">${topo}<div class="db-card"><p>Não deu para carregar o valor salvo. Confira a internet.</p>
+    const topo = `<button type="button" class="btn btn-outline cf-voltar">‹ Voltar</button>
+      <h3 class="cf-titulo">💼 Folha de pagamento</h3><p class="cf-dica">Custo para a empresa (salário + encargos), de todos juntos. Cada folha conta no mês escolhido; o mês pode ter várias (13º, férias).</p>${c.cabecalho}`;
+    if (!c.linhas) {
+      c.el.innerHTML = `<div class="eqp cf">${topo}<div class="db-card"><p>Não deu para carregar a folha. Confira a internet.</p>
         <button type="button" class="btn btn-primary btn-full cf-tentar">Tentar de novo</button></div></div>`;
+      c.el.querySelector('.cf-voltar').addEventListener('click', () => c.aoVoltar());
       c.el.querySelector('.cf-tentar').addEventListener('click', () => c.aoRecarregar());
       return;
     }
+    const doAno = c.linhas.filter((l) => l.ano === c.ano);
+    const totalAno = centavos(doAno.reduce((a, l) => a + l.valor, 0));
+    const meses = NOMES.map((nome, i) => {
+      const mes = i + 1;
+      const dele = doAno.filter((l) => l.mes === mes);
+      const total = centavos(dele.reduce((a, l) => a + l.valor, 0));
+      const itens = dele
+        .map(
+          (l) => `<div class="cf-item" data-cf-id="${esc(l.id)}">
+          <div class="cf-item-topo"><span class="cf-desc">${esc(l.descricao || 'Folha')}</span><b class="cf-val">${brl(l.valor)}</b></div>
+          ${l.data_pagamento ? `<div class="cf-item-sub">pago em ${dataBR(l.data_pagamento)}</div>` : ''}
+          <div class="cf-item-acoes">
+            <button type="button" class="btn btn-outline" data-acao="editar">✏️ Editar</button>
+            <button type="button" class="btn btn-outline" data-acao="apagar">🗑️ Apagar</button>
+          </div></div>`
+        )
+        .join('');
+      return `<section class="db-card cf-mes${dele.length ? '' : ' cf-mes-vazio'}${mes === c.mes ? ' cf-mes-atual' : ''}" data-cf-mes="${mes}">
+        <div class="cf-mes-topo"><b class="cf-mes-nome">${Maiusc(nome)}</b><b class="cf-mes-total">${brl(total)}</b>
+          <button type="button" class="btn btn-outline cf-mes-inserir" aria-label="Inserir folha em ${nome}">＋</button></div>
+        ${itens || '<p class="cf-vazio">Nenhuma folha.</p>'}</section>`;
+    }).join('');
     c.el.innerHTML = `<div class="eqp cf">${topo}
-      <button type="button" class="btn btn-outline btn-full cf-repetir">📋 Repetir o total de ${NOMES[ant.mes - 1]}</button>
-      <div class="db-card cf-unico"><label class="cf-linha"><span><b>Total da folha de ${NOMES[c.mes - 1]}</b><small class="cf-falta"></small></span>
-        <input class="inp" data-cf="total" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${esc(_texto(c))}"></label></div>
-      <button type="button" class="btn btn-primary btn-full cf-salvar">Salvar</button>
+      <div class="db-card cf-total"><span>Total de ${c.ano}<small>${doAno.length} ${doAno.length === 1 ? 'lançamento' : 'lançamentos'}</small></span><b>${brl(totalAno)}</b></div>
+      ${_form ? _formHTML() : '<button type="button" class="btn btn-primary btn-full cf-inserir">＋ Inserir folha</button>'}
+      ${meses}
     </div>`;
-    const campo = c.el.querySelector('input[data-cf]');
-    _conferir();
-    campo.addEventListener('input', () => {
-      _rascunhos.set(_chave(c), campo.value);
-      _conferir();
+    c.el.querySelector('.cf-voltar').addEventListener('click', () => c.aoVoltar());
+    c.el.querySelector('.cf-inserir')?.addEventListener('click', () => _abrirForm(null, c.mes));
+    c.el
+      .querySelectorAll('[data-cf-mes]')
+      .forEach((sec) =>
+        sec
+          .querySelector('.cf-mes-inserir')
+          .addEventListener('click', () => _abrirForm(null, Number(sec.dataset.cfMes)))
+      );
+    c.el.querySelectorAll('[data-cf-id]').forEach((item) =>
+      item.querySelectorAll('button[data-acao]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const l = (_tela.linhas || []).find((x) => String(x.id) === item.dataset.cfId);
+          if (!l) return;
+          if (b.dataset.acao === 'editar') _abrirForm(l);
+          else _apagar(l);
+        })
+      )
+    );
+    if (_form) _ligarForm();
+  }
+
+  function _formHTML() {
+    const f = _form;
+    return `<div class="db-card cf-form"><h4 class="cf-form-t">${f.id ? 'Editar folha' : 'Inserir folha'}</h4>
+      <label class="cf-campo"><span>Mês</span><select class="inp" data-cf-f="mes">${NOMES.map(
+        (n, i) =>
+          `<option value="${i + 1}"${i + 1 === Number(f.mes) ? ' selected' : ''}>${Maiusc(n)} de ${f.ano}</option>`
+      ).join('')}</select></label>
+      <label class="cf-campo"><span>Descrição <small>(opcional)</small></span><input class="inp" type="text" maxlength="60" autocomplete="off" placeholder="ex.: 1ª parcela do 13º" data-cf-f="descricao" value="${esc(f.descricao)}"></label>
+      <label class="cf-campo"><span>Valor</span><input class="inp" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" data-cf-f="valor" value="${esc(f.valor)}"></label>
+      <label class="cf-campo"><span>Data de pagamento <small>(opcional)</small></span><input class="inp" type="date" data-cf-f="data" value="${esc(f.data)}"></label>
+      <p class="cf-erro" role="alert">${esc(f.erro || '')}</p>
+      <div class="cf-form-btns"><button type="button" class="btn btn-outline cf-cancelar">Cancelar</button>
+        <button type="button" class="btn btn-primary cf-salvar">Salvar</button></div></div>`;
+  }
+
+  function _ligarForm() {
+    const c = _tela;
+    const campos = [...c.el.querySelectorAll('[data-cf-f]')];
+    campos.forEach((i) =>
+      i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => {
+        _form[i.dataset.cfF] = i.value;
+        _form.sujo = true;
+        _form.erro = '';
+        const e = c.el.querySelector('.cf-erro');
+        if (e) e.textContent = '';
+        if (i.dataset.cfF === 'valor') i.removeAttribute('aria-invalid');
+      })
+    );
+    c.el.querySelector('.cf-cancelar').addEventListener('click', () => {
+      _form = null;
+      desenhar(c);
     });
-    c.el.querySelector('.cf-repetir').addEventListener('click', _repetir);
     c.el.querySelector('.cf-salvar').addEventListener('click', _salvar);
   }
 
-  /* preenche só o campo vazio; nada vai ao servidor antes do Salvar */
-  async function _repetir() {
-    const c = _tela,
-      ant = _anterior(c);
-    let fonte = c.salvos;
-    if (ant.ano !== c.ano) {
-      try {
-        fonte = mapa(await c.sb.custoFolha.ano(ant.ano));
-      } catch (_) {
-        toast('Não deu para buscar o mês anterior. Tente de novo.', 'err');
-        return;
+  function _abrirForm(l, mes) {
+    const c = _tela;
+    _form = {
+      id: l ? l.id : null,
+      usuarioId: c.usuarioId,
+      ano: c.ano,
+      mes: l ? l.mes : mes,
+      descricao: l ? l.descricao || '' : '',
+      valor: l ? numero(l.valor) : '',
+      data: l ? l.data_pagamento || '' : '',
+      erro: '',
+      sujo: false,
+    };
+    desenhar(c);
+    c.el.querySelector('.cf-form')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  /* devolve o corpo pronto ou escreve o motivo no formulário (nada vai ao servidor) */
+  function _corpo() {
+    const f = _form;
+    const erro = (m, campo) => {
+      f.erro = m;
+      const e = _tela.el.querySelector('.cf-erro');
+      if (e) e.textContent = m;
+      const i = campo && _tela.el.querySelector(`[data-cf-f="${campo}"]`);
+      if (i) {
+        i.setAttribute('aria-invalid', 'true');
+        i.focus?.();
       }
-      if (_tela !== c) return;
+      return null;
+    };
+    const mes = Number(f.mes);
+    if (!(mes >= 1 && mes <= 12)) return erro('Escolha o mês.', 'mes');
+    const v = ler(f.valor);
+    if (v === null) return erro('Informe o valor.', 'valor');
+    if (Number.isNaN(v))
+      return erro('Valor inválido. Use o formato 1.234,50 (até 2 casas depois da vírgula).', 'valor');
+    if (!(v > 0)) return erro('O valor precisa ser maior que zero.', 'valor');
+    const descricao = String(f.descricao || '').trim();
+    if (descricao.length > 60) return erro('A descrição aceita até 60 caracteres.', 'descricao');
+    const data = String(f.data || '');
+    if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return erro('Data de pagamento inválida.', 'data');
+    return { ano: f.ano, mes, descricao: descricao || null, valor: v, data_pagamento: data || null };
+  }
+
+  /* a lista nova a partir da linha que o servidor devolveu; resposta estranha → busca o ano de novo */
+  async function _listaCom(c, resp, idTrocado) {
+    if (resp && resp.id !== undefined && resp.id !== null) {
+      const nova = linhas({ lancamentos: [resp] })[0];
+      const atuais = _tela && _tela.ano === c.ano && _tela.linhas ? _tela.linhas : c.linhas; // a tela pode ter sido redesenhada
+      const resto = (atuais || []).filter((l) => String(l.id) !== String(idTrocado ?? nova.id));
+      return nova.ano === c.ano ? resto.concat(nova) : resto;
     }
-    const campo = c.el.querySelector('input[data-cf]');
-    const v = fonte.get(ant.mes);
-    if (campo.value.trim()) {
-      toast('O campo já está preenchido.');
-      return;
-    }
-    if (!v) {
-      toast(`Nada para repetir de ${NOMES[ant.mes - 1]}.`);
-      return;
-    }
-    campo.value = numero(v);
-    _rascunhos.set(_chave(c), campo.value);
-    _conferir();
-    toast('Total preenchido. Confira e toque em Salvar.');
+    return linhas(await c.sb.folhaLancamentos.ano(c.ano));
   }
 
   async function _salvar() {
-    const c = _tela;
-    const lido = _conferir();
-    if (Number.isNaN(lido)) {
-      c.el.querySelector('input[data-cf]').focus();
-      toast('Confira o valor do total da folha.', 'err');
-      return;
-    }
-    const valor = lido > 0 ? lido : null;
-    if (valor === _salvo(c)) {
-      toast('Nada mudou.');
-      return;
-    }
+    const c = _tela,
+      f = _form;
+    const corpo = _corpo();
+    if (!corpo) return;
     const botao = c.el.querySelector('.cf-salvar');
     botao.disabled = true;
     botao.textContent = 'Salvando…';
+    let resp;
     try {
-      const resp = await c.sb.custoFolha.salvarTotal({ ano: c.ano, mes: c.mes, valor });
-      _rascunhos.delete(_chave(c));
-      toast('✓ Total da folha salvo', 'ok');
-      c.aoSalvar(resp, c.ano);
+      resp = f.id ? await c.sb.folhaLancamentos.editar(f.id, corpo) : await c.sb.folhaLancamentos.criar(corpo);
     } catch (e) {
-      toast('Não salvou: ' + (e?.message || 'erro') + '. O que você digitou continua na tela.', 'err', 6000);
-      botao.disabled = false;
-      botao.textContent = 'Salvar';
+      f.erro = 'Não salvou: ' + (e?.message || 'erro') + '. O que você digitou continua na tela.';
+      if (_tela === c && _form === f) {
+        botao.disabled = false;
+        botao.textContent = 'Salvar';
+        const el = c.el.querySelector('.cf-erro');
+        if (el) el.textContent = f.erro;
+      }
+      return;
+    }
+    if (_form === f) _form = null;
+    toast('✓ Folha salva', 'ok');
+    let lista = null;
+    try {
+      lista = await _listaCom(c, resp, f.id);
+    } catch (_) {
+      lista = null;
+    }
+    if (lista) c.aoMudar(lista);
+    else c.aoRecarregar();
+  }
+
+  async function _apagar(l) {
+    const c = _tela;
+    if (_ocupadas.has(l.id)) return;
+    const ok = await window.pedirConfirmacao({
+      titulo: 'Apagar esta folha?',
+      mensagem: `${l.descricao || 'Folha'} · ${brl(l.valor)} (${NOMES[l.mes - 1]} de ${l.ano}). Não dá para desfazer.`,
+      confirmar: 'Apagar',
+      perigo: true,
+    });
+    if (!ok) return;
+    _ocupadas.add(l.id);
+    try {
+      await c.sb.folhaLancamentos.apagar(l.id);
+      toast('Folha apagada', 'ok');
+      if (_form && _form.id === l.id) _form = null;
+      const atuais = _tela && _tela.ano === c.ano && _tela.linhas ? _tela.linhas : c.linhas;
+      c.aoMudar((atuais || []).filter((x) => String(x.id) !== String(l.id)));
+    } catch (e) {
+      toast('Não apagou: ' + (e?.message || 'erro'), 'err');
+    } finally {
+      _ocupadas.delete(l.id);
     }
   }
 
-  /* há valor digitado que ainda não foi salvo? (a atualização automática espera) */
-  const temRascunho = () => _rascunhos.size > 0;
+  /* há algo digitado que ainda não foi salvo? (a atualização automática espera) */
+  const temRascunho = () => !!(_form && _form.sujo);
 
-  return { ler, mapa, desenhar, temRascunho };
+  return { ler, linhas, mapa, desenhar, temRascunho };
 })();

@@ -1634,7 +1634,7 @@ function _itensMenu() {
       acao: 'abrirCustoFolhaPeloMenu()',
       ico: '💼',
       lbl: 'Custo da folha',
-      sub: 'lançar o total da folha do mês',
+      sub: 'folhas de pagamento do ano (13º, férias)',
     });
     itens.push({
       g: 'equipe',
@@ -2043,8 +2043,8 @@ function abrirFechamentoPeloMenu() {
   switchView('equipe');
 }
 
-/* Atalho do menu (29/11/2026): cai direto na lista do mês, no mês que a Equipe está mostrando. O pedido vai antes do
-   switchView, que já desenha a Equipe. */
+/* Atalho do menu (29/11/2026): cai direto na folha do ano que a Equipe está mostrando (por linhas desde o build 687). O
+   pedido vai antes do switchView, que já desenha a Equipe. */
 function abrirCustoFolhaPeloMenu() {
   window.Gestor?.pedirCustoFolha();
   switchView('equipe');
