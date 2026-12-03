@@ -50,6 +50,9 @@ window.Revisao = (() => {
 
   /* chamado pelo verFoto a cada nota mostrada */
   function mostrar(id, seq) {
+    /* 03/12/2026: o verFoto só pinta a revisão com o formulário fechado. Se ela ainda está "corrigindo", a correção ficou
+       para trás sem avisar (formFechou não veio) e todos os botões ficariam mudos: começa uma revisão nova. */
+    if (r?.corrigindo) r = null;
     if (!r)
       r = {
         ids: seq?.length ? [...seq] : [id],
