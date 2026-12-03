@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +27,7 @@ class FolhaLancamentosController extends Controller
     public function index(Request $r): JsonResponse
     {
         abort_unless($r->user()->veTudo(), 403, self::NEGADO);
+        $this->exigirTabela();
         $d = $r->validate(['ano' => ['nullable', 'integer', 'between:2000,2099']]);
         $ano = (int) ($d['ano'] ?? now('America/Sao_Paulo')->year);
 
@@ -37,6 +39,7 @@ class FolhaLancamentosController extends Controller
     public function store(Request $r): JsonResponse
     {
         abort_unless($r->user()->veTudo(), 403, self::NEGADO);
+        $this->exigirTabela();
         $d = $this->validar($r);
         $agora = now();
         $id = (string) Str::uuid();
@@ -58,6 +61,7 @@ class FolhaLancamentosController extends Controller
     public function update(Request $r, string $id): JsonResponse
     {
         abort_unless($r->user()->veTudo(), 403, self::NEGADO);
+        $this->exigirTabela();
         $atual = DB::table('folha_lancamentos')->where('id', $id)->first();
         abort_unless($atual, 404, 'Linha da folha não encontrada.');
         $d = $this->validar($r, false);
@@ -86,9 +90,16 @@ class FolhaLancamentosController extends Controller
     public function destroy(Request $r, string $id): JsonResponse
     {
         abort_unless($r->user()->veTudo(), 403, self::NEGADO);
+        $this->exigirTabela();
         abort_unless(DB::table('folha_lancamentos')->where('id', $id)->delete(), 404, 'Linha da folha não encontrada.');
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Antes da migração (2026_12_03_000002) a tabela não existe: 503 com o caminho para atualizar, não um 500. */
+    private function exigirTabela(): void
+    {
+        abort_unless(Schema::hasTable('folha_lancamentos'), 503, 'Aplique a atualização do banco (Perfil → Atualizar estrutura do banco)');
     }
 
     /** $completo: na criação mês e valor são obrigatórios; na edição só valem os campos enviados. */

@@ -75,6 +75,10 @@ class NotaController extends Controller
                 explode(',', $r->query('fields')),
                 array_merge(['id', 'user_id', 'created_by', 'updated_by', 'created_at', 'updated_at'], (new Nota)->getFillable())
             ));
+            /* build 687: o app novo pede nota_extra; antes da migração a coluna não existe (500 "no such column") */
+            if (! Nota::temNotaExtra()) {
+                $cols = array_values(array_diff($cols, ['nota_extra']));
+            }
             if ($cols) {
                 $q->select(array_unique(array_merge(['id'], $cols)));
             }

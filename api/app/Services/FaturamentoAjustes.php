@@ -23,10 +23,31 @@ class FaturamentoAjustes
 
     public const EMPRESA = 'Empresa (folha de pagamento)';
 
-    /** Sem as tabelas (migração ainda não rodou) tudo fica como antes, sem erro. Sem cache: é uma consulta leve. */
-    private static function temTabelas(): bool
+    /**
+     * Cada parte olha só a própria tabela (build 687): as marcas "fora" (notas_fora_faturamento, do 686) continuam valendo
+     * mesmo antes da migração da folha por linhas. Sem cache: é uma consulta leve.
+     */
+    private static function temFora(): bool
     {
-        return Schema::hasTable('folha_lancamentos') && Schema::hasTable('notas_fora_faturamento');
+        return Schema::hasTable('notas_fora_faturamento');
+    }
+
+    /**
+     * De onde vem a folha: folha_lancamentos (687) ou, antes dessa migração, folha_totais (686, um total por mês), para a
+     * folha não sumir dos relatórios no intervalo. null = nenhuma das duas.
+     */
+    private static function linhasDaFolha(int $ano, ?int $mes)
+    {
+        if (Schema::hasTable('folha_lancamentos')) {
+            return DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))
+                ->orderBy('mes')->orderByRaw('data_pagamento IS NULL')->orderBy('data_pagamento')->orderBy('created_at')->get();
+        }
+        if (Schema::hasTable('folha_totais')) {
+            return DB::table('folha_totais')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))->orderBy('mes')
+                ->get(['mes', 'valor'])->map(fn ($l) => (object) ['mes' => $l->mes, 'valor' => $l->valor, 'descricao' => null, 'data_pagamento' => null]);
+        }
+
+        return null;
     }
 
     /** Tira da consulta de notas as notas extras. Sem a coluna (antes da migração) nenhuma nota é extra. */
@@ -58,7 +79,7 @@ class FaturamentoAjustes
     /** Tira da consulta de notas as marcadas "fora do faturamento". */
     public static function semFora($q)
     {
-        if (! self::temTabelas()) {
+        if (! self::temFora()) {
             return $q;
         }
 
@@ -68,7 +89,7 @@ class FaturamentoAjustes
     /** Só as notas marcadas "fora do faturamento" (para contar quantas e quanto). */
     public static function soFora($q)
     {
-        if (! self::temTabelas()) {
+        if (! self::temFora()) {
             return $q->whereRaw('1 = 0');
         }
 
@@ -78,7 +99,7 @@ class FaturamentoAjustes
     /** Dos ids pedidos, os marcados "fora do faturamento", como [id => true]. */
     public static function foraEntre(array $ids): array
     {
-        if (! $ids || ! self::temTabelas()) {
+        if (! $ids || ! self::temFora()) {
             return [];
         }
         $out = [];
@@ -94,11 +115,11 @@ class FaturamentoAjustes
     /** [mes => soma das linhas] dos meses com folha digitada (do ano, ou só do mês pedido). */
     public static function folha(int $ano, ?int $mes = null): array
     {
-        if (! self::temTabelas()) {
+        $linhas = self::linhasDaFolha($ano, $mes);
+        if ($linhas === null) {
             return [];
         }
         $out = [];
-        $linhas = DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))->orderBy('mes')->get(['mes', 'valor']);
         foreach ($linhas as $l) {
             $out[(int) $l->mes] = ($out[(int) $l->mes] ?? 0.0) + (float) $l->valor;
         }
@@ -121,12 +142,11 @@ class FaturamentoAjustes
      */
     public static function linhasFolha(int $ano, ?int $mes = null): array
     {
-        if (! self::temTabelas()) {
+        $linhas = self::linhasDaFolha($ano, $mes);
+        if ($linhas === null) {
             return [];
         }
         $out = [];
-        $linhas = DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))
-            ->orderBy('mes')->orderByRaw('data_pagamento IS NULL')->orderBy('data_pagamento')->orderBy('created_at')->get();
         foreach ($linhas as $l) {
             if ((float) $l->valor == 0.0) {
                 continue;

@@ -266,6 +266,24 @@ class NotaExtraMarcaTest extends TestCase
         $this->assertEquals(55, Nota::find($id)->valor);
     }
 
+    public function test_listagem_com_fields_nota_extra_antes_da_migracao_nao_quebra(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        [$id] = $this->lancar($gestor, $gestor);
+
+        Schema::table('notas', fn ($t) => $t->dropColumn('nota_extra'));
+        Nota::esquecerNotaExtra();
+
+        /* o app novo pede nota_extra nos fields (Equipe, Faturamento): sem a coluna, a coluna sai da consulta, sem 500 */
+        $r = $this->getJson('/api/notas?ano=2026&fields=user_id,valor,pagamento,nota_extra')->assertOk();
+        $this->assertSame($id, $r->json('0.id'));
+        /* o SQLite de teste aceita "nota_extra" como texto (devolve a chave "\"nota_extra\"" = 'nota_extra', que viraria marca
+           verdadeira no app); o de produção dá 500 "no such column". Nenhum dos dois pode acontecer. */
+        $chaves = implode(',', array_keys($r->json('0')));
+        $this->assertStringNotContainsString('nota_extra', $chaves);
+        $this->getJson('/api/notas?fields=nota_extra')->assertOk()->assertJsonPath('0.id', $id);
+    }
+
     /** Fecha outubro/2026 (hoje fictício: 06/11/2026), como o FechamentoMesTest. */
     private function fecharOutubro(): void
     {
