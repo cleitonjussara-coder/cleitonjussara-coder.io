@@ -38,3 +38,34 @@ jobs:
 
       - name: Testes (jsdom, sem navegador)
         run: npm test
+
+  # Servidor (Laravel): roda o PHPUnit com banco SQLite em memória (ver api/phpunit.xml).
+  # Não usa banco, chave nem caminhos de produção: o .env nasce do .env.example, com chave descartável e FOTOS_PATH zerado.
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, fileinfo, openssl, curl, bcmath, xml, dom
+          coverage: none
+
+      - name: Instalar dependências (Composer)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      # O .env.example aponta FOTOS_PATH para um caminho de produção (/home/storage/...), e testes que recriam o app
+      # (refreshApplication) acabariam tentando gravar lá. Zerar a variável faz as fotos caírem em storage/app/fotos do runner.
+      - name: Preparar .env de teste (chave descartável, sem caminho de produção)
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          sed -i 's|^FOTOS_PATH=.*|FOTOS_PATH=|' .env
+          grep -c '^FOTOS_PATH=$' .env
+
+      - name: Testes do servidor (PHPUnit)
+        run: php artisan test
