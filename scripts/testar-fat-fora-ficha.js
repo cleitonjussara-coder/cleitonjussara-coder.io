@@ -8,9 +8,12 @@ const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const JS = path.join(__dirname, '..', 'rda-rdm-app', 'js');
-const fonte = n => fs.readFileSync(path.join(JS, n), 'utf8');
+const fonte = (n) => fs.readFileSync(path.join(JS, n), 'utf8');
 let falhas = 0;
-const confere = (ok, texto) => { console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`); if (!ok) falhas++; };
+const confere = (ok, texto) => {
+  console.log(`${ok ? '  ok ' : 'FALHOU'} ${texto}`);
+  if (!ok) falhas++;
+};
 
 function montar() {
   const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'outside-only' });
@@ -30,21 +33,47 @@ function montar() {
     var _ehGestorOuAdmin = () => true;
     var currentUser = { id: 'g1', role: 'admin', nome: 'Cleiton' };
   `);
-  w.eval('var sb = { fechamento: { aguardando: async () => ({ notas: [] }), lista: async () => ({ fechados: [] }) } };');
+  w.eval(
+    'var sb = { fechamento: { aguardando: async () => ({ notas: [] }), lista: async () => ({ fechados: [] }) } };'
+  );
   w.DB = { getMeta: async () => [], setMeta: async () => {} };
   w.eval(fonte('fechamento.js'));
-  { const app = fonte('app.js'); w.eval(app.slice(app.indexOf('const CATEGORIAS_CV = ['), app.indexOf('/* ─── Resumo de gastos e saldo devedor')).replace(/^const /gm, 'var ')); }
+  {
+    const app = fonte('app.js');
+    w.eval(
+      app
+        .slice(app.indexOf('const CATEGORIAS_CV = ['), app.indexOf('/* ─── Resumo de gastos e saldo devedor'))
+        .replace(/^const /gm, 'var ')
+    );
+  }
   w.eval(fonte('gestor.js') + ';window.Gestor = Gestor;');
   return w;
 }
 
-const nota = (id, user_id, valor, campos = {}) => ({ id, user_id, tipo: 'RDM', subtipo: 'Alimentação', valor, data: '2026-03-10', mes: 3, ano: 2026, deleted: false, pagamento: null, foto_path: 'f', razao_social: 'Restaurante', ...campos });
+const nota = (id, user_id, valor, campos = {}) => ({
+  id,
+  user_id,
+  tipo: 'RDM',
+  subtipo: 'Alimentação',
+  valor,
+  data: '2026-03-10',
+  mes: 3,
+  ano: 2026,
+  deleted: false,
+  pagamento: null,
+  foto_path: 'f',
+  razao_social: 'Restaurante',
+  ...campos,
+});
 
 async function ficha(colab, notas, faturamentoFora) {
   const w = montar();
-  const doFiltro = (arr, q) => arr.filter(x => (!q.ano || x.ano === q.ano) && (!q.mes || x.mes === q.mes) && (!q.user_id || x.user_id === q.user_id));
+  const doFiltro = (arr, q) =>
+    arr.filter(
+      (x) => (!q.ano || x.ano === q.ano) && (!q.mes || x.mes === q.mes) && (!q.user_id || x.user_id === q.user_id)
+    );
   const sb = {
-    notas: { list: async q => doFiltro(notas, q) },
+    notas: { list: async (q) => doFiltro(notas, q) },
     repasses: { list: async () => [] },
     colaboradores: { get: async () => colab },
     faturamentoFora,
@@ -55,7 +84,7 @@ async function ficha(colab, notas, faturamentoFora) {
   await w.Gestor.renderDashboard(el, sb, { id: 'g1', role: 'admin', nome: 'Cleiton' }, () => {}, { mes: 3, ano: 2026 });
   return { w, el };
 }
-const txt = n => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
+const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
 
 (async () => {
   const bia = { id: 'b', nome: 'Bia', email: 'b@x', role: 'colaborador', regime: 'rdm_rda' };
@@ -65,22 +94,46 @@ const txt = n => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
   {
     const { el } = await ficha(bia, notas, { lista: async () => ({ ids: ['n3'] }) });
     const fat = el.querySelector('[data-painel="kpi-fat"].cdet-kpi');
-    confere(fat && txt(fat.querySelector('.cdet-kpi-val')) === 'R$ 0,00', `Faturamento do mês R$ 0,00 (${txt(fat?.querySelector('.cdet-kpi-val'))})`);
-    confere(txt(fat?.querySelector('.cdet-kpi-sub')).includes('1 nota fora (R$ 200,00)'), `sub-linha com a nota fora (${txt(fat?.querySelector('.cdet-kpi-sub'))})`);
+    confere(
+      fat && txt(fat.querySelector('.cdet-kpi-val')) === 'R$ 0,00',
+      `Faturamento do mês R$ 0,00 (${txt(fat?.querySelector('.cdet-kpi-val'))})`
+    );
+    confere(
+      txt(fat?.querySelector('.cdet-kpi-sub')).includes('1 nota fora (R$ 200,00)'),
+      `sub-linha com a nota fora (${txt(fat?.querySelector('.cdet-kpi-sub'))})`
+    );
     const gasto = el.querySelector('[data-painel="kpi-gasto"].cdet-kpi');
     confere(/R\$ 200,00/.test(txt(gasto)), `Gasto continua com a nota (${txt(gasto)})`);
-    const det = el.querySelector('.cdet-kpi-det[data-painel="kpi-fat"], [data-painel="kpi-fat"].cdet-kpi-det') || [...el.querySelectorAll('.cdet-kpi-det')].find(d => d.textContent.includes('por categoria'));
-    confere(det && !det.querySelector('.cdet-cat') && det.textContent.includes('1 nota fora do faturamento'), 'por categoria sem a nota fora, com o aviso');
+    const det =
+      el.querySelector('.cdet-kpi-det[data-painel="kpi-fat"], [data-painel="kpi-fat"].cdet-kpi-det') ||
+      [...el.querySelectorAll('.cdet-kpi-det')].find((d) => d.textContent.includes('por categoria'));
+    confere(
+      det && !det.querySelector('.cdet-cat') && det.textContent.includes('1 nota fora do faturamento'),
+      'por categoria sem a nota fora, com o aviso'
+    );
   }
 
   console.log('Lista de fora não carregou');
   {
-    const { el } = await ficha(bia, notas, { lista: async () => { throw new Error('sem servidor'); } });
+    const { el } = await ficha(bia, notas, {
+      lista: async () => {
+        throw new Error('sem servidor');
+      },
+    });
     const fat = el.querySelector('[data-painel="kpi-fat"].cdet-kpi');
-    confere(fat && txt(fat.querySelector('.cdet-kpi-val')) === 'R$ 200,00', `conta tudo como antes (${txt(fat?.querySelector('.cdet-kpi-val'))})`);
-    confere(txt(fat?.querySelector('.cdet-kpi-sub')).includes('fora não carregou'), `avisa (${txt(fat?.querySelector('.cdet-kpi-sub'))})`);
+    confere(
+      fat && txt(fat.querySelector('.cdet-kpi-val')) === 'R$ 200,00',
+      `conta tudo como antes (${txt(fat?.querySelector('.cdet-kpi-val'))})`
+    );
+    confere(
+      txt(fat?.querySelector('.cdet-kpi-sub')).includes('fora não carregou'),
+      `avisa (${txt(fat?.querySelector('.cdet-kpi-sub'))})`
+    );
   }
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
   process.exit(falhas ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

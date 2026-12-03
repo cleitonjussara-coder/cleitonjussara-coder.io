@@ -3,31 +3,55 @@
    Equipe. A nota "fora" continua existindo e visível ao colaborador; só deixa de somar. A marca fica no servidor, numa
    tabela à parte (sb.faturamentoFora), nunca na nota. Só gestor, admin e contador; sem internet a tela não abre. */
 window.FatAjuste = (() => {
-  const LOTE = 500;   // o servidor aceita até 500 ids por chamada
-  const brl = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
-  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const dataBR = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
-  const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const centavos = v => Math.round(v * 100) / 100;
+  const LOTE = 500; // o servidor aceita até 500 ids por chamada
+  const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
+  const esc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  const dataBR = (d) =>
+    String(d || '')
+      .slice(0, 10)
+      .split('-')
+      .reverse()
+      .join('/');
+  const semAcento = (s) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase();
+  const centavos = (v) => Math.round(v * 100) / 100;
 
-  let _c = null;                 // o que a tela aberta recebeu
-  let _chave = null;             // mês aberto: trocar de mês limpa filtros e seleção
+  let _c = null; // o que a tela aberta recebeu
+  let _chave = null; // mês aberto: trocar de mês limpa filtros e seleção
   /* nota sem colaborador não pode ter valor '' no filtro: '' é "Todas as pessoas" */
   const SEM = '__sem__';
-  const _chavePessoa = n => String(n.user_id || '') || SEM;
+  const _chavePessoa = (n) => String(n.user_id || '') || SEM;
   let _f = { pessoa: '', cat: '', soFora: false, busca: '' };
   const _sel = new Set();
-  let _ocupado = false, _msg = '';
+  let _ocupado = false,
+    _msg = '';
 
-  const _foraDe = n => _c.fora.has(String(n.id));
+  const _foraDe = (n) => _c.fora.has(String(n.id));
   function _visiveis() {
     const b = semAcento(_f.busca).trim();
-    return _c.notas.filter(n => {
+    return _c.notas.filter((n) => {
       if (_f.pessoa && _chavePessoa(n) !== _f.pessoa) return false;
       if (_f.cat && _c.categoriaDe(n).chave !== _f.cat) return false;
       if (_f.soFora && !_foraDe(n)) return false;
       if (!b) return true;
-      const alvo = [_c.nomeDe(n.user_id), _c.categoriaDe(n).rotulo, n.razao_social, n.subtipo, n.tipo, dataBR(n.data), brl(Number(n.valor || 0))].join(' ');
+      const alvo = [
+        _c.nomeDe(n.user_id),
+        _c.categoriaDe(n).rotulo,
+        n.razao_social,
+        n.subtipo,
+        n.tipo,
+        dataBR(n.data),
+        brl(Number(n.valor || 0)),
+      ].join(' ');
       return semAcento(alvo).includes(b);
     });
   }
@@ -35,13 +59,35 @@ window.FatAjuste = (() => {
   /* contexto: { el, cabecalho, mes, ano, notas, fora: Set<string>, nomeDe(userId), categoriaDe(n) -> {chave, rotulo}, sb, aoSalvar(ids), aoVoltar() } */
   function desenhar(c) {
     const chave = `${c.ano}-${c.mes}`;
-    if (chave !== _chave || c.el !== _c?.el) { _chave = chave; _f = { pessoa: '', cat: '', soFora: false, busca: '' }; _sel.clear(); _msg = ''; }
-    _c = { ...c, notas: [...(c.notas || [])].sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))), fora: c.fora || new Set() };
-    const ids = new Set(_c.notas.map(n => String(n.id)));
-    [..._sel].forEach(id => { if (!ids.has(id)) _sel.delete(id); });   // nota que sumiu (apagada) sai da seleção
+    if (chave !== _chave || c.el !== _c?.el) {
+      _chave = chave;
+      _f = { pessoa: '', cat: '', soFora: false, busca: '' };
+      _sel.clear();
+      _msg = '';
+    }
+    _c = {
+      ...c,
+      notas: [...(c.notas || [])].sort((a, b) => String(b.data || '').localeCompare(String(a.data || ''))),
+      fora: c.fora || new Set(),
+    };
+    const ids = new Set(_c.notas.map((n) => String(n.id)));
+    [..._sel].forEach((id) => {
+      if (!ids.has(id)) _sel.delete(id);
+    }); // nota que sumiu (apagada) sai da seleção
 
-    const pessoas = [...new Map(_c.notas.map(n => [_chavePessoa(n), n.user_id ? _c.nomeDe(n.user_id) : 'Faturamento geral (sem colaborador)'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-    const cats = [...new Map(_c.notas.map(n => { const k = _c.categoriaDe(n); return [k.chave, k.rotulo]; })).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    const pessoas = [
+      ...new Map(
+        _c.notas.map((n) => [_chavePessoa(n), n.user_id ? _c.nomeDe(n.user_id) : 'Faturamento geral (sem colaborador)'])
+      ).entries(),
+    ].sort((a, b) => a[1].localeCompare(b[1]));
+    const cats = [
+      ...new Map(
+        _c.notas.map((n) => {
+          const k = _c.categoriaDe(n);
+          return [k.chave, k.rotulo];
+        })
+      ).entries(),
+    ].sort((a, b) => a[1].localeCompare(b[1]));
     const opc = (v, t, atual) => `<option value="${esc(v)}" ${v === atual ? 'selected' : ''}>${esc(t)}</option>`;
     c.el.innerHTML = `<div class="eqp cf fa">
       <button type="button" class="btn btn-outline cf-voltar fa-voltar">‹ Equipe</button>
@@ -56,19 +102,33 @@ window.FatAjuste = (() => {
       </div>
       <div class="fa-corpo"></div>
     </div>`;
-    const $ = s => c.el.querySelector(s);
+    const $ = (s) => c.el.querySelector(s);
     $('.fa-voltar').addEventListener('click', () => c.aoVoltar());
-    $('.fa-pessoa').addEventListener('change', e => { _f.pessoa = e.target.value; _filtrou(); });
-    $('.fa-cat').addEventListener('change', e => { _f.cat = e.target.value; _filtrou(); });
-    $('.fa-sofora').addEventListener('change', e => { _f.soFora = e.target.checked; _filtrou(); });
-    $('.fa-busca').addEventListener('input', e => { _f.busca = e.target.value; _filtrou(); });
+    $('.fa-pessoa').addEventListener('change', (e) => {
+      _f.pessoa = e.target.value;
+      _filtrou();
+    });
+    $('.fa-cat').addEventListener('change', (e) => {
+      _f.cat = e.target.value;
+      _filtrou();
+    });
+    $('.fa-sofora').addEventListener('change', (e) => {
+      _f.soFora = e.target.checked;
+      _filtrou();
+    });
+    $('.fa-busca').addEventListener('input', (e) => {
+      _f.busca = e.target.value;
+      _filtrou();
+    });
     _pintarCorpo();
   }
 
   /* filtro novo: a seleção fica só com o que continua à vista (nada escondido é gravado sem o gestor ver) */
   function _filtrou() {
-    const vis = new Set(_visiveis().map(n => String(n.id)));
-    [..._sel].forEach(id => { if (!vis.has(id)) _sel.delete(id); });
+    const vis = new Set(_visiveis().map((n) => String(n.id)));
+    [..._sel].forEach((id) => {
+      if (!vis.has(id)) _sel.delete(id);
+    });
     _msg = '';
     _pintarCorpo();
   }
@@ -77,18 +137,22 @@ window.FatAjuste = (() => {
     const corpo = _c.el.querySelector('.fa-corpo');
     if (!corpo) return;
     const vis = _visiveis();
-    const porId = new Map(_c.notas.map(n => [String(n.id), n]));
-    const sel = [..._sel].map(id => porId.get(id)).filter(Boolean);
-    const tirar = sel.filter(n => !_foraDe(n)), por = sel.filter(_foraDe);
+    const porId = new Map(_c.notas.map((n) => [String(n.id), n]));
+    const sel = [..._sel].map((id) => porId.get(id)).filter(Boolean);
+    const tirar = sel.filter((n) => !_foraDe(n)),
+      por = sel.filter(_foraDe);
     const foraMes = _c.notas.filter(_foraDe);
-    const linhas = vis.map(n => {
-      const id = String(n.id), f = _foraDe(n);
-      return `<label class="db-card fa-item${f ? ' fa-fora' : ''}" data-id="${esc(id)}">
+    const linhas = vis
+      .map((n) => {
+        const id = String(n.id),
+          f = _foraDe(n);
+        return `<label class="db-card fa-item${f ? ' fa-fora' : ''}" data-id="${esc(id)}">
         <input type="checkbox" class="fa-sel" data-id="${esc(id)}" ${_sel.has(id) ? 'checked' : ''}>
         <span class="fa-txt"><span class="fa-topo"><b class="fa-nome">${esc(_c.nomeDe(n.user_id))}</b><b class="fa-val">${brl(Number(n.valor || 0))}</b></span>
         <span class="fa-sub">${esc(dataBR(n.data))} · ${esc(_c.categoriaDe(n).rotulo)}${n.razao_social ? ' · ' + esc(n.razao_social) : ''}${f ? ' · <b>fora do faturamento</b>' : ''}</span></span>
       </label>`;
-    }).join('');
+      })
+      .join('');
     corpo.innerHTML = `<div class="db-card fa-resumo">
         <div>${foraMes.length ? `${foraMes.length} ${foraMes.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${brl(centavos(foraMes.reduce((a, n) => a + Number(n.valor || 0), 0)))})` : 'Todas as notas do mês contam no faturamento.'}</div>
         <div class="fa-btns">
@@ -100,26 +164,56 @@ window.FatAjuste = (() => {
         ${_ocupado ? '<p class="fa-msg">Salvando…</p>' : _msg ? `<p class="fa-msg" role="status">${esc(_msg)}</p>` : ''}
       </div>
       ${linhas || '<p class="muted-p">Nenhuma nota com esses filtros.</p>'}`;
-    const $ = s => corpo.querySelector(s);
-    $('.fa-todas').addEventListener('click', () => { _sel.clear(); vis.forEach(n => _sel.add(String(n.id))); _msg = ''; _pintarCorpo(); });
-    $('.fa-limpar')?.addEventListener('click', () => { _sel.clear(); _msg = ''; _pintarCorpo(); });
-    $('.fa-tirar').addEventListener('click', () => _salvar(tirar.map(n => String(n.id)), true));
-    $('.fa-por').addEventListener('click', () => _salvar(por.map(n => String(n.id)), false));
-    corpo.querySelectorAll('input.fa-sel').forEach(i => i.addEventListener('change', () => {
-      if (i.checked) _sel.add(i.dataset.id); else _sel.delete(i.dataset.id);
-      _msg = ''; _pintarCorpo();
-    }));
+    const $ = (s) => corpo.querySelector(s);
+    $('.fa-todas').addEventListener('click', () => {
+      _sel.clear();
+      vis.forEach((n) => _sel.add(String(n.id)));
+      _msg = '';
+      _pintarCorpo();
+    });
+    $('.fa-limpar')?.addEventListener('click', () => {
+      _sel.clear();
+      _msg = '';
+      _pintarCorpo();
+    });
+    $('.fa-tirar').addEventListener('click', () =>
+      _salvar(
+        tirar.map((n) => String(n.id)),
+        true
+      )
+    );
+    $('.fa-por').addEventListener('click', () =>
+      _salvar(
+        por.map((n) => String(n.id)),
+        false
+      )
+    );
+    corpo.querySelectorAll('input.fa-sel').forEach((i) =>
+      i.addEventListener('change', () => {
+        if (i.checked) _sel.add(i.dataset.id);
+        else _sel.delete(i.dataset.id);
+        _msg = '';
+        _pintarCorpo();
+      })
+    );
   }
 
   /* grava em lotes de até 500; cada resposta traz a lista inteira de fora, então um lote que falha não desfaz os anteriores */
   async function _salvar(ids, fora) {
     if (_ocupado || !ids.length) return;
     const c = _c;
-    _ocupado = true; _msg = ''; _pintarCorpo();
-    let ultima = null, erro = null;
+    _ocupado = true;
+    _msg = '';
+    _pintarCorpo();
+    let ultima = null,
+      erro = null;
     for (let i = 0; i < ids.length; i += LOTE) {
-      try { ultima = await c.sb.faturamentoFora.marcar(ids.slice(i, i + LOTE), fora); }
-      catch (e) { erro = e; break; }
+      try {
+        ultima = await c.sb.faturamentoFora.marcar(ids.slice(i, i + LOTE), fora);
+      } catch (e) {
+        erro = e;
+        break;
+      }
     }
     _ocupado = false;
     if (ultima && Array.isArray(ultima.ids)) {
@@ -127,9 +221,10 @@ window.FatAjuste = (() => {
       if (_c === c) _c.fora = c.fora;
     }
     if (!erro) _sel.clear();
-    _msg = erro ? `Não deu para salvar${ultima ? ' tudo' : ''}: ${erro.message || 'confira a internet'}. As marcas que aparecem são as gravadas.`
+    _msg = erro
+      ? `Não deu para salvar${ultima ? ' tudo' : ''}: ${erro.message || 'confira a internet'}. As marcas que aparecem são as gravadas.`
       : `${ids.length} ${ids.length === 1 ? 'nota' : 'notas'} ${fora ? 'fora do faturamento' : 'de volta ao faturamento'}.`;
-    if (ultima) c.aoSalvar?.([...c.fora]);   // o gestor.js redesenha a tela com a lista nova
+    if (ultima) c.aoSalvar?.([...c.fora]); // o gestor.js redesenha a tela com a lista nova
     if (_c === c) _pintarCorpo();
   }
 

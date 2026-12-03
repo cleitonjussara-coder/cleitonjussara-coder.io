@@ -673,16 +673,16 @@ globalThis.API = (() => {
 
   /* Total da folha por mês (01/12/2026): direto no servidor, sem fila offline. valor null apaga o mês. */
   const custoFolha = {
-    ano: ano => req('GET', '/custo-folha', { query: { ano } }),   // prazo comum: curto demais, a Equipe abria sem a folha em rede lenta
+    ano: (ano) => req('GET', '/custo-folha', { query: { ano } }), // prazo comum: curto demais, a Equipe abria sem a folha em rede lenta
     salvarTotal: ({ ano, mes, valor }) => req('PUT', '/custo-folha/total', { body: { ano, mes, valor } }),
   };
 
   /* Notas extras do faturamento (01/12/2026): despesas lançadas à mão, fora das notas da equipe. */
   const notasExtras = {
-    ano: ano => req('GET', '/notas-extras', { query: { ano } }),
-    criar: body => req('POST', '/notas-extras', { body }),
+    ano: (ano) => req('GET', '/notas-extras', { query: { ano } }),
+    criar: (body) => req('POST', '/notas-extras', { body }),
     editar: (id, body) => req('PUT', `/notas-extras/${encodeURIComponent(id)}`, { body }),
-    apagar: id => req('DELETE', `/notas-extras/${encodeURIComponent(id)}`),
+    apagar: (id) => req('DELETE', `/notas-extras/${encodeURIComponent(id)}`),
     soma: (ids, soma) => req('PUT', '/notas-extras/soma', { body: { ids, soma } }),
   };
 
@@ -739,9 +739,9 @@ globalThis.API = (() => {
   const admin = {
     status: () => req('GET', '/admin/status'),
     migrar: () => req('POST', '/admin/migrar', { timeout: 120_000 }),
-    armazenamento: () => req('GET', '/admin/armazenamento'),   // espaço em disco (21/09/2026)
-    saude: () => req('GET', '/admin/saude'),   // cartão Saúde do sistema (06/11/2026)
-    dominio: () => req('GET', '/admin/dominio', { timeout: 20_000 }),   // vencimento do domínio (01/12/2026)
+    armazenamento: () => req('GET', '/admin/armazenamento'), // espaço em disco (21/09/2026)
+    saude: () => req('GET', '/admin/saude'), // cartão Saúde do sistema (06/11/2026)
+    dominio: () => req('GET', '/admin/dominio', { timeout: 20_000 }), // vencimento do domínio (01/12/2026)
   };
 
   /* Fechamento de mês (06/11/2026): cada escrita devolve o quadro inteiro, já atualizado. */
@@ -768,5 +768,36 @@ globalThis.API = (() => {
     set: (c, data) => req('PUT', `/cnpj/${c}`, { body: data }),
   };
 
-  return { BASE, HOMOLOG, req, hojeDoServidor, horaServidorMs, auth, colaboradores, notas, repasses, push, fotos, cnpj, assistente, busca, backup, admin, frota, ponto, atividadesCampo, relatorio, arquivos, folha, custoFolha, notasExtras, faturamentoFora, convites, justificativas, avisosCorrecao, conferencias: CONFERIDO_LIGADO ? conferencias : null, fechamento };
+  return {
+    BASE,
+    HOMOLOG,
+    req,
+    hojeDoServidor,
+    horaServidorMs,
+    auth,
+    colaboradores,
+    notas,
+    repasses,
+    push,
+    fotos,
+    cnpj,
+    assistente,
+    busca,
+    backup,
+    admin,
+    frota,
+    ponto,
+    atividadesCampo,
+    relatorio,
+    arquivos,
+    folha,
+    custoFolha,
+    notasExtras,
+    faturamentoFora,
+    convites,
+    justificativas,
+    avisosCorrecao,
+    conferencias: CONFERIDO_LIGADO ? conferencias : null,
+    fechamento,
+  };
 })();

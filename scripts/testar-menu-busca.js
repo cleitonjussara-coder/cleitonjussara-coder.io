@@ -123,7 +123,10 @@ const feito = () => w.eval('feito.splice(0)');
     'colaborador sem gestão'
   );
   confere(t.includes('Apagados') && /1justificativa pedida/.test(t), 'colaborador com Apagados e a justificativa');
-  confere(!t.includes('Custo da folha') && !t.includes('Notas extras'), 'colaborador sem o atalho do custo da folha nem das notas extras');
+  confere(
+    !t.includes('Custo da folha') && !t.includes('Notas extras'),
+    'colaborador sem o atalho do custo da folha nem das notas extras'
+  );
   entra('contabilidade');
   w.eval(`avisos = []; pendentes = []`);
   w.abrirMenu();

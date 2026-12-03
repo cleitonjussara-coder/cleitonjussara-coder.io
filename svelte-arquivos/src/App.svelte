@@ -75,8 +75,9 @@
       });
   });
   /* build 686: nota fora do faturamento fica na lista, mas não soma (conta = 0) */
-  const soma = itens => itens.reduce((s, n) => s + (n.conta ?? n.valor), 0);
-  const semFora = gs => gs.map(g => ({ ...g, itens: g.itens.filter(n => !n.fora) })).filter(g => g.itens.length);
+  const soma = (itens) => itens.reduce((s, n) => s + (n.conta ?? n.valor), 0);
+  const semFora = (gs) =>
+    gs.map((g) => ({ ...g, itens: g.itens.filter((n) => !n.fora) })).filter((g) => g.itens.length);
   const fTermo = $derived(norm(filtro.busca));
   const filtrando = $derived(!!fTermo || !!filtro.cat || filtro.de !== padrao.de || filtro.ate !== padrao.ate);
   const fonte = $derived(nivel === 'mes' ? dados?.grupos || [] : gruposAno || []);
@@ -208,26 +209,47 @@
 
 {#snippet celulas(n)}
   <span class="arq-lin-data">{n.dataTxt}</span>
-  <span class="arq-lin-nome">{n.nome}{#if n.fora}<span class="arq-fora-tag">fora do faturamento</span>{/if}</span>
+  <span class="arq-lin-nome"
+    >{n.nome}{#if n.fora}<span class="arq-fora-tag">fora do faturamento</span>{/if}</span
+  >
   <span class="arq-lin-valor">{brl(n.valor)}</span>
   <span class="arq-lin-tipo">{n.tipoTxt}</span>
 {/snippet}
 
 {#snippet linhas(g)}
-      {#each g.itens as n}
-        <div class="arq-lin">
-          {#if n.temAnexo}
-            <button class="arq-lin-abrir {n.fora ? 'arq-lin-fora' : ''}" onclick={() => onVer(n.id)} title={n.titulo}>{@render celulas(n)}</button>
-          {:else}
-            <button class="arq-lin-abrir arq-lin-sem {n.fora ? 'arq-lin-fora' : ''}" onclick={() => onVer(n.id)} title="Sem anexo no servidor — toque para ver os dados da nota">{@render celulas(n)}</button>
-          {/if}
-          {#if dados.acoes}
-            <div class="arq-acoes">
-              <button class="arq-acao arq-acao-edit" onclick={() => onEditarNota(n.id)} title="Editar esta nota" aria-label="Editar esta nota">✏️</button>
-              <button class="arq-acao" onclick={() => onMoverNota(n.id)} title="Mudar a categoria desta nota" aria-label="Mudar a categoria desta nota">🔀<span class="arq-acao-txt"> Categoria</span></button>
-              {#if dados.podeExcluir}<button class="arq-acao arq-acao-del" onclick={() => onExcluirNota(n.id)} title="Mandar para a lixeira" aria-label="Mandar para a lixeira">🗑</button>{/if}
-            </div>
-          {/if}
+  {#each g.itens as n}
+    <div class="arq-lin">
+      {#if n.temAnexo}
+        <button class="arq-lin-abrir {n.fora ? 'arq-lin-fora' : ''}" onclick={() => onVer(n.id)} title={n.titulo}
+          >{@render celulas(n)}</button
+        >
+      {:else}
+        <button
+          class="arq-lin-abrir arq-lin-sem {n.fora ? 'arq-lin-fora' : ''}"
+          onclick={() => onVer(n.id)}
+          title="Sem anexo no servidor — toque para ver os dados da nota">{@render celulas(n)}</button
+        >
+      {/if}
+      {#if dados.acoes}
+        <div class="arq-acoes">
+          <button
+            class="arq-acao arq-acao-edit"
+            onclick={() => onEditarNota(n.id)}
+            title="Editar esta nota"
+            aria-label="Editar esta nota">✏️</button
+          >
+          <button
+            class="arq-acao"
+            onclick={() => onMoverNota(n.id)}
+            title="Mudar a categoria desta nota"
+            aria-label="Mudar a categoria desta nota">🔀<span class="arq-acao-txt"> Categoria</span></button
+          >
+          {#if dados.podeExcluir}<button
+              class="arq-acao arq-acao-del"
+              onclick={() => onExcluirNota(n.id)}
+              title="Mandar para a lixeira"
+              aria-label="Mandar para a lixeira">🗑</button
+            >{/if}
         </div>
       {/if}
     </div>
@@ -272,8 +294,21 @@
     {:else if modo === 'ano' && gruposAno === null}
       <div class="db-card" style="text-align:center;color:var(--text2)">Carregando os gráficos…</div>
     {:else}
-      <Graficos {modo} grupos={semFora(fonte)} {filtro} {padrao} {ano} mes={dados.mes} nomesCurtos={mesesCurtos} nomesLongos={meses} {brl} {norm}
-        onFiltrar={filtrarPeloGrafico} onVerNotas={verNotas} onAbrirMes={onAbrirMes} />
+      <Graficos
+        {modo}
+        grupos={semFora(fonte)}
+        {filtro}
+        {padrao}
+        {ano}
+        mes={dados.mes}
+        nomesCurtos={mesesCurtos}
+        nomesLongos={meses}
+        {brl}
+        {norm}
+        onFiltrar={filtrarPeloGrafico}
+        onVerNotas={verNotas}
+        {onAbrirMes}
+      />
     {/if}
   {/if}
 {/snippet}
@@ -425,8 +460,16 @@
     {#if dados.resumoAno}
       <div class="arq-kpis">
         <div class="arq-kpi arq-kpi-total"><small>Total do ano</small><b>{dados.resumoAno.totalTxt}</b></div>
-        <div class="arq-kpi"><small>Notas</small><b>{dados.resumoAno.qtd}</b><span class={dados.resumoAno.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumoAno.anexoTxt}</span></div>
-        <div class="arq-kpi"><small>Maior gasto</small><b>{maiorAno?.pct || (dados.temNotas ? '…' : '—')}</b><span>{maiorAno?.nome || ''}</span></div>
+        <div class="arq-kpi">
+          <small>Notas</small><b>{dados.resumoAno.qtd}</b><span
+            class={dados.resumoAno.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumoAno.anexoTxt}</span
+          >
+        </div>
+        <div class="arq-kpi">
+          <small>Maior gasto</small><b>{maiorAno?.pct || (dados.temNotas ? '…' : '—')}</b><span
+            >{maiorAno?.nome || ''}</span
+          >
+        </div>
       </div>
       {#if dados.resumoAno.inclTxt}<div class="arq-incl">{dados.resumoAno.inclTxt}</div>{/if}
     {/if}
@@ -485,8 +528,14 @@
     {#if dados.resumo}
       <div class="arq-kpis">
         <div class="arq-kpi arq-kpi-total"><small>Total do mês</small><b>{dados.resumo.totalTxt}</b></div>
-        <div class="arq-kpi"><small>Notas</small><b>{dados.resumo.qtd}</b><span class={dados.resumo.temAlerta ? 'arq-kpi-alerta' : ''}>{dados.resumo.anexoTxt}</span></div>
-        <div class="arq-kpi"><small>Maior gasto</small><b>{dados.resumo.maiorPct}</b><span>{dados.resumo.maiorNome}</span></div>
+        <div class="arq-kpi">
+          <small>Notas</small><b>{dados.resumo.qtd}</b><span class={dados.resumo.temAlerta ? 'arq-kpi-alerta' : ''}
+            >{dados.resumo.anexoTxt}</span
+          >
+        </div>
+        <div class="arq-kpi">
+          <small>Maior gasto</small><b>{dados.resumo.maiorPct}</b><span>{dados.resumo.maiorNome}</span>
+        </div>
       </div>
       {#if dados.resumo.inclTxt}<div class="arq-incl">{dados.resumo.inclTxt}</div>{/if}
     {/if}

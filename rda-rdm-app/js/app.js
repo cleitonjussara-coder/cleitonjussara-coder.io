@@ -738,7 +738,7 @@ function _placaLimpa(v) {
 function _portalLimpo(v) {
   const m = String(v || '')
     .trim()
-    .match(/^(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.br)(\/[a-z0-9._~/-]*)?$/i);
+    .match(/^(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.br)(\/[a-z0-9._~\/-]*)?$/i);
   if (!m) return null;
   const host = m[1].toLowerCase();
   const url = 'https://' + host + (m[2] || '').replace(/\/+$/, '');
@@ -1621,9 +1621,28 @@ function _itensMenu() {
     });
   }
   if (_veEquipe()) {
-    itens.push({ g:'equipe', view:'equipe', ico:'👥', lbl:'Equipe', sub:'gastos, pessoas e relatórios', fixaSub:true });
-    itens.push({ g:'equipe', acao:'abrirCustoFolhaPeloMenu()', ico:'💼', lbl:'Custo da folha', sub:'lançar o total da folha do mês' });
-    itens.push({ g:'equipe', acao:'abrirNotasExtrasPeloMenu()', ico:'📁', lbl:'Notas extras', sub:'despesas lançadas à mão para o faturamento' });
+    itens.push({
+      g: 'equipe',
+      view: 'equipe',
+      ico: '👥',
+      lbl: 'Equipe',
+      sub: 'gastos, pessoas e relatórios',
+      fixaSub: true,
+    });
+    itens.push({
+      g: 'equipe',
+      acao: 'abrirCustoFolhaPeloMenu()',
+      ico: '💼',
+      lbl: 'Custo da folha',
+      sub: 'lançar o total da folha do mês',
+    });
+    itens.push({
+      g: 'equipe',
+      acao: 'abrirNotasExtrasPeloMenu()',
+      ico: '📁',
+      lbl: 'Notas extras',
+      sub: 'despesas lançadas à mão para o faturamento',
+    });
   }
   if (_ehGestorOuAdmin()) {
     itens.push({
@@ -3796,12 +3815,17 @@ function _notificacoes() {
         motivo: r.motivo_recusa || '',
       });
     });
-  repasses.filter(r => _repasseEhPedido(r) && r.atendido_em && !vistos.has(r.id) && new Date(r.atendido_em).getTime() > lim)
-    .forEach(r => out.push({
-      id: r.id, tipo: 'atendido', rep: r,
-      titulo: `Seu pedido de ${brl(r.valor)} (${r.tipo}) foi pago ✅`,
-      sub: `Pedido de ${fmtDataBR(r.data)} · pago em ${fmtDataBR(String(r.atendido_em).slice(0, 10))}. O repasse recebido já foi registrado para você.`,
-    }));
+  repasses
+    .filter((r) => _repasseEhPedido(r) && r.atendido_em && !vistos.has(r.id) && new Date(r.atendido_em).getTime() > lim)
+    .forEach((r) =>
+      out.push({
+        id: r.id,
+        tipo: 'atendido',
+        rep: r,
+        titulo: `Seu pedido de ${brl(r.valor)} (${r.tipo}) foi pago ✅`,
+        sub: `Pedido de ${fmtDataBR(r.data)} · pago em ${fmtDataBR(String(r.atendido_em).slice(0, 10))}. O repasse recebido já foi registrado para você.`,
+      })
+    );
   /* 01/12/2026: domínio do app perto de vencer (js/dominio.js) — vem primeiro, porque sem ele ninguém entra. */
   const dom = globalThis.DominioApp?.itemSino(vistos);
   if (dom) out.unshift(dom);
@@ -3924,7 +3948,9 @@ async function atualizarNotificacoes({ esperarJust = false } = {}) {
     }
   }
   /* Justificativas (19/10/2026): vêm do servidor. Em segundo plano; quando chegam, o número do sino é repintado. */
-  const busca = Promise.all([_buscarJustificativas(), _buscarAvisosCorrecao(), globalThis.DominioApp?.buscar()]).then(r => r.some(Boolean));
+  const busca = Promise.all([_buscarJustificativas(), _buscarAvisosCorrecao(), globalThis.DominioApp?.buscar()]).then(
+    (r) => r.some(Boolean)
+  );
   if (esperarJust) await busca;
   else
     busca.then((mudou) => {
@@ -3989,30 +4015,34 @@ function abrirNotificacoes(filtro) {
           <button class="btn btn-sm btn-primary" data-nota="${_at(it.notaId)}" onclick="document.getElementById('notif-overlay')?.remove(); editarNota(this.dataset.nota)">📄 Abrir a nota nova</button>
           <button class="btn btn-sm btn-outline" data-nota="${_at(it.outraId)}" onclick="document.getElementById('notif-overlay')?.remove(); editarNota(this.dataset.nota)">📄 Ver a que já existia</button>
           <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">OK, vi</button>
-        </div>` : it.tipo === 'dominio' ? `<div class="notif-acoes">
+        </div>`
+                      : it.tipo === 'dominio'
+                        ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" onclick="DominioApp.copiar()">📋 Copiar mensagem para o TI</button>
           <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">OK, vi</button>
-        </div>` : it.tipo === 'cartao' ? `<div class="notif-acoes">
+        </div>`
+                        : it.tipo === 'cartao'
+                          ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" data-uid="${_at(it.userId)}" data-nome="${_at((it.nome || '').replace(/'/g, ''))}" onclick="const d=this.dataset; document.getElementById('notif-overlay')?.remove(); abrirFormRepasse('received', null, { id: d.uid, nome: d.nome }, 'recarga')">💳 Registrar recarga</button>
           ${_veEquipe() ? `<button class="btn btn-sm btn-outline" data-uid="${_at(it.userId)}" onclick="const u=this.dataset.uid; document.getElementById('notif-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Ver colaborador</button>` : ''}
           <button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif)">Fechar</button>
         </div>`
-                        : it.tipo === 'novo'
-                          ? `<div class="notif-acoes">
+                          : it.tipo === 'novo'
+                            ? `<div class="notif-acoes">
           <button class="btn btn-sm btn-primary" data-uid="${_at(it.userId)}" onclick="confirmarEntrada(this.dataset.uid, true, this)">✅ Confirmar entrada</button>
           <button class="btn btn-sm btn-danger-outline" data-uid="${_at(it.userId)}" onclick="confirmarEntrada(this.dataset.uid, false, this)">🚫 Recusar</button>
         </div>`
-                          : it.tipo === 'devedor'
-                            ? `<div class="notif-acoes">
+                            : it.tipo === 'devedor'
+                              ? `<div class="notif-acoes">
           ${_veEquipe() ? `<button class="btn btn-sm btn-primary" data-uid="${_at(it.userId)}" onclick="const u=this.dataset.uid; document.getElementById('notif-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Ver colaborador</button>` : ''}
         </div>`
-                            : it.tipo === 'pedido'
-                              ? `<div class="notif-acoes">
+                              : it.tipo === 'pedido'
+                                ? `<div class="notif-acoes">
           <div class="notif-sub notif-pedido-dica">Ao marcar como pago, o valor já entra no saldo — não precisa lançar de novo.</div>
           <button class="btn btn-sm btn-primary" data-pedido="${_at(it.id)}" onclick="abrirModalAtenderPedido(this.dataset.pedido, true)">✔ Paguei — já lança ${esc(brl(it.rep.valor))}</button>
           ${_veEquipe() ? `<button class="btn btn-sm btn-outline" data-uid="${_at(it.rep.user_id)}" onclick="const u=this.dataset.uid; document.getElementById('notif-overlay')?.remove(); switchView('equipe'); setTimeout(() => Gestor.abrir(u), 400)">👤 Ver colaborador</button>` : ''}
         </div>`
-                              : `<div class="notif-acoes"><button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif, this)">OK, vi</button></div>`
+                                : `<div class="notif-acoes"><button class="btn btn-sm btn-outline" data-notif="${_at(it.id)}" onclick="dispensarNotificacao(this.dataset.notif, this)">OK, vi</button></div>`
         }
       </div>
     </div>`
@@ -7328,6 +7358,8 @@ function renderHome() {
   }
 
   /* ── Números do período ─────────────────────────────────── */
+  const saldo = A.recebido - A.gasto;
+  const saldoAnt = B.recebido - B.gasto;
   const totalNotas = A.ns.length;
   const mediaNota = totalNotas ? A.gasto / totalNotas : 0;
   const mediaAnt = B.ns.length ? B.gasto / B.ns.length : 0;
@@ -10240,7 +10272,7 @@ async function enviarFotoPerfil(e) {
   if (window.Recorte) {
     const tit = $('crop-overlay')?.querySelector('.crop-tit');
     if (tit) tit.textContent = 'Enquadre o rosto';
-    let rec;
+    let rec = null;
     try {
       rec = await Recorte.abrir(file, { semTexto: true });
     } catch (_) {
@@ -10486,6 +10518,17 @@ async function _mostrarBackupDrive() {
     const s = await sb.backup.drive();
     const el = $('backup-drive');
     if (!el) return;
+    const q = (d) =>
+      d
+        ? new Date(d).toLocaleString('pt-BR', {
+            timeZone: FusoBR.TZ,
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : '—';
     if (!s.conectado) {
       el.innerHTML = `
         <div style="background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:10px;padding:10px 12px;color:#7C2D12">
@@ -14358,7 +14401,7 @@ async function _lerNotaComDigitarAgora(alvo) {
   const leitura = _lerNota(alvo);
   const ov = $('ocr-overlay');
   let caixa = null,
-    timer,
+    timer = null,
     escolheu;
   const digitou = new Promise((ok) => {
     escolheu = ok;
@@ -14789,7 +14832,7 @@ async function lerFotoDeNovo() {
   const ov = $('ocr-overlay');
   ov.style.display = 'flex';
   $('ocr-progress').textContent = 'Lendo a foto ajustada…';
-  let ocr;
+  let ocr = {};
   try {
     ocr = (await _lerNota(fotoBlob)) || {};
   } catch (_) {
@@ -15447,6 +15490,7 @@ async function _salvarNotaInterno() {
      Só remove automaticamente quando a anterior é do MESMO dono: um gestor
      enxerga as notas de toda a equipe, e apagar sozinho o lançamento de um
      colaborador por semelhança seria longe demais. */
+  let _repetidaAnterior = null;
   let _confirmouSemelhante = false; // já respondeu "Lançar assim mesmo?" para uma nota SUA
   if (_digitos($('nf-chave').value).length !== 44) {
     const dup = _acharDuplicata(
@@ -15918,7 +15962,7 @@ async function arquivosEditarNota(n) {
     return;
   }
   setLoading(true, 'Abrindo a nota…');
-  let inteira;
+  let inteira = null;
   try {
     const r = await sb.notas.list({ id: n.id });
     inteira = (Array.isArray(r) ? r : r?.data || []).find((x) => x.id === n.id) || null;
@@ -17175,7 +17219,7 @@ async function _salvarRepasseInterno() {
       return;
     }
     const quem = _repasseAlvo.nome || 'colaborador';
-    let salvo;
+    let salvo = null;
     try {
       salvo = await sb.repasses.upsert({
         id: crypto.randomUUID(),
@@ -17642,7 +17686,7 @@ function _avisarVersaoNova(build) {
 
 async function verificarVersao() {
   if (!navigator.onLine) return;
-  let publicado;
+  let publicado = null;
   try {
     publicado = await _buildPublicado();
   } catch (_) {

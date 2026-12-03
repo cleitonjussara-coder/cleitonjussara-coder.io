@@ -4,10 +4,30 @@
    O digitado fica em memória até salvar: redesenhar a tela ou trocar de mês não apaga. */
 window.CustoFolha = (() => {
   const LIMITE = 9999999.99;
-  const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  const numero = v => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  const NOMES = [
+    'janeiro',
+    'fevereiro',
+    'março',
+    'abril',
+    'maio',
+    'junho',
+    'julho',
+    'agosto',
+    'setembro',
+    'outubro',
+    'novembro',
+    'dezembro',
+  ];
+  const numero = (v) =>
+    new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 
-  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const esc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   /* null = campo vazio; NaN = não dá para entender (nunca adivinha nem arredonda) */
   function ler(texto) {
     let t = String(texto ?? '').replace(/R\$|\s/g, '');
@@ -19,20 +39,20 @@ window.CustoFolha = (() => {
   }
 
   /* resposta do servidor { totais: [{ mes, valor }] } → Map<mes, valor> */
-  const mapa = resp => new Map(((resp && resp.totais) || []).map(l => [Number(l.mes), Number(l.valor)]));
+  const mapa = (resp) => new Map(((resp && resp.totais) || []).map((l) => [Number(l.mes), Number(l.valor)]));
 
-  const _rascunhos = new Map();   // `usuário|ano-mes` → texto digitado
-  let _tela = null;               // o que a tela aberta recebeu
+  const _rascunhos = new Map(); // `usuário|ano-mes` → texto digitado
+  let _tela = null; // o que a tela aberta recebeu
 
-  const _chave = c => `${c.usuarioId}|${c.ano}-${c.mes}`;
-  const _salvo = c => c.salvos.get(c.mes) ?? null;
-  const _texto = c => {
+  const _chave = (c) => `${c.usuarioId}|${c.ano}-${c.mes}`;
+  const _salvo = (c) => c.salvos.get(c.mes) ?? null;
+  const _texto = (c) => {
     const d = _rascunhos.get(_chave(c));
     if (d !== undefined) return d;
     const v = _salvo(c);
     return v === null ? '' : numero(v);
   };
-  const _anterior = c => c.mes === 1 ? { mes: 12, ano: c.ano - 1 } : { mes: c.mes - 1, ano: c.ano };
+  const _anterior = (c) => (c.mes === 1 ? { mes: 12, ano: c.ano - 1 } : { mes: c.mes - 1, ano: c.ano });
 
   /* aviso embaixo do campo e marca de erro; devolve o valor lido */
   function _conferir() {
@@ -65,7 +85,10 @@ window.CustoFolha = (() => {
     </div>`;
     const campo = c.el.querySelector('input[data-cf]');
     _conferir();
-    campo.addEventListener('input', () => { _rascunhos.set(_chave(c), campo.value); _conferir(); });
+    campo.addEventListener('input', () => {
+      _rascunhos.set(_chave(c), campo.value);
+      _conferir();
+    });
     c.el.querySelector('.cf-repetir').addEventListener('click', _repetir);
     c.el.querySelector('.cf-salvar').addEventListener('click', _salvar);
   }
@@ -86,8 +109,14 @@ window.CustoFolha = (() => {
     }
     const campo = c.el.querySelector('input[data-cf]');
     const v = fonte.get(ant.mes);
-    if (campo.value.trim()) { toast('O campo já está preenchido.'); return; }
-    if (!v) { toast(`Nada para repetir de ${NOMES[ant.mes - 1]}.`); return; }
+    if (campo.value.trim()) {
+      toast('O campo já está preenchido.');
+      return;
+    }
+    if (!v) {
+      toast(`Nada para repetir de ${NOMES[ant.mes - 1]}.`);
+      return;
+    }
     campo.value = numero(v);
     _rascunhos.set(_chave(c), campo.value);
     _conferir();
@@ -103,7 +132,10 @@ window.CustoFolha = (() => {
       return;
     }
     const valor = lido > 0 ? lido : null;
-    if (valor === _salvo(c)) { toast('Nada mudou.'); return; }
+    if (valor === _salvo(c)) {
+      toast('Nada mudou.');
+      return;
+    }
     const botao = c.el.querySelector('.cf-salvar');
     botao.disabled = true;
     botao.textContent = 'Salvando…';

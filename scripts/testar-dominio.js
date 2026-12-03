@@ -6,14 +6,25 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
-const ler = f => fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', f), 'utf8').replace(/\r\n/g, '\n');
+const ler = (f) => fs.readFileSync(path.join(__dirname, '..', 'rda-rdm-app', f), 'utf8').replace(/\r\n/g, '\n');
 const app = ler('js/app.js');
-const trecho = (de, ate) => { const i = app.indexOf(de); const f = app.indexOf(ate, i); if (i < 0 || f < 0) throw new Error('trecho: ' + de); return app.slice(i, f); };
+const trecho = (de, ate) => {
+  const i = app.indexOf(de);
+  const f = app.indexOf(ate, i);
+  if (i < 0 || f < 0) throw new Error('trecho: ' + de);
+  return app.slice(i, f);
+};
 
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 
-const dom = new JSDOM('<div id="dominio-card"></div>', { runScripts: 'dangerously', url: 'http://localhost/rda-rdm-app/' });
+const dom = new JSDOM('<div id="dominio-card"></div>', {
+  runScripts: 'dangerously',
+  url: 'http://localhost/rda-rdm-app/',
+});
 const w = dom.window;
 w.eval(`
   var hoje = '2028-09-01', papel = 'gestor', vistosSet = new Set(), resposta = null, chamadas = 0, copiado = '', avisos = [], DEMO_MODE = false;
@@ -27,8 +38,14 @@ w.eval(`
 `);
 w.eval(ler('js/dominio.js'));
 const D = w.DominioApp;
-const base = { dominio: 'exemplo.com.br', vence_em: '2028-11-17', situacao: 'active', conferido_em: '2028-09-01T07:10:00+00:00', erro: null };
-const em = dia => w.eval(`hoje = '${dia}'`);
+const base = {
+  dominio: 'exemplo.com.br',
+  vence_em: '2028-11-17',
+  situacao: 'active',
+  conferido_em: '2028-09-01T07:10:00+00:00',
+  erro: null,
+};
+const em = (dia) => w.eval(`hoje = '${dia}'`);
 const card = () => w.document.getElementById('dominio-card');
 const item = () => D.itemSino(w.vistosSet);
 
@@ -37,7 +54,12 @@ const item = () => D.itemSino(w.vistosSet);
 
   w.resposta = { ...base };
   await D.pintar();
-  confere(/Em dia/.test(card().textContent) && /17\/11\/2028/.test(card().textContent) && /faltam 77 dias/.test(card().textContent), 'quadro em dia mostra a data e os dias que faltam');
+  confere(
+    /Em dia/.test(card().textContent) &&
+      /17\/11\/2028/.test(card().textContent) &&
+      /faltam 77 dias/.test(card().textContent),
+    'quadro em dia mostra a data e os dias que faltam'
+  );
   confere(!card().querySelector('button'), 'em dia não oferece mensagem para o TI');
   confere(item() === null, 'com mais de 60 dias não entra no sino');
 
@@ -53,11 +75,20 @@ const item = () => D.itemSino(w.vistosSet);
 
   em('2028-11-10');
   await D.pintar();
-  confere(/Vence em 7 dias/.test(card().textContent) && card().querySelector('[data-nivel="vermelho"]'), 'a 7 dias o quadro fica vermelho');
+  confere(
+    /Vence em 7 dias/.test(card().textContent) && card().querySelector('[data-nivel="vermelho"]'),
+    'a 7 dias o quadro fica vermelho'
+  );
   card().querySelector('button').click();
-  await new Promise(r => setTimeout(r, 0));
-  confere(/exemplo\.com\.br/.test(w.copiado) && /17\/11\/2028/.test(w.copiado) && /registro\.br\/login/.test(w.copiado), 'o botão copia a mensagem com domínio, data e link');
-  confere(w.avisos.some(m => /copiada/i.test(m)), 'avisa que copiou');
+  await new Promise((r) => setTimeout(r, 0));
+  confere(
+    /exemplo\.com\.br/.test(w.copiado) && /17\/11\/2028/.test(w.copiado) && /registro\.br\/login/.test(w.copiado),
+    'o botão copia a mensagem com domínio, data e link'
+  );
+  confere(
+    w.avisos.some((m) => /copiada/i.test(m)),
+    'avisa que copiou'
+  );
 
   em('2028-11-16');
   confere(/vence amanhã/.test(item().titulo), 'um dia antes diz "amanhã"');
@@ -69,7 +100,8 @@ const item = () => D.itemSino(w.vistosSet);
   confere(item() !== null, 'vencido volta no dia seguinte, mesmo dispensado');
 
   /* domínio fora do ar: o app não alcança o servidor, mas a gestão continua avisada pelo que ficou guardado */
-  w.resposta = null; w.vistosSet = new Set();
+  w.resposta = null;
+  w.vistosSet = new Set();
   await D.buscar();
   confere(item() && /venceu/i.test(item().titulo), 'sem alcançar o servidor, o aviso sai do que ficou no aparelho');
   await D.pintar();
@@ -80,7 +112,8 @@ const item = () => D.itemSino(w.vistosSet);
   confere(item() === null, 'renovado, o aviso some');
 
   w.resposta = { ...base, situacao: 'inactive' };
-  await D.buscar(); em('2028-09-01');
+  await D.buscar();
+  em('2028-09-01');
   confere(item() && /fora do ar/.test(item().titulo), 'registro parado avisa mesmo longe da data');
 
   w.resposta = { ...base, vence_em: null, erro: 'Não consegui consultar o Registro.br' };
@@ -88,13 +121,15 @@ const item = () => D.itemSino(w.vistosSet);
   await D.pintar();
   confere(/Não consegui consultar o Registro\.br/.test(card().textContent), 'sem data nenhuma o quadro explica o erro');
 
-  w.eval("papel = 'colaborador'"); w.chamadas = 0;
+  w.eval("papel = 'colaborador'");
+  w.chamadas = 0;
   await D.buscar();
   confere(w.chamadas === 0 && item() === null, 'colaborador não consulta nem vê o aviso');
 
   /* o sino do app de verdade inclui o aviso, em primeiro lugar */
   w.eval("papel = 'gestor'; hoje = '2028-11-10'");
-  w.resposta = { ...base }; await D.buscar();
+  w.resposta = { ...base };
+  await D.buscar();
   w.eval(`
     var notas = [], notasEquipe = [], justificativasSino = [], avisosCorrecaoSino = [], repassesEquipe = [], repasses = [], repassesRecusados = [], equipePorId = {};
     var _notifVistos = () => vistosSet, _fotoMarcadaEmBranco = () => false, _equipeCartaoBaixo = () => [], _equipeDevedora = () => [];
