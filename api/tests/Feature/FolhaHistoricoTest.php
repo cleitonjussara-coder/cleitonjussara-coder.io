@@ -177,7 +177,7 @@ class FolhaHistoricoTest extends TestCase
     public function test_antes_da_migracao_lista_e_soma_como_antes_e_apagar_responde_503(): void
     {
         $this->migracao()->down();
-        $this->assertFalse(Schema::hasTable('folha_historico'));
+        $this->assertTrue(Schema::hasTable('folha_historico'), 'o down() guarda o histórico (nada é apagado de vez)');
         $this->assertFalse(Schema::hasColumn('folha_lancamentos', 'deleted_at'));
 
         $this->actingAs($this->usuario('gestor'), 'sanctum');
@@ -201,6 +201,95 @@ class FolhaHistoricoTest extends TestCase
         $this->migracao()->up();   // idempotente
         $this->deleteJson('/api/folha/'.$id)->assertOk();
         $this->assertSame([3 => 5.0], FaturamentoAjustes::folha(2026));
-        $this->getJson('/api/folha/historico?ano=2026')->assertOk()->assertJsonCount(1, 'historico');
+        /* o down() guarda a tabela do histórico (sem as colunas ele não vale: 503 acima), então a criação e a edição feitas
+           nesse intervalo ficam registradas; a exclusão é a de depois da migração */
+        $h = $this->getJson('/api/folha/historico?ano=2026')->assertOk()->json('historico');
+        $this->assertSame('exclusao', $h[0]['acao']);
+        $this->assertSame(1, count(array_filter($h, fn ($x) => $x['acao'] === 'exclusao')));
+    }
+
+    /**
+     * Revisão do 693 (I1): o código 692 não conhece deleted_at. O down() da migração não pode "ressuscitar" a linha apagada:
+     * ela vai para folha_lancamentos_apagadas (nada é apagado de vez) e sai de folha_lancamentos, e assim o 692 soma certo.
+     */
+    public function test_down_da_migracao_guarda_as_apagadas_fora_da_folha(): void
+    {
+        $g = $this->usuario('gestor');
+        $this->actingAs($g, 'sanctum');
+        $fica = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 3, 'descricao' => 'Folha', 'valor' => 100.10])->json('id');
+        $sai = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 3, 'descricao' => '13º', 'valor' => 50.25, 'data_pagamento' => '2026-03-30'])->json('id');
+        $this->deleteJson('/api/folha/'.$sai)->assertOk();
+
+        $this->migracao()->down();
+
+        $this->assertFalse(Schema::hasColumn('folha_lancamentos', 'deleted_at'));
+        $this->assertSame([$fica], DB::table('folha_lancamentos')->pluck('id')->all(), 'só a ativa fica para o 692');
+        $this->assertSame([3 => 100.10], FaturamentoAjustes::folha(2026));
+        $guardada = DB::table('folha_lancamentos_apagadas')->where('id', $sai)->first();
+        $this->assertNotNull($guardada, 'a apagada é guardada, não some');
+        $this->assertSame(50.25, (float) $guardada->valor);
+        $this->assertSame('13º', $guardada->descricao);
+        $this->assertSame('2026-03-30', substr((string) $guardada->data_pagamento, 0, 10));
+        $this->assertSame($g->id, $guardada->deleted_by);
+        $this->assertNotNull($guardada->deleted_at);
+
+        /* down de novo (e up/down outra vez) não duplica nem perde nada */
+        $this->migracao()->down();
+        $this->migracao()->up();
+        $this->migracao()->down();
+        $this->assertSame(1, DB::table('folha_lancamentos_apagadas')->count());
+        $this->assertSame(1, DB::table('folha_lancamentos')->count());
+    }
+
+    /** Executa $antes uma única vez, logo antes da primeira consulta SQL que casa com $padrao (simula outra requisição no meio). */
+    private function antesDe(string $padrao, \Closure $antes): void
+    {
+        $feito = false;
+        DB::connection()->beforeExecuting(function ($sql) use ($padrao, $antes, &$feito) {
+            if (! $feito && preg_match($padrao, $sql)) {
+                $feito = true;
+                $antes();
+            }
+        });
+    }
+
+    /** M1: duas exclusões ao mesmo tempo — a segunda não afeta linha nenhuma: 404 e nenhum histórico a mais. */
+    public function test_exclusao_concorrente_nao_grava_historico_duplicado(): void
+    {
+        $g = $this->usuario('gestor');
+        $this->actingAs($g, 'sanctum');
+        $id = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 3, 'valor' => 10])->json('id');
+        $this->antesDe('/^update .folha_lancamentos. set .deleted_at./i', fn () => DB::table('folha_lancamentos')->where('id', $id)
+            ->update(['deleted_at' => now(), 'deleted_by' => 'outra-req']));
+
+        $this->deleteJson('/api/folha/'.$id)->assertNotFound();
+        $this->assertSame(0, DB::table('folha_historico')->where('folha_id', $id)->where('acao', 'exclusao')->count());
+        $this->assertSame('outra-req', DB::table('folha_lancamentos')->where('id', $id)->value('deleted_by'));
+    }
+
+    /** M1: restauração concorrente — quem não restaurou de fato não grava histórico. */
+    public function test_restauracao_concorrente_nao_grava_historico_duplicado(): void
+    {
+        $this->actingAs($this->usuario('gestor'), 'sanctum');
+        $id = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 3, 'valor' => 10])->json('id');
+        $this->deleteJson('/api/folha/'.$id)->assertOk();
+        $this->antesDe('/^update .folha_lancamentos. set .deleted_at. = \?, .deleted_by. = \?/i', fn () => DB::table('folha_lancamentos')
+            ->where('id', $id)->update(['deleted_at' => null, 'deleted_by' => null]));
+
+        $this->postJson('/api/folha/'.$id.'/restaurar')->assertOk()->assertJsonPath('id', $id);
+        $this->assertSame(0, DB::table('folha_historico')->where('folha_id', $id)->where('acao', 'restauracao')->count());
+    }
+
+    /** M2: a linha foi apagada entre a leitura e a gravação da edição — 409, sem gravar nem registrar edição. */
+    public function test_edicao_de_linha_apagada_no_meio_responde_409(): void
+    {
+        $this->actingAs($this->usuario('gestor'), 'sanctum');
+        $id = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 3, 'valor' => 10])->json('id');
+        $this->antesDe('/^update .folha_lancamentos. set .updated_at./i', fn () => DB::table('folha_lancamentos')->where('id', $id)
+            ->update(['deleted_at' => now()]));
+
+        $this->putJson('/api/folha/'.$id, ['valor' => 99])->assertStatus(409);
+        $this->assertSame(10.0, (float) DB::table('folha_lancamentos')->where('id', $id)->value('valor'));
+        $this->assertSame(0, DB::table('folha_historico')->where('folha_id', $id)->where('acao', 'edicao')->count());
     }
 }

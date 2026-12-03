@@ -126,7 +126,10 @@ class FolhaLancamentosController extends Controller
         if (array_key_exists('data_pagamento', $d)) {
             $dados['data_pagamento'] = $d['data_pagamento'];
         }
-        DB::table('folha_lancamentos')->where('id', $id)->update($dados);
+        /* a linha pode ter sido apagada entre a leitura e aqui (outra pessoa ao mesmo tempo): com o rastro, a gravação só vale
+           para a linha ativa e, se não pegou nenhuma, é 409 — sem gravar nem registrar edição */
+        $afetadas = DB::table('folha_lancamentos')->where('id', $id)->when(self::temRastro(), fn ($q) => $q->whereNull('deleted_at'))->update($dados);
+        abort_if($afetadas === 0 && self::temRastro(), 409, 'Esta linha da folha foi apagada. Para trazê-la de volta, use "Restaurar" no Histórico da folha.');
         $depois = DB::table('folha_lancamentos')->where('id', $id)->first();
         if ($this->retrato($atual) !== $this->retrato($depois)) {
             $this->registrar($r->user(), $id, 'edicao', $atual, $depois);
@@ -142,8 +145,10 @@ class FolhaLancamentosController extends Controller
         $this->exigirRastro();
         $atual = $this->ativas()->where('id', $id)->first();
         abort_unless($atual, 404, 'Linha da folha não encontrada.');
-        DB::table('folha_lancamentos')->where('id', $id)->whereNull('deleted_at')
+        $afetadas = DB::table('folha_lancamentos')->where('id', $id)->whereNull('deleted_at')
             ->update(['deleted_at' => now(), 'deleted_by' => $r->user()->id, 'updated_at' => now()]);
+        /* 0 = outra requisição apagou no meio: responde como a linha já apagada (404), sem um segundo "Apagou" no histórico */
+        abort_if($afetadas === 0, 404, 'Linha da folha não encontrada.');
         $this->registrar($r->user(), $id, 'exclusao', $atual, null);
 
         return response()->json(['ok' => true]);
@@ -158,9 +163,13 @@ class FolhaLancamentosController extends Controller
         $atual = DB::table('folha_lancamentos')->where('id', $id)->first();
         abort_unless($atual, 404, 'Linha da folha não encontrada.');
         if (! empty($atual->deleted_at)) {
-            DB::table('folha_lancamentos')->where('id', $id)->update(['deleted_at' => null, 'deleted_by' => null, 'updated_at' => now()]);
+            $afetadas = DB::table('folha_lancamentos')->where('id', $id)->whereNotNull('deleted_at')
+                ->update(['deleted_at' => null, 'deleted_by' => null, 'updated_at' => now()]);
             $atual = DB::table('folha_lancamentos')->where('id', $id)->first();
-            $this->registrar($r->user(), $id, 'restauracao', null, $atual);
+            /* 0 = outra requisição restaurou no meio: 200 com a linha ativa (como "já ativa"), sem histórico repetido */
+            if ($afetadas > 0) {
+                $this->registrar($r->user(), $id, 'restauracao', null, $atual);
+            }
         }
 
         return response()->json($this->linha($atual));
