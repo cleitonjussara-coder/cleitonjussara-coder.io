@@ -53,7 +53,56 @@ Serviço de ${servico}
 Quantidade: 1
 Valor total: R$ 15,99`;
 
+/* EcoRodovias (03/12/2026): passagens no mesmo dia e valor. A parte de cima do recibo não traz SEQ No — o número é o
+ * "COMPR", e a data vem com ano de dois dígitos ("07.10.26-08:56"). */
+const rpv = (compr, quando) => `Eco050 BR050 KM051 SUL CNPJ:19208022000170
+Registro de Passagem Veicular (RPV)
+PISTA: 06 - P4 - ARAGUARI II - SUL
+COMPR:${compr} VALOR: 6,30 ARAGUARI II
+${quando} CNPJ/CPF:19.208.022/0001-70 CIDADE
+-UF:UBERLANDIA-MG CARTAO: xxxx.xxxx.xxxx.5149 AUTORIZACA
+O: 719978 ARQC:578DACB2AA05B0D9 AID: A0000000041010
+TRANSACAO APROVADA PELO EMISSOR`;
+const rpvBaixo = `SEQ No:EDD5B7B9-FA28-43D4-BA9D-0A521FEE79E7
+Operador: c008000301 - 30/09/2026 08:46:17
+Categoria: 01 Tarifa: R$ 6,30 Placa: REM8H68
+https://nfsevia.ecorodovias.com.br`;
+
 const casos = [
+  [
+    'EcoRodovias só a parte de cima 08:56',
+    rpv('335743926', '07.10.26-08:56'),
+    { numero: '335743926', data: '2026-10-07', hora: '08:56', valor: 6.3, cnpj: '19208022000170' },
+  ],
+  [
+    'EcoRodovias só a parte de cima 06:51',
+    rpv('333434818', '07.10.26-06:51'),
+    { numero: '333434818', data: '2026-10-07', hora: '06:51' },
+  ],
+  [
+    'EcoRodovias "COMPR" lido como "C0MPR"',
+    rpv('335743926', '07.10.26-08:56').replace('COMPR', 'C0MPR'),
+    { numero: '335743926' },
+  ],
+  [
+    'EcoRodovias com as duas partes: SEQ vale mais que o COMPR',
+    `${rpv('335744288', '30.09.26-08:46')}\n${rpvBaixo}`,
+    { numero: 'EDD5B7B9-FA28-43D4-BA9D-0A521FEE79E7', data: '2026-09-30', hora: '08:46:17' },
+  ],
+  ['"COMPR:" fora de pedágio não vira número', 'LOJA X\nCOMPR:123456789\nVALOR: 10,00', { numero: null }],
+  ['Stone lavagem: número é a autorização', stone('16:10', '043564', 'Lavagem'), { numero: '43564' }],
+  ['Stone secagem: número é a autorização', stone('16:56', '075933', 'Secagem'), { numero: '75933' }],
+  [
+    'Stone junto de cupom com número: vale o do cupom',
+    `NFC-e Nº 123456 Serie 1\n${stone('16:10', '043564', 'Lavagem')}`,
+    { numero: '123456' },
+  ],
+  [
+    'Stone junto de cupom com chave: AUT não vira número',
+    `31261153801766000131650010001234561000000010\n${stone('16:10', '043564', 'Lavagem')}`,
+    { numero: null },
+  ],
+  ['"AUT" de outra maquininha não vira número', 'CIELO\nAUT 043564\nVALOR: 10,00', { numero: null }],
   [
     'EPR Indianópolis 11:47',
     epr('11:47:02', 'P4 - INDIANOPOLIS', 'NLOLUCVB828M', 'TXI1F14'),

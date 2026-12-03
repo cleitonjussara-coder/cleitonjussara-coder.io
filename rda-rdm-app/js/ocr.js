@@ -207,6 +207,12 @@ window.OCR = (() => {
         oneLine.match(/\bRecibo\s*[:;]\s*((?=[0-9A-Z]*[A-Z])(?=[0-9A-Z]*[0-9])[0-9A-Z]{8,20})\b/i);
       if (dfe) r.numero = dfe[1].toUpperCase();
     }
+    /* EcoRodovias (03/12/2026): a parte de cima do recibo (RPV) não traz SEQ No nem DFE; o número é o "COMPR:335743926".
+       Fica depois dos dois, que valem mais quando a foto pega o recibo inteiro. Só em pedágio. */
+    if (!r.numero && /Passagem\s+Veicular|\bRPV\b|PISTA\s*:|ped[áa]gio/i.test(oneLine)) {
+      const compr = oneLine.match(/\bC[O0]MPR\s*[:;]\s*(\d{6,12})\b/i);
+      if (compr) r.numero = compr[1];
+    }
     /* Starlink (25/11/2026, pedido do Cleiton): a empresa tem várias antenas e cada uma gera o seu recibo, com o mesmo valor e
        às vezes no mesmo dia. O número é a fatura "INV-DF-BRA-24033363-67467-46"; a conta "ACC-…" se repete todo mês e não serve. */
     const starlink = /STARLINK/i.test(oneLine);
@@ -231,7 +237,9 @@ window.OCR = (() => {
       const mh =
         oneLine.match(
           /\d{2}[/.-]\d{2}[/.-]\d{4}\s*[-·•|,]?\s*(?:[àa]s\s+)?([01]\d|2[0-3])[:h]([0-5]\d)(?:[:.]([0-5]\d))?/i
-        ) || oneLine.match(/Hora\s*[:.]?\s*([01]\d|2[0-3])[:.h]([0-5]\d)(?:[:.]([0-5]\d))?/i);
+        ) ||
+        oneLine.match(/Hora\s*[:.]?\s*([01]\d|2[0-3])[:.h]([0-5]\d)(?:[:.]([0-5]\d))?/i) ||
+        oneLine.match(/\b\d{2}\.\d{2}\.\d{2}\s?-\s?([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?/); // "07.10.26-08:56"
       if (mh) r.hora = `${mh[1]}:${mh[2]}` + (mh[3] ? `:${mh[3]}` : '');
     }
     /* Link para gerar a NFS-e, impresso no recibo de pedágio (05/11/2026): cada concessionária tem o seu.
@@ -279,6 +287,19 @@ window.OCR = (() => {
       r.chave = null;
       r.uf = null;
       r.data = null;
+    }
+
+    /* Comprovante da maquininha Stone sem nota (03/12/2026, lavanderia): o único número é a autorização "AUT 043564".
+       Só quando nada mais deu número e o texto não é de nota fiscal — junto de um cupom, o AUT é do cartão. */
+    if (
+      !r.numero &&
+      !r.chave &&
+      !r.chaveNfse &&
+      /\bstone\b|\bSDK\s*v/i.test(oneLine) &&
+      !/NFC-?e|DANFE|NFS-?e/i.test(oneLine)
+    ) {
+      const aut = oneLine.match(/\bAUT\s*[:.]?\s*(\d{6})\b/i);
+      if (aut) r.numero = aut[1].replace(/^0+/, '') || null;
     }
 
     // 2. CNPJ
@@ -384,6 +405,11 @@ window.OCR = (() => {
         r.data = `${m[3]}-${m[2]}-${m[1]}`;
         break;
       }
+    }
+    /* Recibo da EcoRodovias: ano com dois dígitos, colado na hora ("07.10.26-08:56"). Só quando não há data completa. */
+    if (!r.data && !r.chaveNfse) {
+      const m = oneLine.match(/\b(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])\.(\d{2})\s?-\s?(?:[01]\d|2[0-3]):[0-5]\d/);
+      if (m) r.data = `20${m[3]}-${m[2]}-${m[1]}`;
     }
     /* Starlink escreve a data por extenso: "Data da fatura: quarta-feira, 21 de outubro de 2026" */
     if (starlink) {
