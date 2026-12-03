@@ -41,6 +41,7 @@ class SomenteLeitura
         'POST folha',            // linhas da folha por mês (build 687; no 686 era PUT custo-folha/total): o contador lança, edita e apaga
         'PUT folha/{id}',
         'DELETE folha/{id}',
+        'POST folha/{id}/restaurar', // build 693: desfaz a exclusão (o contador apaga a folha, então restaura)
         'PUT faturamento/fora', // marcar nota real como fora do faturamento (build 686)
         /* Documentos e Avisos (10/11/2026): a contabilidade é quem ENVIA e acompanha. Quem pode o quê dentro
            do módulo é do DocumentoController (colaborador não envia: 403). */

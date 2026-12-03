@@ -55,7 +55,9 @@ class FolhaLancamentosTest extends TestCase
         $this->assertSame(4100.25, (float) DB::table('folha_lancamentos')->where('id', $b['id'])->value('valor'));
 
         $this->deleteJson('/api/folha/'.$a['id'])->assertOk();
-        $this->assertSame(0, DB::table('folha_lancamentos')->where('id', $a['id'])->count());
+        /* build 693: exclusão lógica (a linha fica no banco com deleted_at e sai da lista; ver FolhaHistoricoTest) */
+        $this->assertNotNull(DB::table('folha_lancamentos')->where('id', $a['id'])->value('deleted_at'));
+        $this->assertCount(1, $this->getJson('/api/folha?ano=2026')->json('lancamentos'));
         $this->putJson('/api/folha/nao-existe', ['ano' => 2026, 'mes' => 1, 'valor' => 1])->assertNotFound();
         $this->deleteJson('/api/folha/nao-existe')->assertNotFound();
     }

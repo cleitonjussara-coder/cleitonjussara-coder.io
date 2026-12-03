@@ -117,6 +117,8 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     /* folha por linhas (build 687; no 686 era um total por mês): gestor, admin e contador. As notas extras digitadas do 686
        (/notas-extras) saíram no 687: a nota extra virou nota marcada (notas.nota_extra); a tabela notas_extras fica. */
     Route::get('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'index']);
+    Route::get('/folha/historico', [\App\Http\Controllers\FolhaLancamentosController::class, 'historico']);   // quem criou/alterou/apagou (build 693)
+    Route::post('/folha/{id}/restaurar', [\App\Http\Controllers\FolhaLancamentosController::class, 'restaurar']);   // linha apagada por engano (build 693)
     Route::post('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'store']);
     Route::put('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'update']);
     Route::delete('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'destroy']);

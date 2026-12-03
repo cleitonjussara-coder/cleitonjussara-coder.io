@@ -39,7 +39,9 @@ class FaturamentoAjustes
     private static function linhasDaFolha(int $ano, ?int $mes)
     {
         if (Schema::hasTable('folha_lancamentos')) {
+            /* build 693: a linha apagada (exclusão lógica) sai de todos os totais; antes da migração não há coluna */
             return DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))
+                ->when(Schema::hasColumn('folha_lancamentos', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
                 ->orderBy('mes')->orderByRaw('data_pagamento IS NULL')->orderBy('data_pagamento')->orderBy('created_at')->get();
         }
         if (Schema::hasTable('folha_totais')) {
