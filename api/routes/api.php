@@ -114,16 +114,12 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::post('/fechamento/reabrir', [FechamentoController::class, 'reabrir']);
     Route::post('/fechamento/fora/{id}/conferir', [FechamentoController::class, 'conferir']);
 
-    /* folha por linhas (build 687; no 686 era um total por mês) e notas extras: gestor, admin e contador */
+    /* folha por linhas (build 687; no 686 era um total por mês): gestor, admin e contador. As notas extras digitadas do 686
+       (/notas-extras) saíram no 687: a nota extra virou nota marcada (notas.nota_extra); a tabela notas_extras fica. */
     Route::get('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'index']);
     Route::post('/folha', [\App\Http\Controllers\FolhaLancamentosController::class, 'store']);
     Route::put('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'update']);
     Route::delete('/folha/{id}', [\App\Http\Controllers\FolhaLancamentosController::class, 'destroy']);
-    Route::get('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'index']);
-    Route::post('/notas-extras', [\App\Http\Controllers\NotasExtrasController::class, 'criar']);
-    Route::put('/notas-extras/soma', [\App\Http\Controllers\NotasExtrasController::class, 'soma']);
-    Route::put('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'editar'])->whereNumber('id');
-    Route::delete('/notas-extras/{id}', [\App\Http\Controllers\NotasExtrasController::class, 'apagar'])->whereNumber('id');
     Route::get('/faturamento/fora', [\App\Http\Controllers\FaturamentoForaController::class, 'index']);
     Route::put('/faturamento/fora', [\App\Http\Controllers\FaturamentoForaController::class, 'marcar']);
 
@@ -144,6 +140,7 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
     Route::get('/arquivos/resumo', [ArquivosController::class, 'resumo']);
     Route::get('/arquivos/notas', [ArquivosController::class, 'notas']);
     Route::get('/arquivos/zip', [ArquivosController::class, 'zip']);
+    Route::get('/arquivos/soma-total', [ArquivosController::class, 'somaTotal']);   // faturamento + extras + folha + equipe (build 687)
     Route::get('/arquivos/zip-equipe', [ArquivosController::class, 'zipEquipe']);   // todas as notas da equipe, de uma vez (03/10/2026)
     Route::get('/backup/banco', [BackupController::class, 'banco']);
     Route::get('/backup/lista', [BackupController::class, 'lista']);
