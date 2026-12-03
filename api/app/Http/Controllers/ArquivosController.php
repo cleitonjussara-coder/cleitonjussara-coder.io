@@ -277,9 +277,11 @@ class ArquivosController extends Controller
 
         /* 06/11/2026: o ZIP é entregável. Nota que aguarda conferência sai com o anexo e tudo, e um .txt conta quais são; se só
            houver ela no período, o ZIP sai com o aviso, para o 404 não dizer que não há nota nenhuma. */
-        /* build 687: no Faturamento, a nota extra só vai com a chave ligada, na subpasta "Notas extras" (a marcada "fora" vai
-           também, como a nota fora comum: o arquivo existe; a planilha é que não a soma) */
-        $base = $fat ? FaturamentoAjustes::comExtras($this->consultaFaturamento($ano, $mes), $comExtras) : Nota::query()->where('user_id', $alvo->id)->where('deleted', false)->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes));
+        /* build 687: no Faturamento, a nota extra vai na subpasta "Notas extras" (a marcada "fora" vai também, como a nota
+           fora comum: o arquivo existe; a planilha é que não a soma). Build 693: os arquivos das extras vão SEMPRE — a chave
+           "incluir notas extras" só muda totais, planilha e PDF; antes, com ela desligada, os arquivos ficavam de fora e o mês
+           só com extras dava 404. */
+        $base = $fat ? $this->consultaFaturamento($ano, $mes) : Nota::query()->where('user_id', $alvo->id)->where('deleted', false)->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes));
         $notas = (clone $base)->noRelatorio()->orderBy('data')->orderBy('created_at')->get();
         $aguardando = (clone $base)->aguardandoConferencia()->orderBy('data')->get();
         abort_if($notas->isEmpty() && $aguardando->isEmpty(), 404, 'Nenhuma nota nesse período');

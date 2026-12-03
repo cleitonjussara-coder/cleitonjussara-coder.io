@@ -517,10 +517,12 @@
       {#if dados.resumoAno.inclTxt}<div class="arq-incl">{dados.resumoAno.inclTxt}</div>{/if}
     {/if}
     {#if dados.filtro && dados.temNotas}{@render graficos('ano', ano)}{/if}
-    {#if dados.temNotas}
+    {#if dados.temNotas || dados.temZip}
       <button class="btn btn-primary btn-full" style="min-height:50px" onclick={() => onBaixarZip(null)}
         >⬇️ Baixar ZIP do ano {ano} ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button
       >
+    {/if}
+    {#if dados.temNotas}
       {#if dados.ehFaturamento}
         <button class="btn btn-outline btn-full" style="min-height:50px;margin-top:8px" onclick={onBaixarPlanilhaFat}
           >📊 Planilha de Faturamento {ano} (Excel)</button
@@ -621,6 +623,15 @@
       </div>
     {:else}
       <div class="db-card" style="text-align:center;color:var(--text2)">Nenhuma nota neste mês.</div>
+      {#if dados.temZip}
+        <!-- build 693: mês só com notas extras baixa o ZIP (os arquivos ficam na subpasta "Notas extras") -->
+        <button
+          class="btn btn-primary btn-full arq-bt-zip"
+          style="min-height:50px"
+          onclick={() => onBaixarZip(dados.mes)}
+          >⬇️ Baixar ZIP ({dados.comAnexo} anexo{dados.comAnexo === 1 ? '' : 's'} + planilha)</button
+        >
+      {/if}
     {/if}
     {#if filtrando}<div class="arq-alvo-notas" bind:this={alvoNotas}>{@render achados()}</div>{/if}
     {#if dados.recolher}{@render categorias(gruposVis)}{:else}{@render lista(gruposVis)}{/if}

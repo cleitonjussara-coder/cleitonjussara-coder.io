@@ -6,7 +6,9 @@
    - a lista normal não mostra as notas extras: elas ficam no cartão "⭐ Notas extras", por categoria, com os arquivos;
    - o cartão "💼 Folha de pagamento (valores)" abre a folha por linhas (Gestor.abrirCustoFolha, pelo app);
    - a chave aparece na pasta, fica no aparelho e vai em todo download (extras=0|1);
-   - dentro do mês, a nota fora fica na lista, riscada, com a etiqueta, e não soma; mês só com folha abre.
+   - dentro do mês, a nota fora fica na lista, riscada, com a etiqueta, e não soma; mês só com folha abre;
+   - build 693: o ZIP leva SEMPRE os arquivos das notas extras (subpasta "Notas extras"): o "N anexos" do botão conta
+     as extras com a chave desligada, e mês/ano só com extras mostra o botão do ZIP.
    Roda o svelte-arquivos.js compilado em jsdom.
      JSDOM_DIR=... node scripts/testar-arquivos-faturamento.js */
 const fs = require('fs');
@@ -71,7 +73,13 @@ const NOTAS = {
     n('n1', 'HOTEL EMPRESA', 300, 'RDM · HOSPEDAGENS'),
     n('n2', 'HOTEL FORA', 999, 'RDM · HOSPEDAGENS', { fora: true }),
     n('x1', 'RESTAURANTE EXTRA', 1200.25, 'RDA ALIMENTAÇÃO', { extra: true }),
-    n('x2', 'POSTO EXTRA FORA', 50, 'RDM · ABASTECIMENTO', { extra: true, fora: true }),
+    n('x2', 'POSTO EXTRA FORA', 50, 'RDM · ABASTECIMENTO', {
+      extra: true,
+      fora: true,
+      foto_path: null,
+      ext: null,
+      arquivo: null,
+    }),
   ],
 };
 
@@ -167,6 +175,11 @@ function montar(chave) {
     await espera();
     const kpiTotal = () => limpa(el.querySelector('.arq-kpi-total b')?.textContent);
     confere(kpiTotal() === 'R$ 9300,50', `Total do ano sem as extras: "${kpiTotal()}"`);
+    const btZipAno = () => [...el.querySelectorAll('button')].find((b) => /Baixar ZIP do ano/.test(b.textContent));
+    confere(
+      /\(3 anexos \+ planilha\)/.test(limpa(btZipAno()?.textContent)),
+      `ZIP do ano conta os anexos das extras mesmo com a chave desligada: "${limpa(btZipAno()?.textContent)}"`
+    );
     confere(
       !/sem anexo/.test(tudo()),
       `ano da pasta: a extra sem anexo não conta ("${(tudo().match(/.{30}sem anexo/) || [''])[0]}")`
@@ -231,6 +244,11 @@ function montar(chave) {
     confere(
       !!fora && fora.classList.contains('arq-lin-fora') && /fora do faturamento/.test(fora.textContent),
       'nota fora continua na lista, riscada e com a etiqueta'
+    );
+
+    confere(
+      /\(3 anexos \+ planilha\)/.test(limpa(el.querySelector('.arq-bt-zip')?.textContent)),
+      `ZIP do mês conta o anexo da extra (a extra fora não tem arquivo): "${limpa(el.querySelector('.arq-bt-zip')?.textContent)}"`
     );
 
     console.log('Downloads levam a chave');
@@ -348,6 +366,42 @@ function montar(chave) {
     );
   }
 
+  console.log('Ano só com notas extras (build 693)');
+  {
+    const soExtras = {
+      ano: 2026,
+      colaboradores: [],
+      faturamento: {
+        qtd: 1,
+        total: 0,
+        com_anexo: 1,
+        folha: 0,
+        extras: { qtd: 1, total: 80, com_anexo: 1 },
+        fora_qtd: 0,
+        fora_total: 0,
+        meses: [{ mes: 5, qtd: 1, total: 0, com_anexo: 1, folha: 0, extras: { qtd: 1, total: 80, com_anexo: 1 } }],
+      },
+    };
+    const maio = [n('x9', 'EXTRA MAIO', 80, 'RDM · ABASTECIMENTO', { extra: true, data: '2026-05-10' })];
+    const outro = montarCom(soExtras, async (uid, ano, mes) => ({ notas: !mes || mes === 5 ? maio : [] }));
+    await espera();
+    outro.w.Arquivos.abrirFaturamento();
+    await espera();
+    const zipAno = [...outro.el.querySelectorAll('button')].find((b) => /Baixar ZIP do ano/.test(b.textContent));
+    confere(
+      /\(1 anexo \+ planilha\)/.test(limpa(zipAno?.textContent)),
+      `ano só com extras tem o ZIP: "${limpa(zipAno?.textContent)}"`
+    );
+    outro.w.Arquivos.abrirMes(5);
+    await espera();
+    const zipMes = outro.el.querySelector('.arq-bt-zip');
+    confere(
+      /\(1 anexo \+ planilha\)/.test(limpa(zipMes?.textContent)),
+      `mês só com extra tem o ZIP: "${limpa(zipMes?.textContent)}"`
+    );
+    confere(!/EXTRA MAIO/.test(limpa(outro.el.textContent)), 'a lista normal do mês continua sem a extra');
+  }
+
   console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
   process.exit(falhas ? 1 : 0);
 })().catch((e) => {
@@ -356,7 +410,7 @@ function montar(chave) {
 });
 
 /* uma pasta com outro resumo fixo (ano só com folha) */
-function montarCom(resumo) {
+function montarCom(resumo, notas = async () => ({ notas: [] })) {
   const dom = new JSDOM('<main id="app-content"></main>', {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
@@ -369,7 +423,7 @@ function montarCom(resumo) {
   `);
   w.eval(fonte('fat-ajuste.js'));
   const dep = {
-    sb: { arquivos: { resumo: async () => resumo, notas: async () => ({ notas: [] }) } },
+    sb: { arquivos: { resumo: async () => resumo, notas } },
     user: { id: 'g1', nome: 'Paulo' },
     esc: w.esc,
     brl: w.brl,

@@ -291,26 +291,35 @@ class NotasExtraFaturamentoTest extends TestCase
         $this->assertCount(3, $this->getJson('/api/arquivos/notas?faturamento=1&extras=1&ano='.self::ANO.'&mes=3')->assertOk()->json('notas'));
     }
 
-    public function test_zip_sem_a_chave_nao_leva_as_extras_e_com_a_chave_leva_em_notas_extras(): void
+    /**
+     * Build 693: o ZIP do Faturamento leva SEMPRE os arquivos das notas extras, na subpasta "Notas extras" — a chave só
+     * muda totais, planilha e PDF. Antes, com a chave desligada, os arquivos das extras não iam e o mês só com extras dava 404.
+     */
+    public function test_zip_leva_sempre_os_arquivos_das_extras_em_notas_extras(): void
     {
         $this->cenario();
         Sanctum::actingAs($this->gestor);
 
-        $sem = $this->nomesDoZip('/api/arquivos/zip?faturamento=1&ano='.self::ANO.'&mes=3');
-        $this->assertCount(2, $sem, implode(', ', $sem));   // o hotel + a planilha
-        $this->assertEmpty(array_filter($sem, fn ($n) => str_contains($n, 'EXTRA')));
-
-        $com = $this->nomesDoZip('/api/arquivos/zip?faturamento=1&extras=1&ano='.self::ANO.'&mes=3');
-        $this->assertCount(4, $com, implode(', ', $com));   // o hotel, as duas extras (inclusive a fora: o arquivo continua) + a planilha
-        $extras = array_values(array_filter($com, fn ($n) => str_contains($n, 'EXTRA')));
-        $this->assertCount(2, $extras);
-        foreach ($extras as $n) {
-            $this->assertStringStartsWith('Faturamento/2026/Notas extras/', $n);
+        foreach (['', '&extras=1'] as $chave) {
+            $nomes = $this->nomesDoZip('/api/arquivos/zip?faturamento=1'.$chave.'&ano='.self::ANO.'&mes=3');
+            $this->assertCount(4, $nomes, implode(', ', $nomes));   // o hotel, as duas extras (inclusive a fora: o arquivo continua) + a planilha
+            $extras = array_values(array_filter($nomes, fn ($n) => str_contains($n, 'EXTRA')));
+            $this->assertCount(2, $extras, "chave '{$chave}'");
+            foreach ($extras as $n) {
+                $this->assertStringStartsWith('Faturamento/2026/Notas extras/', $n);
+            }
+            $this->assertCount(1, array_filter($nomes, fn ($n) => str_contains($n, 'HOTEL NORMAL') && ! str_contains($n, 'Notas extras')));
         }
 
-        /* mês só com nota extra: sem a chave não há o que baixar; com a chave, baixa */
-        $this->get('/api/arquivos/zip?faturamento=1&ano='.self::ANO.'&mes=5')->assertNotFound();
-        $this->assertCount(2, $this->nomesDoZip('/api/arquivos/zip?faturamento=1&extras=1&ano='.self::ANO.'&mes=5'));
+        /* mês só com nota extra: baixa com e sem a chave */
+        foreach (['', '&extras=1'] as $chave) {
+            $nomes = $this->nomesDoZip('/api/arquivos/zip?faturamento=1'.$chave.'&ano='.self::ANO.'&mes=5');
+            $this->assertCount(2, $nomes, implode(', ', $nomes));   // a extra de maio + a planilha
+            $this->assertNotEmpty(array_filter($nomes, fn ($n) => str_starts_with($n, 'Faturamento/2026/Notas extras/')));
+        }
+
+        /* mês sem nota nenhuma continua 404 */
+        $this->get('/api/arquivos/zip?faturamento=1&ano='.self::ANO.'&mes=8')->assertNotFound();
     }
 
     public function test_soma_total_por_mes_trimestre_e_ano(): void

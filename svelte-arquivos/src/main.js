@@ -297,8 +297,9 @@ async function renderMeses(s) {
     cabecalhoTitulo: `📁 ${esc(c.nome || c.email)}`,
     cabecalhoSub: qtd || c.total ? '' : `0 notas em ${ano}`,
     temNotas: !!qtd,
-    /* ZIP do Faturamento: as extras só vão com a chave ligada */
-    comAnexo: c.faturamento && !extrasOn() ? c.com_anexo - extrasDe(c).com_anexo : c.com_anexo,
+    /* ZIP do Faturamento: build 693, os arquivos das extras vão sempre (subpasta "Notas extras"), com ou sem a chave */
+    comAnexo: c.com_anexo,
+    temZip: (Number(c.qtd) || 0) > 0, // ano só com notas extras também baixa o ZIP
     ehFaturamento: !!c.faturamento,
     chaveExtras: extrasOn(),
     fat: c.faturamento ? cartoesFat(c) : null,
@@ -499,7 +500,9 @@ async function renderMes(s) {
         }
       : null,
     temNotas: !!ns.length,
-    comAnexo,
+    /* ZIP do mês (build 693): leva também os arquivos das notas extras, que a lista normal não mostra */
+    comAnexo: (lista.notas || []).filter((n) => n.foto_path).length,
+    temZip: !!(lista.notas || []).length,
     /* 🔀 Categoria: Faturamento (30/10/2026) e pastas de colaborador (05/11/2026), para quem o servidor deixa corrigir.
        A lixeira segue só no Faturamento. */
     acoes: !!colab.faturamento || !!dep.veEquipe(),
