@@ -91,6 +91,7 @@ let banco = [
 let falhaCarga = false,
   falhaGravar = false,
   caiDepoisDeGravar = false, // o servidor grava e a resposta se perde (a internet cai no meio)
+  criarDevolve = null,
   novoId = 0;
 let apagadas = [];
 let historico = [];
@@ -120,6 +121,7 @@ const sb = {
     criar: async (corpo) => {
       chamadas.push(['criar', copia(corpo)]);
       if (falhaGravar) throw new Error('caiu a rede');
+      if (criarDevolve) return copia(criarDevolve); // resposta estranha do servidor (outro id)
       /* como o servidor (build 693): id repetido devolve a linha que existe, sem trocar nada */
       const ja = corpo.id && banco.find((x) => x.id === corpo.id);
       if (ja) return copia(ja);
@@ -177,7 +179,7 @@ const preencher = (dados) => {
   }
 };
 const salvar = () => el.querySelector('.cf-salvar').click();
-const gravacoes = () => chamadas.filter((c) => c[0] !== 'ano');
+const gravacoes = () => chamadas.filter((c) => c[0] !== 'ano' && c[0] !== 'historico'); // só o que grava
 const espera = () => new Promise((r) => setTimeout(r, 20));
 const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"]`).click();
 
@@ -553,6 +555,66 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
   el.querySelector('.cf-hist-fechar').click();
   confere(!el.querySelector('.cf-hist'), 'fechar o histórico volta à lista');
 
+  console.log('Histórico aberto acompanha as mudanças (revisão do 693)');
+  const nHist = () => chamadas.filter((x) => x[0] === 'historico').length;
+  const agostoId = banco.find((l) => l.mes === 8).id;
+  el.querySelector('.cf-historico').click();
+  await espera();
+  let n0 = nHist();
+  acao(agostoId, 'apagar');
+  await espera();
+  confere(
+    nHist() === n0 + 1 && !!el.querySelector('.cf-hist') && itens(8).length === 0,
+    'apagar com o histórico aberto recarrega o histórico'
+  );
+  n0 = nHist();
+  el.querySelector('.cf-inserir').click();
+  preencher({ mes: '10', valor: '10' });
+  salvar();
+  await espera();
+  confere(nHist() === n0 + 1 && !!el.querySelector('.cf-hist'), 'salvar com o histórico aberto recarrega o histórico');
+  historico = [
+    {
+      id: 9,
+      folha_id: agostoId,
+      acao: 'exclusao',
+      alterado_em: '2026-12-04T13:05:00.000000Z',
+      por_nome: 'Gestor',
+      por_papel: 'Gestor',
+      antes: { ano: 2026, mes: 8, descricao: 'Folha de agosto', valor: 3000, data_pagamento: null },
+      depois: null,
+      pode_restaurar: true,
+    },
+  ];
+  el.querySelector('.cf-historico').click();
+  await espera();
+  n0 = nHist();
+  el.querySelector(`[data-cf-restaurar="${agostoId}"]`).click();
+  await espera();
+  confere(
+    nHist() === n0 + 1 && !!el.querySelector('.cf-hist') && itens(8).length === 1,
+    'restaurar recarrega o histórico e a linha volta'
+  );
+  el.querySelector('.cf-hist-fechar').click();
+
+  console.log('PUT de correção só para o próprio id (revisão do 693)');
+  criarDevolve = { id: 'outro-id', ano: 2026, mes: 1, descricao: null, valor: 1, data_pagamento: null };
+  const nGrav = gravacoes().length;
+  el.querySelector('.cf-inserir').click();
+  preencher({ mes: '6', valor: '77' });
+  salvar();
+  await espera();
+  criarDevolve = null;
+  confere(
+    gravacoes().length === nGrav + 1 && gravacoes().at(-1)[0] === 'criar',
+    'resposta com outro id: não faz PUT em cima do id do app: ' +
+      JSON.stringify(
+        gravacoes()
+          .slice(nGrav)
+          .map((x) => x[0])
+      )
+  );
+
   console.log('Sem a folha');
   G.reset();
   falhaCarga = true;
@@ -566,6 +628,7 @@ const acao = (id, a) => el.querySelector(`[data-cf-id="${id}"] [data-acao="${a}"
     !el.querySelector('.cf-inserir') && texto().includes('Tentar de novo'),
     'sem saber o que está salvo não deixa inserir'
   );
+  confere(!el.querySelector('.cf-historico'), 'tela de erro sem o botão 🕓 Histórico (não teria como funcionar)');
   falhaCarga = false;
   el.querySelector('.cf-tentar').click();
   await espera();

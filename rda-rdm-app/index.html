@@ -3996,11 +3996,14 @@
         display: none;
       }
       /* histórico da folha (693): botão discreto no topo e lista de ações; quebra a linha a 320 px */
+      /* o "‹ Voltar" ocupa a linha inteira: o 🕓 fica logo abaixo, à direita, do tamanho do texto (sem float, que
+         estourava a largura de 100% dos botões e centralizava; conferido a 320 e 360 px) */
       #app-content .cf-historico {
-        float: right;
+        display: block;
+        width: auto;
         min-height: 44px;
         padding: 0 10px;
-        margin: 0 0 0 8px;
+        margin: 4px 0 0 auto;
         border: 0;
         background: none;
         color: var(--text2);

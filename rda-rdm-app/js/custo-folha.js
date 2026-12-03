@@ -106,8 +106,9 @@ window.CustoFolha = (() => {
     if (_form && (_form.ano !== c.ano || _form.usuarioId !== c.usuarioId)) _form = null; // outro ano ou outra conta
     if (_hist && _hist.ano !== c.ano) _hist = null;
     _tela = c;
+    /* o 🕓 Histórico só aparece com a folha carregada (na tela de erro não teria como funcionar) */
     const topo = `<button type="button" class="btn btn-outline cf-voltar">‹ Voltar</button>
-      <button type="button" class="cf-historico" aria-label="Histórico da folha: quem criou, alterou e apagou">🕓 Histórico</button>
+      ${c.linhas ? '<button type="button" class="cf-historico" aria-label="Histórico da folha: quem criou, alterou e apagou">🕓 Histórico</button>' : ''}
       <h3 class="cf-titulo">💼 Folha de pagamento</h3><p class="cf-dica">Custo para a empresa (salário + encargos), de todos juntos. Cada folha conta no mês escolhido; o mês pode ter várias (13º, férias).</p>${c.cabecalho}`;
     if (!c.linhas) {
       c.el.innerHTML = `<div class="eqp cf">${topo}<div class="db-card"><p>Não deu para carregar a folha. Confira a internet.</p>
@@ -145,7 +146,7 @@ window.CustoFolha = (() => {
       ${meses}
     </div>`;
     c.el.querySelector('.cf-voltar').addEventListener('click', () => c.aoVoltar());
-    c.el.querySelector('.cf-historico').addEventListener('click', () => _abrirHistorico());
+    c.el.querySelector('.cf-historico')?.addEventListener('click', () => _abrirHistorico());
     c.el.querySelector('.cf-hist-fechar')?.addEventListener('click', () => {
       _hist = null;
       desenhar(c);
@@ -290,7 +291,7 @@ window.CustoFolha = (() => {
       else {
         resp = await c.sb.folhaLancamentos.criar({ id: f.idNovo, ...corpo });
         /* o id já existia (a tentativa anterior gravou e a resposta se perdeu) com outros dados: vira edição */
-        if (resp && resp.id !== undefined && !_bate(resp, corpo))
+        if (resp && String(resp.id ?? '').toLowerCase() === String(f.idNovo).toLowerCase() && !_bate(resp, corpo))
           resp = await c.sb.folhaLancamentos.editar(f.idNovo, corpo);
       }
     } catch (e) {
@@ -313,6 +314,12 @@ window.CustoFolha = (() => {
     }
     if (lista) c.aoMudar(lista);
     else c.aoRecarregar();
+    _recarregarHistorico();
+  }
+
+  /* com o 🕓 Histórico aberto, salvar, apagar e restaurar buscam o histórico de novo (a ação nova aparece na hora) */
+  function _recarregarHistorico() {
+    if (_hist && _tela && _hist.ano === _tela.ano) _abrirHistorico();
   }
 
   /* a linha que o servidor devolveu é a que foi digitada? */
@@ -394,7 +401,6 @@ window.CustoFolha = (() => {
     try {
       const resp = await c.sb.folhaLancamentos.restaurar(id);
       toast('✓ Folha restaurada', 'ok');
-      _hist = null;
       let lista = null;
       try {
         lista = await _listaCom(c, resp, id);
@@ -403,6 +409,7 @@ window.CustoFolha = (() => {
       }
       if (lista) c.aoMudar(lista);
       else c.aoRecarregar();
+      _recarregarHistorico();
     } catch (e) {
       toast('Não restaurou: ' + (e?.message || 'erro'), 'err');
       if (botao) botao.disabled = false;
@@ -428,6 +435,7 @@ window.CustoFolha = (() => {
       if (_form && _form.id === l.id) _form = null;
       const atuais = _tela && _tela.ano === c.ano && _tela.linhas ? _tela.linhas : c.linhas;
       c.aoMudar((atuais || []).filter((x) => String(x.id) !== String(l.id)));
+      _recarregarHistorico();
     } catch (e) {
       toast('Não apagou: ' + (e?.message || 'erro'), 'err');
     } finally {
