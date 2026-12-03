@@ -4,7 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Colaborador;
 use App\Models\Nota;
+use App\Models\MesFechado;
 use App\Models\NotaHistorico;
+use App\Services\PushService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -26,6 +30,18 @@ class NotaExtraMarcaTest extends TestCase
         parent::setUp();
         Storage::fake('fotos');
         NotaHistorico::esquecerTabela();
+        MesFechado::esquecerTabela();
+        Nota::esquecerNotaExtra();
+        Nota::esquecerForaFechamento();
+    }
+
+    protected function tearDown(): void
+    {
+        Nota::esquecerNotaExtra();
+        MesFechado::esquecerTabela();
+        Nota::esquecerForaFechamento();
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function pessoa(string $role): Colaborador
@@ -190,5 +206,99 @@ class NotaExtraMarcaTest extends TestCase
         $this->assertSame('Nota extra', $campo['rotulo']);
         $this->assertSame('Não', $campo['antes']);
         $this->assertSame('Sim', $campo['depois']);
+    }
+
+    public function test_admin_tambem_marca(): void
+    {
+        $admin = $this->pessoa('admin');
+        [$id, $r] = $this->lancar($admin, $admin, ['nota_extra' => true]);
+
+        $r->assertJsonPath('nota_extra', true);
+        $this->assertTrue((bool) Nota::find($id)->nota_extra);
+    }
+
+    public function test_gestor_marca_nota_de_faturamento_de_outro_colaborador(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        $colab = $this->pessoa('colaborador');
+        [$id, $r] = $this->lancar($gestor, $colab, ['nota_extra' => true]);
+
+        $r->assertJsonPath('nota_extra', true)->assertJsonPath('user_id', $colab->id);
+
+        $this->putJson("/api/notas/{$id}", $this->corpo($colab, ['nota_extra' => false]))
+            ->assertOk()->assertJsonPath('nota_extra', false);
+    }
+
+    public function test_gestor_tira_a_nota_de_faturamento_sem_mandar_a_marca_e_ela_zera(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        [$id] = $this->lancar($gestor, $gestor, ['nota_extra' => true]);
+
+        /* o corpo não traz nota_extra (app antigo): deixou de ser Faturamento, a marca cai junto */
+        $this->putJson("/api/notas/{$id}", $this->corpo($gestor, ['pagamento' => 'cv']))
+            ->assertOk()->assertJsonPath('nota_extra', false);
+        $this->assertFalse((bool) Nota::find($id)->nota_extra);
+    }
+
+    public function test_nao_gestor_mandando_a_marca_em_nota_comum_nao_a_grava(): void
+    {
+        /* o 403 de Faturamento impede de testar o unset em nota de empresa; em nota comum a marca (true, false ou null) nunca é gravada */
+        $colab = $this->pessoa('colaborador');
+        [$id] = $this->lancar($colab, $colab, ['pagamento' => 'cv']);
+
+        foreach ([true, false, null] as $valor) {
+            $this->putJson("/api/notas/{$id}", $this->corpo($colab, ['pagamento' => 'cv', 'nota_extra' => $valor, 'valor' => 11]))
+                ->assertOk()->assertJsonPath('nota_extra', false);
+        }
+        $this->assertFalse((bool) Nota::find($id)->nota_extra);
+    }
+
+    public function test_coluna_ainda_nao_migrada_ignora_o_campo_sem_erro(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        [$id] = $this->lancar($gestor, $gestor);
+
+        Schema::table('notas', fn ($t) => $t->dropColumn('nota_extra'));
+        Nota::esquecerNotaExtra();
+        $this->assertFalse(Nota::temNotaExtra());
+
+        $this->putJson("/api/notas/{$id}", $this->corpo($gestor, ['nota_extra' => true, 'valor' => 55]))->assertOk();
+        $this->assertEquals(55, Nota::find($id)->valor);
+    }
+
+    /** Fecha outubro/2026 (hoje fictício: 06/11/2026), como o FechamentoMesTest. */
+    private function fecharOutubro(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-06 15:00:00', 'UTC'));
+        $this->mock(PushService::class, function ($m) {
+            $m->shouldReceive('enviar')->andReturn(1);
+            $m->shouldReceive('avisarGestores')->andReturn(0);
+        });
+        Sanctum::actingAs($this->pessoa('admin'));
+        $this->postJson('/api/fechamento/fechar', ['ano' => 2026, 'mes' => 10])->assertOk();
+    }
+
+    public function test_mes_fechado_so_a_marca_mudou_e_423_e_nada_grava(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        [$id] = $this->lancar($gestor, $gestor);
+        $this->fecharOutubro();
+
+        Sanctum::actingAs($gestor);
+        $this->putJson("/api/notas/{$id}", $this->corpo($gestor, ['nota_extra' => true]))
+            ->assertStatus(423)->assertJsonPath('mes_fechado', true);
+        $this->assertFalse((bool) Nota::find($id)->nota_extra);
+    }
+
+    public function test_mes_fechado_reenvio_identico_continua_200(): void
+    {
+        $gestor = $this->pessoa('gestor');
+        [$id] = $this->lancar($gestor, $gestor, ['nota_extra' => true]);
+        $this->fecharOutubro();
+
+        Sanctum::actingAs($gestor);
+        $this->putJson("/api/notas/{$id}", $this->corpo($gestor, ['nota_extra' => true]))->assertOk();
+        $this->putJson("/api/notas/{$id}", $this->corpo($gestor))->assertOk();   // sem o campo (app antigo)
+        $this->assertTrue((bool) Nota::find($id)->nota_extra);
     }
 }

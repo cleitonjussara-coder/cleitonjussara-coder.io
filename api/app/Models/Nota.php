@@ -119,19 +119,26 @@ class Nota extends Model
         return $tem;
     }
 
-    /* Mesma proteção para a marca de nota extra (03/12/2026). */
+    /* Mesma proteção para a marca de nota extra (03/12/2026), com o memorizado esquecível para o teste de API antes da migração. */
+    private static ?bool $temExtra = null;
+
     public static function temNotaExtra(): bool
     {
-        static $tem = null;
-        if ($tem === null) {
+        if (self::$temExtra === null) {
             try {
-                $tem = Schema::hasColumn('notas', 'nota_extra');
+                self::$temExtra = Schema::hasColumn('notas', 'nota_extra');
             } catch (\Throwable) {
-                $tem = false;
+                self::$temExtra = false;
             }
         }
 
-        return $tem;
+        return self::$temExtra;
+    }
+
+    /** Só para teste: esquece o que foi memorizado. */
+    public static function esquecerNotaExtra(): void
+    {
+        self::$temExtra = null;
     }
 
     /* Mesma proteção para o link da NFS-e do pedágio (05/11/2026). */

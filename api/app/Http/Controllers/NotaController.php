@@ -238,7 +238,7 @@ class NotaController extends Controller
                 $this->fotos->descartarEspera($pasta, $id);
             }
             $anexoNovo = $espera !== null && $espera !== $this->conteudoDoAnexo($nota->foto_path);
-            if (! $anexoNovo && $this->reenvioIdentico($nota, $d)) {
+            if (! $anexoNovo && $this->reenvioIdentico($nota, $d, $u)) {
                 return response()->json($nota);
             }
 
@@ -290,7 +290,8 @@ class NotaController extends Controller
         if (! Nota::temNotaExtra() || ! $u->gerencia() || ($d['nota_extra'] ?? null) === null) {
             unset($d['nota_extra']);
         }
-        if (Nota::temNotaExtra() && $u->gerencia()) {
+        /* defesa em profundidade: fora de Faturamento a marca não existe, seja quem for que grave */
+        if (Nota::temNotaExtra()) {
             $pagamentoFinal = array_key_exists('pagamento', $d) ? $d['pagamento'] : $nota?->pagamento;
             if ($pagamentoFinal !== 'empresa') {
                 $d['nota_extra'] = false;
@@ -945,7 +946,7 @@ class NotaController extends Controller
     /* O aparelho reenviou o que o servidor já tem (resposta perdida, item velho na fila)? Compara só o que veio no corpo, com a
        mesma limpeza da gravação. metodo_captura fica de fora: é técnico, não vai à planilha, e o padrão 'manual' daria falso
        "mudou". portal_nfse nulo também: o servidor pode ter preenchido pelo CNPJ, e o aparelho antigo nunca soube. */
-    private function reenvioIdentico(Nota $nota, array $d): bool
+    private function reenvioIdentico(Nota $nota, array $d, Colaborador $u): bool
     {
         $texto = fn (mixed $v): ?string => ($s = trim((string) $v)) === '' ? null : $s;
         $campos = ['user_id', 'tipo', 'subtipo', 'pagamento', 'consumidor', 'razao_social', 'chave_nfce', 'uf', 'modelo', 'documento', 'numero', 'serie', 'qr_url', 'observacao'];
@@ -965,6 +966,11 @@ class NotaController extends Controller
             return false;
         }
         if (Nota::temPortalNfse() && ($portal = Nota::portalNormalizado($d['portal_nfse'] ?? null)) !== null && $portal !== $nota->portal_nfse) {
+            return false;
+        }
+        /* 03/12/2026: a marca de nota extra decide se a nota entra nos totais: mudar só ela é mudança de verdade (vira o 423 do mês
+           fechado como qualquer edição). Só conta quando quem manda é da gestão: dos outros o campo é ignorado na gravação. */
+        if (Nota::temNotaExtra() && $u->gerencia() && ($d['nota_extra'] ?? null) !== null && (bool) $d['nota_extra'] !== (bool) $nota->nota_extra) {
             return false;
         }
 
