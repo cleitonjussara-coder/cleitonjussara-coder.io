@@ -209,8 +209,14 @@ window.OCR = (() => {
     }
     /* EcoRodovias (03/12/2026): a parte de cima do recibo (RPV) não traz SEQ No nem DFE; o número é o "COMPR:335743926".
        Fica depois dos dois, que valem mais quando a foto pega o recibo inteiro. Só em pedágio. */
-    if (!r.numero && /Passagem\s+Veicular|\bRPV\b|PISTA\s*:|ped[áa]gio/i.test(oneLine)) {
-      const compr = oneLine.match(/\bC[O0]MPR\s*[:;]\s*(\d{6,12})\b/i);
+    /* Fotos reais (03/12/2026): o OCR lê "CONPR" e "Passagens"; com o topo cortado só sobra a linha "COMPR:… VALOR:". */
+    const comprRe = /\bC[O0][MN]PR\s*[:;]\s*(\d{6,12})\b/i;
+    if (
+      !r.numero &&
+      (/Passage\w*\s+Veicular|\bRPV\b|PISTA\s*[:;]|ped[áa]gio/i.test(oneLine) ||
+        /\bC[O0][MN]PR[ \t]*[:;][ \t]*\d{6,12}[ \t—–-]{0,6}VALOR/i.test(raw)) // na MESMA linha, como no recibo
+    ) {
+      const compr = oneLine.match(comprRe);
       if (compr) r.numero = compr[1];
     }
     /* Starlink (25/11/2026, pedido do Cleiton): a empresa tem várias antenas e cada uma gera o seu recibo, com o mesmo valor e
@@ -236,10 +242,10 @@ window.OCR = (() => {
     {
       const mh =
         oneLine.match(
-          /\d{2}[/.-]\d{2}[/.-]\d{4}\s*[-·•|,]?\s*(?:[àa]s\s+)?([01]\d|2[0-3])[:h]([0-5]\d)(?:[:.]([0-5]\d))?/i
+          /\d{2}[/.-]\d{2}[/.-]\d{4}\s*[-·•|,+]?\s*(?:[àa]s\s+)?([01]\d|2[0-3])[:h]([0-5]\d)(?:[:.]([0-5]\d))?/i
         ) ||
         oneLine.match(/Hora\s*[:.]?\s*([01]\d|2[0-3])[:.h]([0-5]\d)(?:[:.]([0-5]\d))?/i) ||
-        oneLine.match(/\b\d{2}\.\d{2}\.\d{2}\s?-\s?([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?/); // "07.10.26-08:56"
+        oneLine.match(/\b\d{2}[.:]\d{2}[.:]\d{2}\s?-\s?([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?/); // "07.10.26-08:56" (o OCR troca . por :)
       if (mh) r.hora = `${mh[1]}:${mh[2]}` + (mh[3] ? `:${mh[3]}` : '');
     }
     /* Link para gerar a NFS-e, impresso no recibo de pedágio (05/11/2026): cada concessionária tem o seu.
@@ -408,8 +414,10 @@ window.OCR = (() => {
     }
     /* Recibo da EcoRodovias: ano com dois dígitos, colado na hora ("07.10.26-08:56"). Só quando não há data completa. */
     if (!r.data && !r.chaveNfse) {
-      const m = oneLine.match(/\b(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])\.(\d{2})\s?-\s?(?:[01]\d|2[0-3]):[0-5]\d/);
-      if (m) r.data = `20${m[3]}-${m[2]}-${m[1]}`;
+      /* fotos reais: o OCR troca . por : e lê o 0 do dia como 6 ("67.10.26") — no dia, 6 na frente só pode ser 0 */
+      const m = oneLine.match(/\b([0-36]\d)[.:](0[1-9]|1[0-2])[.:](\d{2})\s?-\s?(?:[01]\d|2[0-3]):[0-5]\d/);
+      const dia = m ? m[1].replace(/^6/, '0') : '';
+      if (m && +dia >= 1 && +dia <= 31) r.data = `20${m[3]}-${m[2]}-${dia}`;
     }
     /* Starlink escreve a data por extenso: "Data da fatura: quarta-feira, 21 de outubro de 2026" */
     if (starlink) {

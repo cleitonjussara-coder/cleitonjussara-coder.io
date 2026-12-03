@@ -68,7 +68,141 @@ Operador: c008000301 - 30/09/2026 08:46:17
 Categoria: 01 Tarifa: R$ 6,30 Placa: REM8H68
 https://nfsevia.ecorodovias.com.br`;
 
+/* Texto que o Tesseract do app tirou das FOTOS de verdade (03/12/2026, recibos do Cleiton), sem retoque: COMPR vira
+ * "CONPR", "07" vira "67", o ponto vira dois-pontos, o "·" da Stone vira "+", e no recibo com o topo cortado não sobra
+ * nenhuma palavra de pedágio além do "COMPR … VALOR". */
+const foto = {
+  eco0856: `CC . e 2 dg PS
+
+CN IDP RF OI
+UM RPA O)
+
+Ds SD Ima
+
+PD TDPNÍSOAS
+
+Z Eco650 BROSG KHO51 SUL CNPJ: 19208022006170
+
+á Registro de Passagem Veicular (RPV) ES
+
+: PISTA: O6 - P4 - ARAGUARI II - SUL :
+COMPR:335743926 — VALOR: 6,30 ARAGUARI II
+
+67.10.26-08:56 CNPJ/CPF: 19.208.022/0001-70 CIDADE
+
+O) -UF:UBERLANDIA-MG CARTAO: xxxk.xxXX.XXXX.5149 AUTORIZACA
+
+Á O: 719978 ARGC:5780ACHZAROSBODS RAID: ANOOGOONO4tO1O
+
+A —TRANSACAO APROVADA PELO EMISSOR
+
+j
+
+fá” PAR à
+
+DA PE CAE o.
+BISA ASA SS a`,
+  eco0651: `A TES E ET oo CSA CNO oo
+
+j Ecob5o BROSO KMO51 SUL CNPJ:I192060220007 40)
+
+] Registro de Passegen Veicular (RPY)
+
+; PISTA: 09 - P4 - ARAGUARI IL - NORTE
+
+ — COMPR:333434818 — VALOR: 6,30 ARAGUARI 11
+
+07.10.26-06:51 CNPJ/CPF :19.206.027/0001-70 CIDADE
+
+“UF: UBERLANDIA -MG CARTAO: xxx. KKK. KxXX. 5149 AUTORIZACA
+1: 26770) ARGC:OBEZFGOSIBBASABC ATD: RONONGONC41010
+
+: IRANSACHO APROVADA PELO EMISSOR
+
+À
+
+A FP`,
+  eco0846: `Eco050 BROS0 KHO51 SUL CNPJ: 19208022000170 à
+& Ã Registro de Passagens Veicular (RPU)
+* o PISTA; D4 - P4 - ARAGUARI 11 - SUL
+CONPR:3357442868 — VALOR: 6,30 ARAGUARI II
+o 80.09.26-08;46 CNPJ/CPF:19.208.022/0001-70 CIDADE
+UEM ER ANDIA-Hã CARTAO: XXKX.XAXX. KXKX 5149 RAUTORIZACA
+"e 905789 SEGSEBSOSOOCTE IGF ATO: ANONOOOOGAIAiO
+TRANSACAO im no EMISSOR .
+- CATE TRTADAA. sas
+: EN CCEeScre eo TIBIA E.
+E ' í ASA E): |
+£O No: EDDSB7B9-FAZB-43D4-BA9D-OASZIFEETIE?
+00000301 - 30/09/2026 08:46:17 |
+; Of Tarifa; R$ 6,30. Placa: RENONGS
+to : K$.6,30
+tos (CAS e IRS) e garar NFS-e Via acesse
+nfsevia, ecorodovias, con.`,
+  eco0642: `Tm
+;
+COMPR:333122644 — VALOR: 6,30 ARAGUARI 11
+30:09.26-06:42 CHPJ/CPF:19.208.022/0091-70 CIDADE |
+F UBERLANDIA Ná CARTAO: xi nx xx. 5448 BUTORIZACA
+4BSASAOCEGDEBASE GIO: AosOOONGs Toto |
+2ED95217-75C2-4D0B-82F5-E17FF69872F7
+166 S9/09/2026 06:42:40
+: 1; R$ 6,30 Placa: REMBHGS`,
+  stone1610: `[ » Vatlóoraotars Tm 4,
+VIA CLIENTE
+UBERABA/MG stone
+COMPRA SONIA BEATRIZ RODRIGUE
+14/11/2026 + 16:10 CNPJ: 53.601.766/0001-31
+CRÉDITO R$15,99
+MASTERCARD - ****6608 ahi
+SN PBO9228N76551 | SDK v.:4.14.0
+o)
+C
+O
+do
+77
+" A avandogu LAUNDRY
+& rK) letelegerne ES KIT
+“4 (Isso não é cupom fiscal)
+é | Serviço de Lavagem
+Só |
+2 | » Quantidade: 1
+ês » Valor total: R$ 15,99
+encicaguameNsicas DRAS=AODS Tod
+x : RARA doc Ss RERssa o o; TERIA`,
+  stone1656: `VIA NTE
+aa. stonê
+(O ComMPRA SONIA BEATRIZ RODRIGU
+VA 14/11/2026 + 16:56 CNPJ: 53.801.766/0001-31
+
+CRÉDITO R$15,99
+
+= MASTERCARD - +***6608 AUT O7TARSA
+HA SN PBO9228N76551 | SDK v.:4.14.0
+& — TITAAATa
+| (Isso não é cupom fiscal)
+ns ;
+2 Serviço de Secagem
+» Quantidade: 1º 0
+' » Valor total: R$ 15,9!`,
+};
+
 const casos = [
+  [
+    'foto real pedágio 07/10 08:56 ("67.10.26", CNPJ do topo ilegível)',
+    foto.eco0856,
+    { numero: '335743926', data: '2026-10-07', hora: '08:56', cnpj: '19208022000170' },
+  ],
+  ['foto real pedágio 07/10 06:51', foto.eco0651, { numero: '333434818', data: '2026-10-07', hora: '06:51' }],
+  ['foto real pedágio 30/09 08:46 ("CONPR", "Passagens")', foto.eco0846, { data: '2026-09-30', hora: '08:46:17' }],
+  [
+    'foto real pedágio 30/09 06:42 (topo cortado, "30:09.26")',
+    foto.eco0642,
+    { numero: '333122644', data: '2026-09-30', hora: '06:42' },
+  ],
+  ['foto real lavagem 16:10 ("+" no lugar do "·")', foto.stone1610, { data: '2026-11-14', hora: '16:10' }],
+  ['foto real secagem 16:56', foto.stone1656, { data: '2026-11-14', hora: '16:56' }],
+  ['"CONPR" com o número certo', rpv('335744288', '30.09.26-08:46').replace('COMPR', 'CONPR'), { numero: '335744288' }],
   [
     'EcoRodovias só a parte de cima 08:56',
     rpv('335743926', '07.10.26-08:56'),
