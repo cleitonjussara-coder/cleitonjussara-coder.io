@@ -142,6 +142,35 @@ const txt = (n) => (n ? n.textContent.replace(/\s+/g, ' ').trim() : '');
     );
   }
 
+  console.log('"Pago direto pela empresa" da ficha segue a chave');
+  {
+    const empresaMaisExtra = [
+      nota('e1', 'b', 100, { pagamento: 'empresa' }),
+      nota('x9', 'b', 500, { pagamento: 'empresa', nota_extra: true }),
+    ];
+    const nada = { lista: async () => ({ ids: [] }) };
+    const pago = (el) =>
+      [...el.querySelectorAll('.cdet-kpi-det-sub, .colab-resumo')]
+        .map(txt)
+        .filter((t) => t.includes('Pago direto pela empresa'));
+    const desl = await ficha(bia, empresaMaisExtra, nada);
+    const p1 = pago(desl.el);
+    confere(
+      p1.length > 0 && p1.every((t) => t.includes('R$ 100,00')),
+      `chave desligada: R$ 100,00 em todo lugar (${p1.join(' | ')})`
+    );
+    confere(
+      txt(desl.el.querySelector('[data-painel="kpi-fat"].cdet-kpi .cdet-kpi-val')) === 'R$ 100,00',
+      'Faturamento do mês bate: R$ 100,00'
+    );
+    const lig = await ficha(bia, empresaMaisExtra, nada, true);
+    const p2 = pago(lig.el);
+    confere(
+      p2.length > 0 && p2.every((t) => t.includes('R$ 600,00')),
+      `chave ligada: R$ 600,00 em todo lugar (${p2.join(' | ')})`
+    );
+  }
+
   console.log('Lista de fora não carregou');
   {
     const { el } = await ficha(bia, notas, {

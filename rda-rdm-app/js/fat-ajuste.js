@@ -10,7 +10,9 @@
 window.FatExtras = (() => {
   const CHAVE = 'fatIncluiExtras';
   let _mem = false;
+  let _soMemoria = false; // gravar falhou (modo privado, cota cheia): a partir daí vale a memória
   function ligado() {
+    if (_soMemoria) return _mem;
     try {
       return localStorage.getItem(CHAVE) === '1';
     } catch {
@@ -23,7 +25,7 @@ window.FatExtras = (() => {
       if (_mem) localStorage.setItem(CHAVE, '1');
       else localStorage.removeItem(CHAVE);
     } catch {
-      /* fica só na memória */
+      _soMemoria = true; /* fica só na memória enquanto a página estiver aberta */
     }
     return ligado();
   }
@@ -177,6 +179,12 @@ window.FatAjuste = (() => {
       por = sel.filter(_foraDe);
     const foraMes = _c.notas.filter(_foraDe);
     const extrasOn = !!window.FatExtras?.ligado();
+    /* chave desligada: as extras que não estão "fora" também não somam, e o resumo diz isso (build 687) */
+    const extrasSemChave = extrasOn ? [] : _c.notas.filter((n) => n.nota_extra && !_foraDe(n));
+    const somaDe = (arr) => brl(centavos(arr.reduce((a, n) => a + Number(n.valor || 0), 0)));
+    const avisoExtras = extrasSemChave.length
+      ? ` ⭐ ${extrasSemChave.length} ${extrasSemChave.length === 1 ? 'nota extra' : 'notas extras'} (${somaDe(extrasSemChave)}) não ${extrasSemChave.length === 1 ? 'soma' : 'somam'}: a chave "incluir notas extras" está desligada.`
+      : '';
     const linhas = vis
       .map((n) => {
         const id = String(n.id),
@@ -189,7 +197,7 @@ window.FatAjuste = (() => {
       })
       .join('');
     corpo.innerHTML = `<div class="db-card fa-resumo">
-        <div>${foraMes.length ? `${foraMes.length} ${foraMes.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${brl(centavos(foraMes.reduce((a, n) => a + Number(n.valor || 0), 0)))})` : 'Todas as notas do mês contam no faturamento.'}</div>
+        <div class="fa-resumo-txt">${foraMes.length ? `${foraMes.length} ${foraMes.length === 1 ? 'nota fora' : 'notas fora'} do faturamento (${somaDe(foraMes)}).` : extrasSemChave.length ? 'As outras notas do mês contam no faturamento.' : 'Todas as notas do mês contam no faturamento.'}${esc(avisoExtras)}</div>
         <div class="fa-btns">
           <button type="button" class="btn btn-outline btn-sm fa-todas" ${vis.length ? '' : 'disabled'}>Selecionar todas do filtro (${vis.length})</button>
           ${_sel.size ? '<button type="button" class="btn btn-outline btn-sm fa-limpar">Limpar seleção</button>' : ''}

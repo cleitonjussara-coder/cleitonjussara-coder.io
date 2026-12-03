@@ -118,6 +118,17 @@ const espera = () => new Promise((r) => setTimeout(r, 20));
     w.FatExtras.ligar(false);
     confere(!w.FatExtras.ligado() && w.localStorage.getItem('fatIncluiExtras') !== '1', 'desligar grava');
     confere(montar('1').FatExtras.ligado() === true, 'aparelho com a chave ligada abre ligado');
+    // modo privado: ler funciona, gravar falha — a chave precisa ligar mesmo assim (vale na memória)
+    const wp = montar();
+    const st = wp.localStorage;
+    const proto = Object.getPrototypeOf(st);
+    const setOrig = proto.setItem;
+    proto.setItem = function () {
+      throw new Error('QuotaExceededError');
+    };
+    confere(wp.FatExtras.ligar(true) === true && wp.FatExtras.ligado() === true, 'gravar falhou: liga pela memória');
+    confere(wp.FatExtras.ligar(false) === false && wp.FatExtras.ligado() === false, 'gravar falhou: desliga também');
+    proto.setItem = setOrig;
   }
 
   const w = montar();
@@ -168,8 +179,71 @@ const espera = () => new Promise((r) => setTimeout(r, 20));
   confere(ges().includes('faturamento ' + dinheiro(300)), `faturamento do gestor com a extra (${ges()})`);
   w.FatExtras.ligar(false);
   G.eqAba('pessoas');
-  confere(ges().includes('faturamento ' + dinheiro(0)), `sem a chave a extra sai (${ges()})`);
+  confere(!ges().includes(dinheiro(300)), `sem a chave a extra sai (${ges() || 'linha sem valor da empresa'})`);
   G.eqAba('resumo');
+
+  console.log('"Pago pela empresa" segue a chave (Pessoas, filtro Empresa e Relatórios)');
+  {
+    const w2 = montar();
+    const G2 = w2.Gestor;
+    const el2 = w2.document.getElementById('app-content');
+    const dados2 = [
+      nota('e1', 'a', 3, 100, 'Abastecimento', 'empresa'),
+      nota('e2', 'a', 3, 500, 'Alimentação', 'empresa', { nota_extra: true }),
+    ];
+    const sb2 = {
+      ...sb,
+      notas: {
+        list: async (f) => dados2.filter((n) => (!f.mes || n.mes === f.mes) && (!f.user_id || n.user_id === f.user_id)),
+      },
+      faturamentoFora: { lista: async () => ({ ids: [] }), marcar: async () => ({ ids: [] }) },
+    };
+    const confereTudo = async (valor, rot) => {
+      await G2.renderDashboard(el2, sb2, gestor, () => {}, { mes: 3, ano: 2026 });
+      G2.eqAba('pessoas');
+      const ana = () => el2.querySelector('.colab-card[data-uid="a"]');
+      const linha = ana()?.querySelector('.eqp-empresa')?.textContent || '';
+      confere(
+        linha.includes('pago pela empresa ' + dinheiro(valor)) && linha.includes('faturamento ' + dinheiro(valor)),
+        `${rot}: Pessoas (${linha})`
+      );
+      G2.eqFiltro('pag', 'empresa');
+      G2.eqAba('pessoas');
+      const grande = ana()?.querySelector('.eqp-gasto b')?.textContent.trim() || '';
+      confere(grande === dinheiro(valor), `${rot}: filtro Pagamento=Empresa, número grande (${grande})`);
+      G2.eqLimpar();
+      G2.eqAba('rel');
+      const card = [...el2.querySelectorAll('.dash-card')].find((c) =>
+        c.textContent.includes('Pago direto pela empresa')
+      );
+      const valRel = card?.querySelector('div[style*="font-size:22px"]')?.textContent.trim() || '';
+      confere(valRel === dinheiro(valor), `${rot}: Relatórios (${valRel})`);
+      G2.eqAba('resumo');
+    };
+    w2.FatExtras.ligar(false);
+    await confereTudo(100, 'desligada');
+    w2.FatExtras.ligar(true);
+    await confereTudo(600, 'ligada');
+  }
+
+  console.log('Tela Ajustar: chave desligada, o resumo avisa as extras');
+  {
+    const foraAntes = fora;
+    fora = [];
+    w.FatExtras.ligar(false);
+    await carregar();
+    el.querySelector('.fat-ajustar').click();
+    const r = el.querySelector('.fa-resumo-txt')?.textContent || '';
+    confere(
+      !r.includes('Todas as notas do mês contam') &&
+        /2 notas extras/.test(r) &&
+        r.includes(dinheiro(800)) &&
+        /desligada/.test(r),
+      `não diz que todas contam (${r})`
+    );
+    el.querySelector('.fa-voltar').click();
+    fora = foraAntes;
+  }
 
   console.log('Tela Ajustar: extras com ⭐ e seleção');
   w.FatExtras.ligar(true);

@@ -1524,7 +1524,8 @@ Dá para desmarcar uma por uma depois.`,
        colaborador — fica de fora do Gasto/Saldo RDM/RDA e aparece
        separado, como valor pago direto pela empresa em nome dele. */
     const mnsProprias = mns.filter((n) => n.pagamento !== 'empresa');
-    const pagoEmpresaM = _eqSoma(mns.filter((n) => n.pagamento === 'empresa'));
+    /* nota extra só entra no "pago pela empresa" com a chave ligada, como no Faturamento (build 687) */
+    const pagoEmpresaM = _eqSoma(mns.filter((n) => n.pagamento === 'empresa' && _eqPassaExtra(n)));
     /* a folha é um total da empresa (01/12/2026) e a nota marcada "fora" continua da pessoa, só não conta no faturamento */
     const faturamentoM = _r2(_eqSoma(mns.filter(_eqPassaFat)));
     /* Recebido = repasse que conta no saldo: recarga do cartão (CV) fica de fora,
@@ -1623,9 +1624,10 @@ Dá para desmarcar uma por uma depois.`,
        e o pago direto pela empresa vem na linha de baixo. val (tudo) continua sendo a soma que fecha com o Resumo. */
     const dados = (id) => {
       const notas = porPessoa.get(id) || [];
-      const bruto = _eqSoma(notas);
+      /* nota extra (sempre da empresa) só soma com a chave ligada: o "pago pela empresa" bate com o Faturamento (build 687) */
+      const bruto = _eqSoma(notas.filter(_eqPassaExtra));
       const val = _eqSoma(notas.filter(_eqPassaFat));
-      const empresa = _eqSoma(notas.filter((n) => n.pagamento === 'empresa'));
+      const empresa = _eqSoma(notas.filter((n) => n.pagamento === 'empresa' && _eqPassaExtra(n)));
       return { notas, val, empresa, show: _eqF.pag === 'todos' ? _r2(bruto - empresa) : bruto };
     };
     const visivel = (m) =>
@@ -2201,7 +2203,8 @@ Dá para desmarcar uma por uma depois.`,
          no período, pago por quem for — é só informativo, nunca entra no
          saldo. */
       const notasProprias = notas.filter((n) => n.pagamento !== 'empresa');
-      const pagoEmpresa = notas.filter((n) => n.pagamento === 'empresa');
+      /* nota extra só conta no "pago direto pela empresa" com a chave ligada (build 687) */
+      const pagoEmpresa = notas.filter((n) => n.pagamento === 'empresa' && _eqPassaExtra(n));
       const pagoEmpresaMes = soma(pagoEmpresa);
       /* a folha virou um total da empresa por mês (build 686): não entra mais no faturamento de uma pessoa. As notas marcadas
          "fora" continuam no gasto e no saldo; só saem do faturamento, como no Resumo e na aba Pessoas. */
