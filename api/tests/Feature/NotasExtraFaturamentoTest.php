@@ -364,6 +364,46 @@ class NotasExtraFaturamentoTest extends TestCase
         }
     }
 
+    /**
+     * Build 693: a Soma total não conta a nota que aguarda conferência (regra do relatório), e o Resumo da Equipe conta — os
+     * números diferiam sem explicação. A regra do total fica; a rota devolve também `aguardando` (o valor que ficou fora só
+     * por aguardar conferência), por mês, trimestre e ano, respeitando a chave das extras e as marcas "fora".
+     */
+    public function test_soma_total_devolve_o_valor_que_aguarda_conferencia(): void
+    {
+        $this->cenario();   // junho: nota da equipe de R$ 70 aguardando conferência
+        $junho = fn (array $campos) => tap($this->nota(null, $campos + ['mes' => 6, 'data' => '2026-06-10']))->forceFill(['fora_fechamento_em' => now()])->save();
+        $junho(['razao_social' => 'EMPRESA ATRASADA', 'valor' => 20.25]);
+        $junho(['razao_social' => 'EXTRA ATRASADA', 'valor' => 30, 'nota_extra' => true]);
+        $foraAtrasada = $this->nota(null, ['razao_social' => 'FORA ATRASADA', 'valor' => 999, 'mes' => 6, 'data' => '2026-06-10']);
+        $foraAtrasada->forceFill(['fora_fechamento_em' => now()])->save();
+        DB::table('notas_fora_faturamento')->insert(['nota_id' => $foraAtrasada->id, 'created_at' => now(), 'updated_at' => now()]);
+        /* conferida: volta ao total e não é mais "aguardando" */
+        $conferida = $this->nota($this->paulo, ['razao_social' => 'CONFERIDA', 'valor' => 5, 'pagamento' => 'carteira', 'mes' => 6, 'data' => '2026-06-11']);
+        $conferida->forceFill(['fora_fechamento_em' => now(), 'fora_conferida_em' => now()])->save();
+        Sanctum::actingAs($this->gestor);
+
+        $r = $this->getJson('/api/arquivos/soma-total?ano='.self::ANO)->assertOk()->json();
+        $this->assertEqualsWithDelta(90.25, $r['meses'][5]['aguardando'], 0.001, 'equipe 70 + empresa 20,25 (sem a extra, sem a fora)');
+        $this->assertEqualsWithDelta(5, $r['meses'][5]['total'], 0.001, 'o total não muda: só a conferida');
+        $this->assertEqualsWithDelta(0, $r['meses'][2]['aguardando'], 0.001);
+        $this->assertEqualsWithDelta(90.25, $r['trimestres'][1]['aguardando'], 0.001);
+        $this->assertEqualsWithDelta(0, $r['trimestres'][0]['aguardando'], 0.001);
+        $this->assertEqualsWithDelta(90.25, $r['ano']['aguardando'], 0.001);
+        $this->assertEqualsWithDelta(6355.60, $r['ano']['total'], 0.001, 'total do ano igual ao de antes + a conferida');
+        /* a parte das extras vem sempre (a tela troca a chave sem buscar de novo) */
+        $this->assertEqualsWithDelta(30, $r['meses'][5]['aguardando_extras'], 0.001);
+        $this->assertEqualsWithDelta(30, $r['ano']['aguardando_extras'], 0.001);
+        $this->assertFalse($r['com_extras']);
+
+        $r = $this->getJson('/api/arquivos/soma-total?extras=1&ano='.self::ANO)->assertOk()->json();
+        $this->assertEqualsWithDelta(120.25, $r['meses'][5]['aguardando'], 0.001, 'com a chave, a extra que aguarda entra');
+        $this->assertEqualsWithDelta(120.25, $r['ano']['aguardando'], 0.001);
+        $this->assertEqualsWithDelta(5, $r['meses'][5]['total'], 0.001);
+        $this->assertEqualsWithDelta(30, $r['meses'][5]['aguardando_extras'], 0.001);
+        $this->assertTrue($r['com_extras']);
+    }
+
     public function test_ano_padrao_da_pasta_segue_o_fuso_de_brasilia(): void
     {
         $this->cenario();

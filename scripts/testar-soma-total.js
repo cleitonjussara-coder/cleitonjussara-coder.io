@@ -40,27 +40,31 @@ w.eval(ler('gestor.js') + ';window.Gestor = Gestor;');
 const G = w.Gestor;
 
 /* o servidor manda o total já com a chave do pedido; a tela recalcula quando a chave muda */
-const linha = (faturamento, extras, folha, equipe, comExtras) => ({
+/* build 693: `aguardando` (fora do total só por aguardar conferência) segue a chave do pedido; `aguardando_extras` vem sempre */
+const linha = (faturamento, extras, folha, equipe, comExtras, ag = 0, agEx = 0) => ({
   faturamento,
   extras,
   folha,
   equipe,
   total: Math.round((faturamento + (comExtras ? extras : 0) + folha + equipe) * 100) / 100,
+  aguardando: Math.round((ag + (comExtras ? agEx : 0)) * 100) / 100,
+  aguardando_extras: agEx,
 });
 const SOMA = (comExtras) => {
   const meses = Array.from({ length: 12 }, (_, i) => ({ mes: i + 1, ...linha(0, 0, 0, 0, comExtras) }));
   meses[0] = { mes: 1, ...linha(10, 0, 0, 5, comExtras) };
-  meses[2] = { mes: 3, ...linha(40, 300, 1500, 100, comExtras) };
+  meses[2] = { mes: 3, ...linha(40, 300, 1500, 100, comExtras, 70.5, 30) };
   meses[3] = { mes: 4, ...linha(0, 0, 4000, 0, comExtras) }; // abril: só a folha
   return {
     meses,
     trimestres: [
-      { t: 1, ...linha(50, 300, 1500, 105, comExtras) },
+      { t: 1, ...linha(50, 300, 1500, 105, comExtras, 70.5, 30) },
       { t: 2, ...linha(0, 0, 4000, 0, comExtras) },
       { t: 3, ...linha(0, 0, 0, 0, comExtras) },
       { t: 4, ...linha(0, 0, 0, 0, comExtras) },
     ],
-    ano: linha(50, 300, 5500, 105, comExtras),
+    ano: linha(50, 300, 5500, 105, comExtras, 70.5, 30),
+    com_extras: !!comExtras,
   };
 };
 const pedidos = [];
@@ -102,10 +106,12 @@ const titulo = () => card()?.querySelector('.st-periodo')?.textContent.trim();
     'abas Mês | Trimestre | Ano, começa no mês'
   );
   confere(/Março/.test(titulo() || ''), `período: ${titulo()}`);
+  const obs = () => (card()?.querySelector('.st-obs')?.textContent || '').replace(/\s+/g, ' ').trim();
   confere(
-    (card()?.querySelector('.st-obs')?.textContent || '').trim() === 'Não inclui notas aguardando conferência.',
-    'avisa que não inclui notas aguardando conferência'
+    obs() === 'Aguardando conferência (ainda fora do total): R$ 70,50',
+    `mostra o valor que aguarda conferência, sem a extra com a chave desligada ("${obs()}")`
   );
+  confere(!/Não inclui/.test(card().textContent), 'o texto fixo antigo saiu');
   confere(
     valor('faturamento') === dinheiro(40) &&
       valor('extras') === dinheiro(300) &&
@@ -124,6 +130,10 @@ const titulo = () => card()?.querySelector('.st-periodo')?.textContent.trim();
   confere(w.FatExtras.ligado(), 'grava a chave');
   confere(!linhaDe('extras').classList.contains('st-off'), 'linha das extras deixa de ser cinza');
   confere(total() === dinheiro(40 + 300 + 1500 + 100), `total com as extras (${total()})`);
+  confere(
+    obs() === 'Aguardando conferência (ainda fora do total): R$ 100,50',
+    `com a chave, a extra que aguarda entra na linha, sem buscar de novo ("${obs()}")`
+  );
 
   console.log('Trimestre e ano');
   aba('tri').click();
@@ -148,6 +158,19 @@ const titulo = () => card()?.querySelector('.st-periodo')?.textContent.trim();
     valor('folha') === dinheiro(4000) && valor('faturamento') === dinheiro(0) && total() === dinheiro(4000),
     `abril: só a folha (${total()})`
   );
+  confere(!card().querySelector('.st-obs'), 'sem valor aguardando, não mostra a linha');
+  const pedidosAntes = pedidos.length;
+  await carregar(3);
+  confere(
+    pedidos.length > pedidosAntes && JSON.stringify(pedidos.at(-1)) === JSON.stringify([2026, 0]),
+    'buscou de novo com a chave desligada'
+  );
+  confere(obs() === 'Aguardando conferência (ainda fora do total): R$ 70,50', 'buscou com extras=0: sem a extra');
+  w.FatExtras.ligar(true);
+  G.eqAba('resumo');
+  confere(obs().endsWith('R$ 100,50'), `ligou depois de buscar com extras=0: soma a parte das extras ("${obs()}")`);
+  w.FatExtras.ligar(false);
+  await carregar(4);
   aba('tri').click();
   confere(/2º trimestre/.test(titulo() || '') && total() === dinheiro(4000), `abril cai no T2 (${titulo()})`);
   aba('mes').click();

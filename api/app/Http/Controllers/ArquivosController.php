@@ -360,6 +360,10 @@ class ArquivosController extends Controller
      * as notas extras, a folha e a equipe (notas que não são de empresa), e o total. As extras entram no total só com
      * extras=1, mas o valor delas vem sempre. As regras são as da Planilha de Faturamento: nota marcada "fora" não soma, e
      * nota que aguarda conferência (noRelatorio) também não — vale igual para a equipe. Só quem vê tudo.
+     *
+     * Build 693: cada linha (mês, trimestre, ano) traz também `aguardando` — o valor que ficou fora do total SÓ por aguardar
+     * conferência (o Resumo da Equipe conta essas notas, e os números diferiam sem explicação). Segue a chave das extras e
+     * as marcas "fora" (a nota fora não soma de qualquer jeito, então não é "aguardando"). A regra do total não muda.
      */
     public function somaTotal(Request $r): JsonResponse
     {
@@ -381,12 +385,18 @@ class ArquivosController extends Controller
             'folha' => FaturamentoAjustes::folha($ano),
             'equipe' => $porMes($base()->where(fn ($q) => $q->where('pagamento', '!=', 'empresa')->orWhereNull('pagamento'))),
         ];
-        $linha = function (array $meses) use ($partes, $comExtras): array {
+        $aguardaBase = fn () => FaturamentoAjustes::semFora(Nota::query()->where('deleted', false)->where('ano', $ano)->aguardandoConferencia());
+        $aguardando = $porMes(FaturamentoAjustes::comExtras($aguardaBase(), $comExtras));
+        $aguardaExtras = $porMes(FaturamentoAjustes::soExtras($aguardaBase()->where('pagamento', 'empresa')));
+        $linha = function (array $meses) use ($partes, $comExtras, $aguardando, $aguardaExtras): array {
             $x = [];
             foreach ($partes as $k => $valores) {
                 $x[$k] = round(array_sum(array_map(fn ($m) => $valores[$m] ?? 0.0, $meses)), 2);
             }
             $x['total'] = round($x['faturamento'] + ($comExtras ? $x['extras'] : 0.0) + $x['folha'] + $x['equipe'], 2);
+            $x['aguardando'] = round(array_sum(array_map(fn ($m) => $aguardando[$m] ?? 0.0, $meses)), 2);   // fora do total
+            /* a parte das extras que aguarda, sempre (como `extras`): a tela troca a chave sem buscar de novo */
+            $x['aguardando_extras'] = round(array_sum(array_map(fn ($m) => $aguardaExtras[$m] ?? 0.0, $meses)), 2);
 
             return $x;
         };
@@ -400,7 +410,7 @@ class ArquivosController extends Controller
             $trimestres[] = ['t' => $t] + $linha(range(3 * $t - 2, 3 * $t));
         }
 
-        return response()->json(['meses' => $meses, 'trimestres' => $trimestres, 'ano' => $linha(range(1, 12))]);
+        return response()->json(['meses' => $meses, 'trimestres' => $trimestres, 'ano' => $linha(range(1, 12)), 'com_extras' => $comExtras]);
     }
 
     /**

@@ -1389,11 +1389,16 @@ Dá para desmarcar uma por uma depois.`,
       const off = k === 'extras' && !on;
       return `<div class="st-linha${off ? ' st-off' : ''}" data-parte="${k}"><span>${rot}${off ? '<small>fora do total: a chave está desligada</small>' : ''}</span><b>${brl(v(k))}</b></div>`;
     };
+    /* build 693: o que ficou fora do total só por aguardar conferência (o Resumo da Equipe conta essas notas, por isso os
+       números diferiam). O servidor manda `aguardando` com a chave do pedido e `aguardando_extras` sempre: a tela troca a
+       chave sem buscar de novo. Servidor antigo (sem o campo): não mostra nada. */
+    const agEx = v('aguardando_extras');
+    const aguarda = _r2(v('aguardando') - (soma?.com_extras ? agEx : 0) + (on ? agEx : 0));
     const corpo = !lin
       ? '<div class="cf-aviso">⚠️ A soma total não carregou. Confira a internet e abra a Equipe de novo.</div>'
       : `${linha('faturamento', '🏢 Faturamento (notas da empresa)')}${linha('extras', '⭐ Notas extras')}${linha('folha', '💼 Folha de pagamento')}${linha('equipe', '👥 Equipe (notas dos colaboradores)')}
         <div class="st-total"><span>Soma total</span><b>${brl(_r2(v('faturamento') + (on ? v('extras') : 0) + v('folha') + v('equipe')))}</b></div>
-        <div class="st-obs">Não inclui notas aguardando conferência.</div>`;
+        ${aguarda > 0 ? `<div class="st-obs">Aguardando conferência (ainda fora do total): <b>${brl(aguarda)}</b></div>` : ''}`;
     return `<div class="db-card st-card">
       <div class="db-card-title"><span>🧮 Soma total</span><span class="eqp-dica">não muda com os filtros</span></div>
       <div class="st-abas" role="tablist">${aba('mes', 'Mês')}${aba('tri', 'Trimestre')}${aba('ano', 'Ano')}</div>

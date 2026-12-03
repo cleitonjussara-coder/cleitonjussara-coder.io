@@ -663,7 +663,8 @@ globalThis.API = (() => {
         timeout: 300_000,
       }),
     /* Soma total (build 687): faturamento + notas extras + folha + equipe por mês, trimestre (T1..T4) e ano; as extras vêm
-       sempre e só entram no total com extras=1 */
+       sempre e só entram no total com extras=1. Build 693: cada linha traz `aguardando` (fora do total só por aguardar
+       conferência, com a chave do pedido) e `aguardando_extras` (a parte das extras, sempre); a resposta traz com_extras */
     somaTotal: (ano, extras) => req('GET', '/arquivos/soma-total', { query: { ano, extras: _extras(extras) } }),
   };
 
