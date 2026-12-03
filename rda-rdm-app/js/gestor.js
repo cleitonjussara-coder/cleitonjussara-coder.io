@@ -311,7 +311,12 @@ window.Gestor = (() => {
   async function _historico(sb, extra = {}) {
     try {
       const [notas, repasses] = await Promise.all([
-        sb.notas.list({ ...extra, deleted: '0', fields: 'user_id,tipo,subtipo,valor,data,mes,ano,deleted,pagamento' }),
+        /* nota_extra (build 687): a comparação com o período anterior segue a chave "incluir notas extras" */
+        sb.notas.list({
+          ...extra,
+          deleted: '0',
+          fields: 'user_id,tipo,subtipo,valor,data,mes,ano,deleted,pagamento,nota_extra',
+        }),
         sb.repasses.list({ ...extra, deleted: '0' }),
       ]);
       return Array.isArray(notas) && Array.isArray(repasses) ? { notas, repasses } : null;
@@ -1387,7 +1392,8 @@ Dá para desmarcar uma por uma depois.`,
     const corpo = !lin
       ? '<div class="cf-aviso">⚠️ A soma total não carregou. Confira a internet e abra a Equipe de novo.</div>'
       : `${linha('faturamento', '🏢 Faturamento (notas da empresa)')}${linha('extras', '⭐ Notas extras')}${linha('folha', '💼 Folha de pagamento')}${linha('equipe', '👥 Equipe (notas dos colaboradores)')}
-        <div class="st-total"><span>Soma total</span><b>${brl(_r2(v('faturamento') + (on ? v('extras') : 0) + v('folha') + v('equipe')))}</b></div>`;
+        <div class="st-total"><span>Soma total</span><b>${brl(_r2(v('faturamento') + (on ? v('extras') : 0) + v('folha') + v('equipe')))}</b></div>
+        <div class="st-obs">Não inclui notas aguardando conferência.</div>`;
     return `<div class="db-card st-card">
       <div class="db-card-title"><span>🧮 Soma total</span><span class="eqp-dica">não muda com os filtros</span></div>
       <div class="st-abas" role="tablist">${aba('mes', 'Mês')}${aba('tri', 'Trimestre')}${aba('ano', 'Ano')}</div>

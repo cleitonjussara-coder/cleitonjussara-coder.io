@@ -248,6 +248,7 @@ class NotasExtraFaturamentoTest extends TestCase
         $this->assertSame(3, $meses[3]['qtd'], 'os arquivos das extras continuam na pasta');
         $this->assertEqualsWithDelta(6300.50, $meses[3]['total'], 0.001);
         $this->assertSame(2, $meses[3]['extras']['qtd']);
+        $this->assertSame(2, $meses[3]['extras']['com_anexo'], 'arquivos das extras, para o "sem anexo" da pasta');
         $this->assertEqualsWithDelta(1200.25, $meses[3]['extras']['total'], 0.001, 'a extra fora não soma');
         $this->assertEqualsWithDelta(0, $meses[5]['total'], 0.001);
         $this->assertEqualsWithDelta(80, $meses[5]['extras']['total'], 0.001);
@@ -261,6 +262,7 @@ class NotasExtraFaturamentoTest extends TestCase
         $this->assertEqualsWithDelta(7580.75, $r->json('faturamento.total'), 0.001);
         $this->assertEqualsWithDelta(1280.25, $r->json('faturamento.extras.total'), 0.001);
         $this->assertSame(3, $r->json('faturamento.extras.qtd'));
+        $this->assertSame(3, $r->json('faturamento.extras.com_anexo'));
 
         /* o total do Faturamento na pasta bate com o TOTAL GERAL da planilha, com e sem a chave */
         foreach ([false, true] as $com) {

@@ -226,6 +226,39 @@ const espera = () => new Promise((r) => setTimeout(r, 20));
     await confereTudo(600, 'ligada');
   }
 
+  console.log('Comparação com o período anterior (histórico) segue a chave');
+  {
+    const w3 = montar();
+    const G3 = w3.Gestor;
+    const el3 = w3.document.getElementById('app-content');
+    // janeiro compara com dezembro do ano anterior, que vem do histórico (sb.notas.list sem ano, com fields)
+    const linhas = [
+      nota('j1', 'a', 1, 100, 'Abastecimento'),
+      { ...nota('d1', 'a', 12, 50, 'Abastecimento'), ano: 2025, data: '2025-12-10' },
+      { ...nota('d2', 'a', 12, 500, 'Alimentação', 'empresa', { nota_extra: true }), ano: 2025, data: '2025-12-10' },
+    ];
+    /* o servidor devolve só os campos pedidos */
+    const soCampos = (n, f) =>
+      f ? Object.fromEntries(['id', ...f.split(',')].filter((k) => k in n).map((k) => [k, n[k]])) : n;
+    const sb3 = {
+      ...sb,
+      notas: {
+        list: async (f) =>
+          linhas
+            .filter((n) => (!f.ano || n.ano === f.ano) && (!f.mes || n.mes === f.mes))
+            .map((n) => soCampos(n, f.fields)),
+      },
+      faturamentoFora: { lista: async () => ({ ids: [] }), marcar: async () => ({ ids: [] }) },
+    };
+    const ant = () => el3.querySelector('.eqp-delta .dl')?.textContent || '';
+    w3.FatExtras.ligar(false);
+    await G3.renderDashboard(el3, sb3, gestor, () => {}, { mes: 1, ano: 2026 });
+    confere(ant().endsWith('|50.00'), `desligada: dezembro sem a extra (${ant()})`);
+    w3.FatExtras.ligar(true);
+    await G3.renderDashboard(el3, sb3, gestor, () => {}, { mes: 1, ano: 2026 });
+    confere(ant().endsWith('|550.00'), `ligada: dezembro com a extra (${ant()})`);
+  }
+
   console.log('Tela Ajustar: chave desligada, o resumo avisa as extras');
   {
     const foraAntes = fora;

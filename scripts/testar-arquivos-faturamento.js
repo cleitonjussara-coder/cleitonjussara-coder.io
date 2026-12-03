@@ -26,16 +26,17 @@ const limpa = (t) =>
 const espera = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
 /* Março = nota R$ 300 + nota FORA R$ 999 + extra R$ 1.200,25 + extra FORA R$ 50 + folha R$ 5.000,50; abril = só a folha.
-   O servidor conta os arquivos de todas (qtd/com_anexo) e só soma a extra com extras=1. */
+   O servidor conta os arquivos de todas (qtd/com_anexo) e só soma a extra com extras=1. A extra FORA não tem anexo
+   (extras.com_anexo separa): a pasta Faturamento não pode contá-la como "sem anexo". */
 const RESUMO = (extras) => ({
   ano: 2026,
   colaboradores: [],
   faturamento: {
     qtd: 4,
     total: 9300.5 + (extras ? 1200.25 : 0),
-    com_anexo: 4,
+    com_anexo: 3,
     folha: 9000.5,
-    extras: { qtd: 2, total: 1200.25 },
+    extras: { qtd: 2, total: 1200.25, com_anexo: 1 },
     com_extras: !!extras,
     fora_qtd: 2,
     fora_total: 1049,
@@ -44,9 +45,9 @@ const RESUMO = (extras) => ({
         mes: 3,
         qtd: 4,
         total: 5300.5 + (extras ? 1200.25 : 0),
-        com_anexo: 4,
+        com_anexo: 3,
         folha: 5000.5,
-        extras: { qtd: 2, total: 1200.25 },
+        extras: { qtd: 2, total: 1200.25, com_anexo: 1 },
       },
       { mes: 4, qtd: 0, total: 4000, com_anexo: 0, folha: 4000, extras: { qtd: 0, total: 0 } },
     ],
@@ -160,11 +161,16 @@ function montar(chave) {
       `o resumo vai com extras=0 (${JSON.stringify(log[0])})`
     );
     confere(/2 notas · R\$ 9300,50/.test(tudo()), `cartão do topo sem as extras: "${tudo().slice(0, 120)}"`);
+    confere(!/sem anexo/.test(tudo()), 'cartão do topo: a extra sem anexo não conta como "sem anexo"');
 
     w.Arquivos.abrirFaturamento();
     await espera();
     const kpiTotal = () => limpa(el.querySelector('.arq-kpi-total b')?.textContent);
     confere(kpiTotal() === 'R$ 9300,50', `Total do ano sem as extras: "${kpiTotal()}"`);
+    confere(
+      !/sem anexo/.test(tudo()),
+      `ano da pasta: a extra sem anexo não conta ("${(tudo().match(/.{30}sem anexo/) || [''])[0]}")`
+    );
     const incl = () => limpa(el.querySelector('.arq-incl')?.textContent);
     confere(
       /folha R\$ 9000,50/.test(incl()) && /notas extras R\$ 1200,25 não somam/.test(incl()),
@@ -201,6 +207,7 @@ function montar(chave) {
       /2 notas/.test(mesBt('Mar')?.textContent) && /R\$ 5300,50/.test(mesBt('Mar')?.textContent),
       `linha de março sem as extras: "${limpa(mesBt('Mar')?.textContent)}"`
     );
+    confere(!/sem anexo/.test(mesBt('Mar')?.textContent), 'linha de março: a extra sem anexo não conta');
     confere(
       /R\$ 4000,00/.test(mesBt('Abr')?.textContent) && !mesBt('Abr')?.disabled,
       `abril (só folha) abre: "${limpa(mesBt('Abr')?.textContent)}"`

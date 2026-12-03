@@ -47,7 +47,17 @@ let seq = 0;
 const extrasOn = () => !!globalThis.FatExtras?.ligado?.();
 const ext = () => (extrasOn() ? 1 : 0);
 /* resumo.faturamento.extras é {qtd, total} desde o 687 */
-const extrasDe = (x) => ({ qtd: Number(x?.extras?.qtd) || 0, total: Number(x?.extras?.total) || 0 });
+const extrasDe = (x) => ({
+  qtd: Number(x?.extras?.qtd) || 0,
+  total: Number(x?.extras?.total) || 0,
+  com_anexo: Number(x?.extras?.com_anexo) || 0,
+});
+/* "sem anexo" da pasta Faturamento sem as notas extras (build 687: elas ficam na subpasta delas). Servidor antigo sem
+   extras.com_anexo: conta como antes. */
+const semAnexoFat = (x) => {
+  const e = extrasDe(x);
+  return Math.max(0, x.qtd - e.qtd - (x.com_anexo - e.com_anexo));
+};
 async function buscarResumo() {
   const e = ext();
   const r = await dep.sb.arquivos.resumo(ano, e);
@@ -179,7 +189,7 @@ async function renderColabs(s) {
     ? {
         sub:
           fQtd || f.total
-            ? `${fQtd} nota${fQtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}`
+            ? `${fQtd} nota${fQtd === 1 ? '' : 's'} · ${brl(f.total)}${semAnexoFat(f) ? ` · <span style="color:#ffd166">${semAnexoFat(f)} sem anexo</span>` : ''}`
             : `sem notas em ${ano}`,
       }
     : null;
@@ -268,6 +278,7 @@ async function renderMeses(s) {
   });
   /* na pasta Faturamento as notas extras não entram na contagem: ficam na subpasta "Notas extras" */
   const qtdDe = (x) => (c.faturamento ? x.qtd - extrasDe(x).qtd : x.qtd);
+  const semAnexoDe = (x) => (c.faturamento ? semAnexoFat(x) : x.qtd - x.com_anexo);
   const qtd = qtdDe(c);
   const meses = [];
   for (let m = 1; m <= 12; m++) {
@@ -278,7 +289,7 @@ async function renderMeses(s) {
       vazio: !d,
       qtdTxt: d ? qtdDe(d) + (qtdDe(d) === 1 ? ' nota' : ' notas') : '—',
       valTxt: d ? brl(d.total) : '',
-      alertaTxt: d && d.qtd - d.com_anexo ? `${d.qtd - d.com_anexo} sem anexo` : '',
+      alertaTxt: d && semAnexoDe(d) ? `${semAnexoDe(d)} sem anexo` : '',
     });
   }
   mostrar('meses', {
@@ -286,7 +297,8 @@ async function renderMeses(s) {
     cabecalhoTitulo: `📁 ${esc(c.nome || c.email)}`,
     cabecalhoSub: qtd || c.total ? '' : `0 notas em ${ano}`,
     temNotas: !!qtd,
-    comAnexo: c.com_anexo,
+    /* ZIP do Faturamento: as extras só vão com a chave ligada */
+    comAnexo: c.faturamento && !extrasOn() ? c.com_anexo - extrasDe(c).com_anexo : c.com_anexo,
     ehFaturamento: !!c.faturamento,
     chaveExtras: extrasOn(),
     fat: c.faturamento ? cartoesFat(c) : null,
@@ -304,12 +316,8 @@ async function renderMeses(s) {
         ? {
             totalTxt: brl(c.total),
             qtd,
-            anexoTxt: !c.qtd
-              ? 'sem notas'
-              : c.qtd - c.com_anexo
-                ? `${c.qtd - c.com_anexo} sem anexo`
-                : 'todas com anexo',
-            temAlerta: !!(c.qtd - c.com_anexo),
+            anexoTxt: !qtd ? 'sem notas' : semAnexoDe(c) ? `${semAnexoDe(c)} sem anexo` : 'todas com anexo',
+            temAlerta: !!semAnexoDe(c),
             inclTxt: c.faturamento ? inclTxt(c.folha, c.extras, c.fora_qtd, c.fora_total) : '',
           }
         : null,

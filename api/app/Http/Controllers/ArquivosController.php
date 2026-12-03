@@ -81,7 +81,7 @@ class ArquivosController extends Controller
         if ($u->veTudo()) {
             $base = fn () => Nota::query()->where('pagamento', 'empresa')->where('deleted', false)->where('ano', $ano);
             $porMes = [];
-            $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => ['qtd' => 0, 'total' => 0.0]];
+            $vazio = fn (int $m) => ['mes' => $m, 'qtd' => 0, 'total' => 0.0, 'com_anexo' => 0, 'folha' => 0.0, 'extras' => ['qtd' => 0, 'total' => 0.0, 'com_anexo' => 0]];
             foreach ($base()->selectRaw("mes, count(*) as qtd, sum(case when foto_path is not null and foto_path != '' then 1 else 0 end) as com_anexo")
                 ->groupBy('mes')->get() as $l) {
                 $porMes[(int) $l->mes] = ['qtd' => (int) $l->qtd, 'com_anexo' => (int) $l->com_anexo] + $vazio((int) $l->mes);
@@ -91,9 +91,11 @@ class ArquivosController extends Controller
                 $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
                 $porMes[(int) $l->mes]['total'] += (float) $l->total;
             }
-            foreach (FaturamentoAjustes::soExtras($base())->selectRaw('mes, count(*) as qtd')->groupBy('mes')->get() as $l) {
+            /* com_anexo das extras (build 687): a pasta Faturamento conta "sem anexo" sem as notas extras */
+            foreach (FaturamentoAjustes::soExtras($base())->selectRaw("mes, count(*) as qtd, sum(case when foto_path is not null and foto_path != '' then 1 else 0 end) as com_anexo")->groupBy('mes')->get() as $l) {
                 $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
                 $porMes[(int) $l->mes]['extras']['qtd'] = (int) $l->qtd;
+                $porMes[(int) $l->mes]['extras']['com_anexo'] = (int) $l->com_anexo;
             }
             foreach (FaturamentoAjustes::semFora(FaturamentoAjustes::soExtras($base()->noRelatorio()))->selectRaw('mes, sum(valor) as total')->groupBy('mes')->get() as $l) {
                 $porMes[(int) $l->mes] ??= $vazio((int) $l->mes);
@@ -105,7 +107,7 @@ class ArquivosController extends Controller
                 $porMes[$m]['total'] += $v;
             }
             ksort($porMes);
-            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => ['qtd' => $x['extras']['qtd'], 'total' => round($x['extras']['total'], 2)]] + $x, $porMes));
+            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => ['qtd' => $x['extras']['qtd'], 'total' => round($x['extras']['total'], 2), 'com_anexo' => $x['extras']['com_anexo']]] + $x, $porMes));
             $fora = FaturamentoAjustes::soFora($base())->selectRaw('count(*) as qtd, sum(valor) as total')->first();
             $fat = [
                 'qtd' => array_sum(array_column($meses, 'qtd')), 'total' => round(array_sum(array_column($meses, 'total')), 2),
@@ -114,6 +116,7 @@ class ArquivosController extends Controller
                 'extras' => [
                     'qtd' => array_sum(array_map(fn ($x) => $x['extras']['qtd'], $meses)),
                     'total' => round(array_sum(array_map(fn ($x) => $x['extras']['total'], $meses)), 2),
+                    'com_anexo' => array_sum(array_map(fn ($x) => $x['extras']['com_anexo'], $meses)),
                 ],
                 'com_extras' => $comExtras,
                 'fora_qtd' => (int) ($fora->qtd ?? 0), 'fora_total' => round((float) ($fora->total ?? 0), 2),

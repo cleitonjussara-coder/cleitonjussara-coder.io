@@ -103,6 +103,10 @@ const titulo = () => card()?.querySelector('.st-periodo')?.textContent.trim();
   );
   confere(/Março/.test(titulo() || ''), `período: ${titulo()}`);
   confere(
+    (card()?.querySelector('.st-obs')?.textContent || '').trim() === 'Não inclui notas aguardando conferência.',
+    'avisa que não inclui notas aguardando conferência'
+  );
+  confere(
     valor('faturamento') === dinheiro(40) &&
       valor('extras') === dinheiro(300) &&
       valor('folha') === dinheiro(1500) &&
