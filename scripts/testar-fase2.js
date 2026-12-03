@@ -292,6 +292,20 @@ async function parteRevisao() {
   S.botao('corrigir').click();
   confere(S.chamadas() === 'editar:a,editar:b', 'e Corrigir também');
 
+  /* 03/12/2026: no computador a grade da revisão usa display !important. O seletor [style*='flex'] casava também com o
+     "flex-direction" do visualizador ESCONDIDO: Corrigir não tirava a foto da frente e o formulário abria por trás */
+  const grade = html.match(/(#foto-viewer-overlay\.revisao\[style[^\]]*\])\s*\{\s*display:\s*grid\s*!important/)?.[1];
+  const D = revisao();
+  const visor = () => D.$('foto-viewer-overlay');
+  await D.w.verFoto('a');
+  await pausa();
+  confere(!!grade && visor().matches(grade), 'computador: revisão aberta usa a grade');
+  D.botao('corrigir').click();
+  confere(!visor().matches(grade), 'computador: Corrigir tira a foto da frente do formulário');
+  D.w.Revisao.formFechou();
+  await pausa(20);
+  confere(visor().matches(grade), 'computador: fechado o formulário, a grade volta');
+
   const P = revisao({ papel: 'colaborador' });
   await P.w.verFoto('a');
   await pausa();
