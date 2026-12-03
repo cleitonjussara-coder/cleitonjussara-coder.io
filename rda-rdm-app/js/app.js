@@ -4895,12 +4895,11 @@ const _escolherModoFaturamento = () =>
   ]);
 
 /* Lançar nota extra (03/12/2026, pedido do Cleiton): entrada própria no Início, já com a marca. É o mesmo lançamento de
-   Faturamento, com mais um caminho: buscar o documento (PDF, XML ou imagem) logo depois da categoria. */
+   Faturamento. "Buscar documento" saiu no mesmo dia (pedido do Cleiton): "Nota sem QR" já anexa PDF, XML ou imagem. */
 const _escolherModoNotaExtra = () =>
   _janelaOpcoes('⭐ Lançar nota extra', 'Como quer lançar?', [
     ['qr', '📷 Ler QR Code'],
-    ['arquivo', '📎 Buscar documento (PDF, XML ou imagem)'],
-    ['manual', '📝 Nota sem QR (foto ou digitar)'],
+    ['manual', '📝 Nota sem QR (foto, PDF, XML ou imagem)'],
     ['lote', '📚 Várias notas de uma vez'],
   ]);
 
@@ -4912,8 +4911,7 @@ function _lancarFaturamento(alvo, modo) {
   if (modo === 'qr') {
     _faturamentoPreEscolhido = alvo;
     iniciarQR();
-  } else
-    abrirSeletorTipoLancamento({ ...alvo, _manual: true, ...(modo === 'arquivo' ? { _buscarArquivo: true } : {}) });
+  } else abrirSeletorTipoLancamento({ ...alvo, _manual: true });
 }
 
 async function iniciarNotaExtra() {
@@ -6677,7 +6675,7 @@ function renderInicio() {
     </button>
     <button class="ih-cta ih-cta-fat ih-cta-extra" onclick="iniciarNotaExtra()">
       <span class="ih-cta-mais" aria-hidden="true">⭐</span>
-      <span class="ih-cta-t"><b>Lançar nota extra</b><small>QR Code, documento ou várias de uma vez</small></span>
+      <span class="ih-cta-t"><b>Lançar nota extra</b><small>QR Code, sem QR ou várias de uma vez</small></span>
       <em aria-hidden="true">›</em>
     </button>`
         : ''
@@ -12797,10 +12795,6 @@ function selecionarTipoLancamento(tipo, subtipo = null) {
      aqui, e não um "abrir sozinho" que o celular bloquearia. */
   if (dados._manual) {
     _dadosLancamentoPendentes = dados;
-    if (dados._buscarArquivo) {
-      lancarManualComAnexo('arquivo'); // no mesmo toque da categoria: o seletor de arquivo exige gesto
-      return;
-    }
     if (dados._direitoParaFoto) {
       lancarManualComAnexo('foto', { automatico: true });
       return;
@@ -12854,7 +12848,6 @@ function lancarManualComAnexo(modo, opts = {}) {
   delete dados._manual;
   delete dados._sugestao;
   delete dados._direitoParaFoto;
-  delete dados._buscarArquivo;
   fecharSeletorTipoLancamento();
   abrirFormNota(dados); // parte síncrona: campos preenchidos e overlay aberto
   if (modo === 'foto' || modo === 'arquivo') {

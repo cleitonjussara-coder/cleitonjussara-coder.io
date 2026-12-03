@@ -58,25 +58,22 @@ const ultima = (w) => w.chamadas[w.chamadas.length - 1];
 (async () => {
   console.log('Como lançar a nota extra');
   let w = await rodar(['qr', 'indep']);
-  confere(w.chamadas[0][2].join() === 'qr,arquivo,manual,lote', 'oferece QR, buscar documento, sem QR e várias');
+  confere(w.chamadas[0][2].join() === 'qr,manual,lote', 'oferece QR, sem QR e várias (sem "Buscar documento")');
   confere(
     ultima(w)[0] === 'qr' && ultima(w)[1].nota_extra === true && ultima(w)[1].pagamento === 'empresa',
     'QR: leva Faturamento e a marca de extra até a leitura terminar'
   );
   confere(w.limpou === 1, 'começa limpando escolhas anteriores');
 
-  w = await rodar(['arquivo', 'colab']);
+  w = await rodar(['manual', 'colab']);
   confere(
-    ultima(w)[0] === 'seletor' && ultima(w)[1]._buscarArquivo === true && ultima(w)[1]._manual === true,
-    'buscar documento: vai à categoria já pedindo o arquivo'
+    ultima(w)[0] === 'seletor' && ultima(w)[1]._manual === true && ultima(w)[1].nota_extra === true,
+    'sem QR: vai à categoria e ao comprovante, com a marca'
   );
-  confere(ultima(w)[1].nota_extra === true && ultima(w)[1].user_id === 'colab-1', 'com o colaborador e a marca');
+  confere(ultima(w)[1].user_id === 'colab-1', 'com o colaborador escolhido');
 
   w = await rodar(['manual', 'indep']);
-  confere(
-    ultima(w)[0] === 'seletor' && !ultima(w)[1]._buscarArquivo && ultima(w)[1].semColaborador === true,
-    'sem QR: passo do comprovante, sem colaborador'
-  );
+  confere(ultima(w)[0] === 'seletor' && ultima(w)[1].semColaborador === true, 'sem QR independente: sem colaborador');
 
   w = await rodar(['lote', 'indep']);
   confere(ultima(w)[0] === 'lote' && ultima(w)[1].nota_extra === true, 'várias: o lote já nasce marcado');
@@ -86,22 +83,8 @@ const ultima = (w) => w.chamadas[w.chamadas.length - 1];
   w = await rodar(['qr', 'indep'], 'contabilidade');
   confere(w.chamadas.length === 0, 'contador não lança nota extra');
 
-  console.log('Buscar documento, depois da categoria');
-  const s = { pedidos: [] };
-  vm.createContext(s);
-  vm.runInContext(
-    `var _dadosLancamentoPendentes = { _manual: true, _buscarArquivo: true, nota_extra: true, pagamento: 'empresa' };
-     var lancarManualComAnexo = (m) => pedidos.push(m);
-     var abrirFormNota = () => {}, fecharSeletorTipoLancamento = () => {}, $ = () => ({ style: {} });`,
-    s
-  );
-  vm.runInContext(funcao('function selecionarTipoLancamento('), s);
-  vm.runInContext("selecionarTipoLancamento('RDM', 'Abastecimento')", s);
-  confere(s.pedidos.join() === 'arquivo', 'abre o seletor de arquivo no mesmo toque da categoria');
-  confere(
-    /delete dados\._buscarArquivo/.test(funcao('function lancarManualComAnexo(')),
-    'a marca do passo não vai para a nota'
-  );
+  console.log('"Buscar documento" saiu');
+  confere(!/_buscarArquivo/.test(app), 'nenhum caminho especial de documento sobrou');
 
   console.log('Início');
   confere(
