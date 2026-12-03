@@ -65,7 +65,7 @@ async function salvar() {
     var _salvandoNota = false, _notaAtual, _baseFormNota = null, _semColaboradorForcado = false, _pagamentoForcado = null, _dupEquipeSemResposta = false;
     var fotoBlob = new Blob(['x'], { type: 'image/jpeg' }), fotoExt = 'jpg', viewAtual = 'despesas', _iniEqAberto = false, LANC_DIAS_LIMITE = 999;
     var user = { id: 'u1', nome: 'Ana' }, equipePorId = {}, sb = null, notas = [];
-    var _ehContabilidade = () => false, _dataNoFuturo = () => null, _consumidorProibido = () => null, _anexoUtilizavel = async () => true;
+    var _ehGestorOuAdmin = () => false, _ehContabilidade = () => false, _dataNoFuturo = () => null, _consumidorProibido = () => null, _anexoUtilizavel = async () => true;
     var _fotoEmBrancoBarrada = async () => false, _notaDuplicadaChave = () => false, _semChaveNemQr = () => false, _acharDuplicata = () => null;
     var _duplicadaNaEquipe = async () => null, _candidataDoFormulario = () => ({}), _mesAnoDaData = () => [11, 2026], _ehPedagioNoForm = () => false;
     var _placaLimpa = x => x, _horaLimpa = x => x, _portalLimpo = x => x, _extDoArquivo = () => 'jpg', _comprimirImagem = async (b, e) => ({ blob: b, ext: e });

@@ -124,7 +124,7 @@ window.Gestor = (() => {
         ano,
         mes,
         deleted: '0',
-        fields: 'data,tipo,subtipo,valor,razao_social,cnpj,foto_path,pagamento',
+        fields: 'data,tipo,subtipo,valor,razao_social,cnpj,foto_path,pagamento,nota_extra',
       });
       const lista = (todas || [])
         .filter((n) => n.pagamento === 'empresa')
@@ -2098,7 +2098,8 @@ Dá para desmarcar uma por uma depois.`,
       const [notasAno, repAno, hist, custo, extras, fora] = await Promise.all([
         sb.notas.list({
           ano,
-          fields: 'user_id,tipo,subtipo,valor,data,mes,ano,foto_path,deleted,pagamento,created_by,razao_social',
+          fields:
+            'user_id,tipo,subtipo,valor,data,mes,ano,foto_path,deleted,pagamento,created_by,razao_social,nota_extra',
         }),
         sb.repasses.list({ ano }),
         _historico(sb),

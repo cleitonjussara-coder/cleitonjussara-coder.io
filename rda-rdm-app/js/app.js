@@ -13598,6 +13598,7 @@ async function abrirFormNota(dados = {}) {
     _ajustarCamposDeCategoria();
     const p = $('nf-pagamento');
     if (p) p.value = dados.pagamento || 'cv';
+    _ajustarNotaExtra(dados.nota_extra === true);
   }
   _valorEditadoManual = false;
   _sugestaoPendente = null;
@@ -13954,9 +13955,22 @@ async function enriquecerViaSefaz(chave) {
   }
 }
 
+/* Nota extra (03/12/2026): a chave só existe para gestor/admin e só em nota de Faturamento (pagamento 'empresa').
+   Fora disso ela some e a marca é zerada. `marcada` (opcional) preenche a caixa ao abrir uma nota. */
+function _ajustarNotaExtra(marcada) {
+  const g = $('nf-nota-extra-group');
+  const c = $('nf-nota-extra');
+  if (!g || !c) return;
+  const pode = _ehGestorOuAdmin() && _pagamentoForcado === 'empresa';
+  g.style.display = pode ? '' : 'none';
+  if (!pode) c.checked = false;
+  else if (marcada !== undefined) c.checked = !!marcada;
+}
+
 function fecharFormNota() {
   _formEsperandoLeitura = false;
   _pagamentoForcado = null;
+  _ajustarNotaExtra();
   _semColaboradorForcado = false;
   _fecharLadoNota();
   $('nota-form-overlay').style.display = 'none';
@@ -15625,6 +15639,11 @@ async function _salvarNotaInterno() {
     user_id: ownerId,
     created_by: createdBy,
     updated_by: user?.id || ownerId || null,
+    /* Nota extra (03/12/2026): só gestor/admin marcam, e só em nota de Faturamento; quem não é gestor/admin
+       preserva o que já está guardado (o servidor também ignora o campo vindo dessas pessoas). */
+    nota_extra: _ehGestorOuAdmin()
+      ? _pagamentoForcado === 'empresa' && !!$('nf-nota-extra')?.checked
+      : !!_notaAtual?.nota_extra,
     foto_local: null,
   };
 
