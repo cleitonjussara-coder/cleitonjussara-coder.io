@@ -59,9 +59,9 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         return $n;
     }
 
-    private function folha(int $mes, float $valor): void
+    private function folha(int $mes, float $valor, ?string $descricao = null, ?string $pago = null): void
     {
-        DB::table('folha_lancamentos')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'ano' => self::ANO, 'mes' => $mes, 'descricao' => 'Folha', 'valor' => $valor, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('folha_lancamentos')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'ano' => self::ANO, 'mes' => $mes, 'descricao' => $descricao, 'valor' => $valor, 'data_pagamento' => $pago, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** Nota extra sem colaborador (build 687); $soma=false é a nota extra marcada "fora", que nunca soma. */
@@ -248,6 +248,31 @@ class PlanilhaFaturamentoFolhaExtrasTest extends TestCase
         $cat = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, 5);
         $this->assertSame(['Abastecimento', 'TOTAL GERAL'], array_slice(array_column($this->linhas($cat, 'CATEGORIAS'), 0), 4, 2));
         $cat->disconnectWorksheets();
+    }
+
+    public function test_duas_folhas_no_mesmo_mes_saem_em_linhas_separadas_e_o_total_e_a_soma(): void
+    {
+        $this->gestor = $this->pessoa('gestor', 'Gestora Ana');
+        $this->folha(11, 1500.10, '1ª parcela do 13º', '2026-11-28');
+        $this->folha(11, 4000.20, 'Folha novembro');
+        $ss = app(RelatorioFaturamentoXlsx::class)->gerar(self::ANO, $this->gestor, null, false);
+
+        $nov = $this->linhas($ss, 'Nov');
+        $this->assertSame('Folha de pagamento — 1ª parcela do 13º (pago em 28/11/2026)', $nov[4][4]);
+        $this->assertSame('Folha de pagamento — Folha novembro', $nov[5][4]);
+        $this->assertEqualsWithDelta(1500.10, $nov[4][8], 0.001);
+        $this->assertEqualsWithDelta(4000.20, $nov[5][8], 0.001);
+        $this->assertSame('TOTAL', $nov[6][0]);
+        $this->assertEqualsWithDelta(5500.30, $this->totalDaAba($nov), 0.001);
+        $this->assertStringContainsString('1 mês', json_encode($this->linhas($ss, 'RESUMO'), JSON_UNESCAPED_UNICODE));
+        $ss->disconnectWorksheets();
+
+        $html = app(RelatorioFaturamentoPdf::class)->html(self::ANO, 11, $this->gestor, false);
+        $this->assertStringContainsString('1ª parcela do 13º (pago em 28/11/2026)', $html);
+        $this->assertStringContainsString('Folha novembro', $html);
+        $this->assertStringContainsString('R$ 1.500,10', $html);
+        $this->assertStringContainsString('R$ 4.000,20', $html);
+        $this->assertStringContainsString('R$ 5.500,30', $html);
     }
 
     public function test_pdf_do_mes_traz_a_folha_e_o_extra_e_tira_a_nota_fora(): void

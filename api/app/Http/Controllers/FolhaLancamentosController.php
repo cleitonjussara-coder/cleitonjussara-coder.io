@@ -63,8 +63,9 @@ class FolhaLancamentosController extends Controller
         $d = $this->validar($r, false);
 
         $dados = ['updated_at' => now()];
+        /* ano nulo/vazio na edição é ignorado (a linha mantém o ano); mes e valor, quando enviados, são obrigatórios */
         foreach (['ano', 'mes'] as $k) {
-            if (array_key_exists($k, $d)) {
+            if (isset($d[$k])) {
                 $dados[$k] = (int) $d[$k];
             }
         }
@@ -96,7 +97,7 @@ class FolhaLancamentosController extends Controller
         $obrig = $completo ? 'required' : 'sometimes';
 
         return $r->validate([
-            'ano' => ['nullable', 'integer', 'between:2000,2099'],
+            'ano' => $completo ? ['nullable', 'integer', 'between:2000,2099'] : ['sometimes', 'nullable', 'integer', 'between:2000,2099'],
             'mes' => [$obrig, 'integer', 'between:1,12'],
             'descricao' => ['nullable', 'string', 'max:60'],
             'valor' => [$obrig, 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999.99'],

@@ -115,11 +115,32 @@ class FaturamentoAjustes
     }
 
     /**
-     * As linhas da empresa de um mês (build 687: só a folha, no último dia; a nota extra é uma nota e vai com as notas):
-     * [{data, tipo: 'Folha', categoria: 'folha', descricao, valor}].
+     * Uma linha por lançamento da folha (build 687, para a planilha e o PDF): [mes => [{data, tipo: 'Folha', categoria: 'folha',
+     * descricao, valor}]]. A data é o último dia do mês escolhido na linha; a descrição leva o texto da linha e a data de
+     * pagamento, quando houver. A soma por mês é a mesma de folha().
      */
-    public static function linhasDoMes(int $ano, int $mes, ?float $folha): array
+    public static function linhasFolha(int $ano, ?int $mes = null): array
     {
-        return $folha ? [['data' => self::dataDaFolha($ano, $mes), 'tipo' => 'Folha', 'categoria' => 'folha', 'descricao' => self::FOLHA, 'valor' => $folha]] : [];
+        if (! self::temTabelas()) {
+            return [];
+        }
+        $out = [];
+        $linhas = DB::table('folha_lancamentos')->where('ano', $ano)->when($mes, fn ($q) => $q->where('mes', $mes))
+            ->orderBy('mes')->orderByRaw('data_pagamento IS NULL')->orderBy('data_pagamento')->orderBy('created_at')->get();
+        foreach ($linhas as $l) {
+            if ((float) $l->valor == 0.0) {
+                continue;
+            }
+            $desc = self::FOLHA;
+            if (trim((string) $l->descricao) !== '') {
+                $desc .= ' — '.trim($l->descricao);
+            }
+            if ($l->data_pagamento) {
+                $desc .= ' (pago em '.Carbon::parse($l->data_pagamento)->format('d/m/Y').')';
+            }
+            $out[(int) $l->mes][] = ['data' => self::dataDaFolha($ano, (int) $l->mes), 'tipo' => 'Folha', 'categoria' => 'folha', 'descricao' => $desc, 'valor' => (float) $l->valor];
+        }
+
+        return $out;
     }
 }

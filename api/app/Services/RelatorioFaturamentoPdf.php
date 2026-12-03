@@ -39,7 +39,7 @@ class RelatorioFaturamentoPdf
         $notas = FaturamentoAjustes::semFora(FaturamentoAjustes::comExtras(Nota::query()->where('deleted', false)->where('ano', $ano)->where('mes', $mes)
             ->where('pagamento', 'empresa')->noRelatorio(), $extras))
             ->orderBy('data')->orderBy('created_at')->get();
-        $empresa = FaturamentoAjustes::linhasDoMes($ano, $mes, FaturamentoAjustes::folha($ano, $mes)[$mes] ?? null);
+        $empresa = FaturamentoAjustes::linhasFolha($ano, $mes)[$mes] ?? [];
         $nExtras = $notas->filter(fn ($n) => (bool) $n->nota_extra)->count();
         $temFolha = (bool) $empresa;
 
@@ -86,7 +86,7 @@ class RelatorioFaturamentoPdf
             $cat = $l['categoria'] === 'folha' ? FaturamentoAjustes::FOLHA : RelatorioFaturamentoXlsx::ROTULO_CAT[$l['categoria']];
             $h .= '<tr><td>'.$e(date('d/m/Y', strtotime($l['data']))).'</td><td class="esq">Empresa</td>'
                 .'<td><span class="tipo '.$e($l['tipo']).'">'.$e($l['tipo']).'</span></td><td>'.$e($cat).'</td>'
-                .'<td class="esq">'.$e(mb_substr($l['descricao'], 0, 40)).'</td><td></td>'
+                .'<td class="esq">'.$e(mb_substr($l['descricao'], 0, 70)).'</td><td></td>'
                 .'<td class="num">'.$brl($l['valor']).'</td><td class="esq"></td></tr>';
         }
         $h .= '<tr class="tot"><td colspan="6" class="esq">TOTAL</td><td class="num">'.$brl($total).'</td><td></td></tr></table>';

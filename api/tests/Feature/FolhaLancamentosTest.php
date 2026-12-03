@@ -82,6 +82,51 @@ class FolhaLancamentosTest extends TestCase
         $this->assertSame(10.55, (float) DB::table('folha_lancamentos')->value('valor'));
     }
 
+    public function test_edicao_com_ano_nulo_ou_vazio_mantem_o_ano(): void
+    {
+        $this->actingAs($this->usuario('gestor'), 'sanctum');
+        $id = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 4, 'valor' => 10])->json('id');
+        foreach ([null, ''] as $vazio) {
+            $this->putJson('/api/folha/'.$id, ['ano' => $vazio, 'valor' => 11])->assertOk()->assertJsonPath('ano', 2026);
+            $this->assertSame(2026, (int) DB::table('folha_lancamentos')->where('id', $id)->value('ano'));
+        }
+        $this->getJson('/api/folha?ano=2026')->assertJsonCount(1, 'lancamentos');
+        $this->putJson('/api/folha/'.$id, ['ano' => 2027])->assertOk()->assertJsonPath('ano', 2027);
+    }
+
+    public function test_valores_com_duas_casas_sao_gravados_exatos(): void
+    {
+        $this->actingAs($this->usuario('gestor'), 'sanctum');
+        foreach ([100.10, '100.10', 0.30, '0.30', 0.01] as $v) {
+            $id = $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 2, 'valor' => $v])->assertCreated()->json('id');
+            $this->assertSame(number_format((float) $v, 2, '.', ''), number_format((float) DB::table('folha_lancamentos')->where('id', $id)->value('valor'), 2, '.', ''));
+            $this->assertSame((float) $v, (float) DB::table('folha_lancamentos')->where('id', $id)->value('valor'));
+        }
+        $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 2, 'valor' => 10.555])->assertStatus(422);
+        $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 2, 'valor' => '10.555'])->assertStatus(422);
+    }
+
+    public function test_ano_e_data_invalidos_sao_recusados(): void
+    {
+        $this->actingAs($this->usuario('gestor'), 'sanctum');
+        foreach ([1999, 2100] as $ano) {
+            $this->postJson('/api/folha', ['ano' => $ano, 'mes' => 1, 'valor' => 1])->assertStatus(422);
+        }
+        $this->postJson('/api/folha', ['ano' => 2026, 'mes' => 1, 'valor' => 1, 'data_pagamento' => '2026-02-31'])->assertStatus(422);
+        $this->getJson('/api/folha?ano=1999')->assertStatus(422);
+        $this->assertSame(0, DB::table('folha_lancamentos')->count());
+    }
+
+    public function test_migracao_rodada_duas_vezes_nao_duplica(): void
+    {
+        $arquivo = require database_path('migrations/2026_12_03_000002_create_folha_lancamentos.php');
+        $arquivo->down();
+        DB::table('folha_totais')->insert(['ano' => 2026, 'mes' => 10, 'valor' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $arquivo->up();
+        $arquivo->up();
+        $this->assertSame(1, DB::table('folha_lancamentos')->count());
+    }
+
     public function test_colaborador_nao_ve_nem_grava(): void
     {
         $c = $this->usuario('colaborador');

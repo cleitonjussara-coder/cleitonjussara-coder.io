@@ -14,6 +14,9 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('folha_lancamentos')) {
+            return;   // já rodou: nada a criar nem a copiar (não duplica)
+        }
         Schema::create('folha_lancamentos', function (Blueprint $t) {
             $t->char('id', 36)->primary();
             $t->unsignedSmallInteger('ano');

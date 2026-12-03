@@ -71,10 +71,10 @@ class RelatorioFaturamentoXlsx
             ->when($mes, fn ($q) => $q->where('mes', $mes)), $extras))
             ->orderBy('data')->orderBy('created_at')->get();
         /* e com a folha do mês */
-        $folha = FaturamentoAjustes::folha($ano, $mes);
+        $folha = FaturamentoAjustes::linhasFolha($ano, $mes);   // uma linha por lançamento da folha
         $empresa = [];
         for ($m = 1; $m <= 12; $m++) {
-            $empresa[$m] = FaturamentoAjustes::linhasDoMes($ano, $m, $folha[$m] ?? null);
+            $empresa[$m] = $folha[$m] ?? [];
         }
 
         $ids = $notas->pluck('user_id')->merge($notas->pluck('created_by'))->filter()->unique();
@@ -196,6 +196,7 @@ class RelatorioFaturamentoXlsx
         $mesesFolha = 0;
         $chaveEmpresa = "\0empresa";   // nunca é um user_id (uuid) nem '' (sem colaborador)
         foreach ($empresa as $m => $linhas) {
+            $mesesFolha += $linhas ? 1 : 0;   // conta meses, não linhas
             foreach ($linhas as $l) {
                 $pNome[$chaveEmpresa] ??= FaturamentoAjustes::EMPRESA;
                 $pCat[$chaveEmpresa] ??= array_fill_keys(array_keys(self::COLS), 0.0);
@@ -204,7 +205,6 @@ class RelatorioFaturamentoXlsx
                 $mCat[$m][$l['categoria']] += $l['valor'];
                 $pCat[$chaveEmpresa][$l['categoria']] += $l['valor'];
                 $pMes[$chaveEmpresa][$m] += $l['valor'];
-                $mesesFolha++;
             }
         }
 
