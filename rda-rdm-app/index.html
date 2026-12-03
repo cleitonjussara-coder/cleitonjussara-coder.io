@@ -1175,6 +1175,33 @@
       .lote-comum-fixo {
         font-size: 15px;
       }
+      /* build 687: "⭐ Lançar como notas extras" (lote de Faturamento, gestor/admin) e a marca de cada nota na conferência */
+      .lote-extra {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 10px;
+        font-weight: 600;
+        font-size: 14.5px;
+        cursor: pointer;
+        min-width: 0;
+      }
+      .lote-extra input {
+        width: 22px;
+        height: 22px;
+        flex: none;
+        margin: 0;
+      }
+      .lote-extra span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .lote-extra-dica {
+        font-size: 13px;
+        color: var(--text2);
+        margin-top: 4px;
+        overflow-wrap: anywhere;
+      }
       .lote-lista-tit {
         font-weight: 700;
         font-size: 15px;
@@ -4065,6 +4092,11 @@
         background: var(--primary);
         border-color: var(--primary);
         color: #fff;
+      }
+      .st-obs {
+        font-size: 12.5px;
+        color: var(--text2);
+        margin-top: 4px;
       }
       .st-periodo {
         font-weight: 700;

@@ -39,6 +39,9 @@ window.LoteNotas = (() => {
   function abrir(base = {}) {
     const b = { ...base };
     ['_manual', '_sugestao', '_direitoParaFoto', '_tipoSelecionado'].forEach((k) => delete b[k]);
+    /* build 687: a marca de nota extra só existe no lote de Faturamento de gestor/admin */
+    if (b.pagamento === 'empresa' && _ehGestao()) b.nota_extra = !!b.nota_extra;
+    else delete b.nota_extra;
     S.itens.forEach(_soltar);
     Object.assign(S, { base: b, itens: [], ativo: false, noForm: false, lendo: 0, modo: '', conf: 0, parado: false });
     S.comum = { tipo: b.tipo || (b.pagamento === 'empresa' ? 'RDM' : ''), subtipo: b.subtipo || '' };
@@ -55,6 +58,10 @@ window.LoteNotas = (() => {
   function _ehFaturamento() {
     return S.base?.pagamento === 'empresa';
   }
+  const _ehGestao = () => typeof _ehGestorOuAdmin === 'function' && !!_ehGestorOuAdmin();
+  /* "⭐ Lançar como notas extras" (build 687): vale para todas; cada nota pode trocar na conferência (it.edit.extra) */
+  const _podeExtra = () => _ehFaturamento() && _ehGestao();
+  const _extraDe = (it) => (it && typeof it.edit?.extra === 'boolean' ? it.edit.extra : !!S.base?.nota_extra);
   function _quem() {
     if (!_ehFaturamento()) return '';
     if (S.base.semColaborador || !S.base.user_id) return 'Independente (sem colaborador)';
@@ -129,6 +136,12 @@ window.LoteNotas = (() => {
             </select></label>
           </div>`
           }
+          ${
+            _podeExtra()
+              ? `<label class="lote-extra"><input type="checkbox" id="lote-extra" ${S.base.nota_extra ? 'checked' : ''}><span>⭐ Lançar como notas extras</span></label>
+          <div class="lote-extra-dica">Ficam na pasta separada do Faturamento e só somam com a chave "incluir notas extras" ligada. Dá para tirar a marca de uma nota na conferência.</div>`
+              : ''
+          }
         </div>
         <div id="lote-lista"></div>
         <div id="lote-acoes"></div>
@@ -149,6 +162,7 @@ window.LoteNotas = (() => {
         adicionar(await _arquivosDasEntradas(entradas), true); // pasta arrastada: lê tudo dentro
       else adicionar(e.dataTransfer?.files);
     });
+    _el('lote-extra')?.addEventListener('change', _comum);
     _comum();
   }
 
@@ -157,6 +171,8 @@ window.LoteNotas = (() => {
       c = _el('lote-cat');
     if (t) S.comum.tipo = t.value;
     if (c) S.comum.subtipo = c.value;
+    const x = _el('lote-extra');
+    if (x && _podeExtra()) S.base.nota_extra = x.checked;
     const lbl = _el('lote-cat-lbl');
     if (lbl) lbl.style.display = S.comum.tipo === 'RDA' ? 'none' : ''; // RDA não tem categoria
   }
@@ -646,6 +662,7 @@ window.LoteNotas = (() => {
             <label>Valor (R$)<input type="number" inputmode="decimal" step="any" min="0" class="inp${semValor ? ' lote-falta' : ''}" value="${_at(valor)}" placeholder="digite" onchange="LoteNotas._editar('valor', this.value)"></label>
           </div>
           <div class="lote-conf-campo"><span>Aba · Categoria</span><b>${esc(_abaCategoria())}</b></div>
+          ${_podeExtra() ? `<label class="lote-extra"><input type="checkbox" class="lote-conf-extra" ${_extraDe(it) ? 'checked' : ''}><span>⭐ Nota extra</span></label>` : ''}
           ${it.ext === 'xml' ? '' : `<div class="lote-conf-campo"><span>QR Code</span><b class="${it.qr ? 'lote-qr-ok' : 'lote-qr-nao'}">${it.qr?.chave ? '🔑 lido · chave ' + esc(it.qr.chave.replace(/(\d{4})(?=\d)/g, '$1 ')) : it.qr ? '🔑 lido (NFS-e)' : 'não encontrado na foto — os dados vêm da leitura do texto'}</b></div>`}
           <div class="lote-conf-campo"><span>Arquivo</span><b class="lote-conf-arq">${esc(it.nome)}</b></div>
           <div class="lote-conf-bts">
@@ -664,6 +681,7 @@ window.LoteNotas = (() => {
         <button type="button" class="btn btn-primary btn-full" onclick="LoteNotas.enviar()">📤 Enviar ${lista.length === 1 ? 'a nota' : `as ${lista.length} notas`}</button>
         <div class="lote-dica">O app salva uma por uma. Se alguma tiver problema (duplicata, mês fechado, data), para nela para você corrigir.</div>
       </div>`;
+    c.querySelector('.lote-conf-extra')?.addEventListener('change', (e) => _editar('extra', e.target.checked));
     const corpo = _el('lote-conf-corpo');
     let x0 = null;
     corpo?.addEventListener(
@@ -740,8 +758,10 @@ window.LoteNotas = (() => {
   }
 
   /* ── abrir no formulário ── */
-  function _dadosDoForm() {
+  function _dadosDoForm(it) {
     const dados = { ...S.base, _lote: true, _tipoSelecionado: true, metodo_captura: 'foto' };
+    if (_podeExtra()) dados.nota_extra = _extraDe(it);
+    else delete dados.nota_extra;
     if (!S.base._categoriaEscolhida) {
       if (S.comum.tipo) dados.tipo = S.comum.tipo;
       if (S.comum.subtipo && dados.tipo !== 'RDA') {
@@ -756,7 +776,7 @@ window.LoteNotas = (() => {
     S.atual = it.id;
     const ov = _el('lote-overlay');
     if (ov && !escondido) ov.style.display = 'none';
-    await abrirFormNota(_dadosDoForm());
+    await abrirFormNota(_dadosDoForm(it));
     if (escondido) {
       const f = _el('nota-form-overlay');
       if (f) f.style.display = 'none';

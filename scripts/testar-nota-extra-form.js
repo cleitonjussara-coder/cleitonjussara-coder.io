@@ -168,8 +168,7 @@ async function main() {
       /_ajustarNotaExtra\(\s*!!dados\.nota_extra\s*\)/.test(ab),
       'abrirFormNota preenche a partir da nota (true, 1 ou "1" marcam)'
     );
-    const lote = fs.readFileSync(path.join(raiz, 'js', 'lote-notas.js'), 'utf8');
-    confere(/const dados = \{ \.\.\.S\.base,/.test(lote), 'o lote reabre o formulário com S.base (leva a marca)');
+    /* o lote (Várias notas) tem teste de comportamento próprio: scripts/testar-lote-nota-extra.js */
     const g = fs.readFileSync(path.join(raiz, 'js', 'gestor.js'), 'utf8');
     confere(/foto_path,pagamento,nota_extra'/.test(g), 'lista do Faturamento traz nota_extra');
     confere(/razao_social,nota_extra'/.test(g), 'lista do Resumo da Equipe traz nota_extra');
