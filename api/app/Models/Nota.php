@@ -56,7 +56,7 @@ class Nota extends Model
        pelo controller (auditoria), nunca pelo cliente. */
     protected $fillable = [
         'id', 'user_id', 'tipo', 'subtipo', 'pagamento', 'cnpj', 'consumidor', 'razao_social', 'valor',
-        'data', 'mes', 'ano', 'metodo_captura', 'chave_nfce', 'uf', 'modelo', 'documento', 'numero', 'serie', 'placa', 'hora', 'portal_nfse',
+        'data', 'mes', 'ano', 'metodo_captura', 'chave_nfce', 'uf', 'modelo', 'documento', 'numero', 'serie', 'placa', 'hora', 'portal_nfse', 'nota_extra',
         'foto_path', 'qr_url', 'observacao', 'deleted', 'created_at',
     ];
 
@@ -68,6 +68,7 @@ class Nota extends Model
             'mes' => 'integer',
             'ano' => 'integer',
             'deleted' => 'boolean',
+            'nota_extra' => 'boolean',   // só gestor/admin marcam (03/12/2026)
             'foto_em_branco' => 'boolean',   // null = ainda não analisada (só o servidor escreve; ver FotoEmBrancoAviso)
         ];
     }
@@ -110,6 +111,21 @@ class Nota extends Model
         if ($tem === null) {
             try {
                 $tem = Schema::hasColumn('notas', 'hora');
+            } catch (\Throwable) {
+                $tem = false;
+            }
+        }
+
+        return $tem;
+    }
+
+    /* Mesma proteção para a marca de nota extra (03/12/2026). */
+    public static function temNotaExtra(): bool
+    {
+        static $tem = null;
+        if ($tem === null) {
+            try {
+                $tem = Schema::hasColumn('notas', 'nota_extra');
             } catch (\Throwable) {
                 $tem = false;
             }

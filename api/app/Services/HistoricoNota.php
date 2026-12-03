@@ -18,7 +18,7 @@ class HistoricoNota
     /** Campos acompanhados. Fica de fora o que é técnico (updated_at, mes/ano que seguem a data, chave, QR, foto_em_branco). */
     public const CAMPOS = [
         'valor', 'data', 'tipo', 'subtipo', 'pagamento', 'cnpj', 'razao_social', 'numero', 'serie',
-        'observacao', 'documento', 'placa', 'hora', 'deleted', 'user_id',
+        'observacao', 'documento', 'placa', 'hora', 'deleted', 'user_id', 'nota_extra',
     ];
 
     public const LIMITE = 200;
@@ -26,7 +26,7 @@ class HistoricoNota
     private const ROTULO_CAMPO = [
         'valor' => 'Valor', 'data' => 'Data', 'tipo' => 'Grupo', 'subtipo' => 'Categoria', 'pagamento' => 'Pagamento',
         'cnpj' => 'CNPJ', 'razao_social' => 'Razão social', 'numero' => 'Número', 'serie' => 'Série',
-        'observacao' => 'Observação', 'documento' => 'Documento', 'placa' => 'Placa', 'hora' => 'Hora do recibo', 'deleted' => 'Situação',
+        'observacao' => 'Observação', 'documento' => 'Documento', 'placa' => 'Placa', 'hora' => 'Hora do recibo', 'deleted' => 'Situação', 'nota_extra' => 'Nota extra',
         'user_id' => 'Colaborador', 'anexo' => 'Anexo', 'fechamento' => 'Fechamento',
     ];
 
@@ -69,6 +69,7 @@ class HistoricoNota
                 'hora' => $texto($n->hora),
                 'deleted' => (bool) $n->deleted,
                 'user_id' => $texto($n->user_id),
+                'nota_extra' => (bool) $n->nota_extra,
             ];
         } catch (\Throwable $e) {
             Log::warning('histórico da nota: não deu para ler a nota', ['nota' => $n->id, 'erro' => $e->getMessage()]);
@@ -213,6 +214,9 @@ class HistoricoNota
         }
         if ($campo === 'deleted') {
             return $v ? 'Na lixeira' : 'Ativa';
+        }
+        if ($campo === 'nota_extra') {
+            return $v ? 'Sim' : 'Não';
         }
         if ($v === null) {
             return null;

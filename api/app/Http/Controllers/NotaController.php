@@ -148,6 +148,7 @@ class NotaController extends Controller
             'qr_url' => ['nullable', 'string'],
             'observacao' => ['nullable', 'string'],
             'deleted' => ['nullable', 'boolean'],
+            'nota_extra' => ['nullable', 'boolean'],   // só gestor/admin; para os demais é ignorado em silêncio (03/12/2026)
             'created_at' => ['nullable', 'date'],
         ]);
         /* 03/11/2026: o caminho do anexo nunca vem do cliente. Ele só nasce de arquivoDaNota() (nota nova) e de foto(); aceitar
@@ -281,6 +282,19 @@ class NotaController extends Controller
         /* hora do recibo de pedágio (09/11/2026): mesma proteção da placa até a migração rodar */
         if (! Nota::temHora()) {
             unset($d['hora']);
+        }
+
+        /* nota extra (03/12/2026): marca de Faturamento que só gestor/admin põem. O servidor NUNCA recusa por causa dela (um
+           403/422 travaria a fila do aparelho): quem não é da gestão, ou a coluna ainda sem migrar, ou o campo ausente/null
+           (app antigo) deixam a marca como está (nota nova nasce false). Fora de Faturamento a marca não existe. */
+        if (! Nota::temNotaExtra() || ! $u->gerencia() || ($d['nota_extra'] ?? null) === null) {
+            unset($d['nota_extra']);
+        }
+        if (Nota::temNotaExtra() && $u->gerencia()) {
+            $pagamentoFinal = array_key_exists('pagamento', $d) ? $d['pagamento'] : $nota?->pagamento;
+            if ($pagamentoFinal !== 'empresa') {
+                $d['nota_extra'] = false;
+            }
         }
 
         /* link da NFS-e do pedágio: se o recibo não trouxe, usa o último já lido dessa concessionária (mesmo CNPJ) */
