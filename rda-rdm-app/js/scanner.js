@@ -256,13 +256,11 @@ window.Scanner = (() => {
         }
         for (let p = 0; p < n; p++) if (sel[p]) E2[p] = 1; // o miolo claro nunca sai
         const alc = new Uint8Array(n);
-        let topo = 0,
-          cont = 0;
+        let topo = 0;
         for (let p = 0; p < n; p++)
           if (sel[p] && E2[p]) {
             alc[p] = 1;
             pilha[topo++] = p;
-            cont++;
           }
         while (topo) {
           const p = pilha[--topo];
@@ -278,7 +276,6 @@ window.Scanner = (() => {
               if (E2[q] && !alc[q]) {
                 alc[q] = 1;
                 pilha[topo++] = q;
-                cont++;
               }
             }
           }
@@ -302,7 +299,6 @@ window.Scanner = (() => {
           depois = preenchida(alc);
         if (depois > antes * 1.6 || depois > n * AREA_MAX) continue; // vazou para o fundo (mesa clara): tenta um limiar mais exigente
         for (let p = 0; p < n; p++) sel[p] = alc[p];
-        selN = cont;
         break;
       }
     }
