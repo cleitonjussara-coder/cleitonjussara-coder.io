@@ -72,10 +72,16 @@ window.CustoFolha = (() => {
 
   /* preenche só o campo vazio; nada vai ao servidor antes do Salvar */
   async function _repetir() {
-    const c = _tela, ant = _anterior(c);
+    const c = _tela,
+      ant = _anterior(c);
     let fonte = c.salvos;
     if (ant.ano !== c.ano) {
-      try { fonte = mapa(await c.sb.custoFolha.ano(ant.ano)); } catch (_) { toast('Não deu para buscar o mês anterior. Tente de novo.', 'err'); return; }
+      try {
+        fonte = mapa(await c.sb.custoFolha.ano(ant.ano));
+      } catch (_) {
+        toast('Não deu para buscar o mês anterior. Tente de novo.', 'err');
+        return;
+      }
       if (_tela !== c) return;
     }
     const campo = c.el.querySelector('input[data-cf]');

@@ -1,8 +1,8 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import path from 'path'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import path from 'path';
 
-const dirname = import.meta.dirname
+const dirname = import.meta.dirname;
 
 export default defineConfig({
   plugins: [
@@ -23,4 +23,4 @@ export default defineConfig({
       output: { assetFileNames: 'svelte-arquivos.[ext]' },
     },
   },
-})
+});

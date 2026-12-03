@@ -1,8 +1,8 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import path from 'path'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import path from 'path';
 
-const dirname = import.meta.dirname
+const dirname = import.meta.dirname;
 
 /* Build de BIBLIOTECA (não é um app com index.html próprio): o resultado é
    um único IIFE que o rda-rdm-app carrega como qualquer outro <script>
@@ -21,7 +21,7 @@ export default defineConfig({
   ],
   build: {
     outDir: path.resolve(dirname, '../rda-rdm-app/js'),
-    emptyOutDir: false,   // não pode apagar o resto de js/ do app de verdade
+    emptyOutDir: false, // não pode apagar o resto de js/ do app de verdade
     lib: {
       entry: path.resolve(dirname, 'src/main.js'),
       name: 'SvelteAjuda',
@@ -35,4 +35,4 @@ export default defineConfig({
       },
     },
   },
-})
+});

@@ -20,9 +20,9 @@ let dep = null;
 
 let ano = null;
 let colab = null;
-const FAT = { faturamento: true, nome: 'Faturamento' };   // "colaborador" de mentira: a pasta Faturamento (empresa pagou direto)
+const FAT = { faturamento: true, nome: 'Faturamento' }; // "colaborador" de mentira: a pasta Faturamento (empresa pagou direto)
 let mes = null;
-let folha = false;   // dentro da pasta Folha de pagamento do colaborador (28/11/2026)
+let folha = false; // dentro da pasta Folha de pagamento do colaborador (28/11/2026)
 let resumo = null;
 let lista = null;
 /* Busca do ano inteiro, abaixo dos meses de cada pasta (05/11/2026): notas do ano e os filtros de cada tela. Os filtros
@@ -41,7 +41,14 @@ let graficosAbertos = false;
    cima da pasta já aberta (22/10/2026). */
 let seq = 0;
 
-const ini = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+const ini = (n) =>
+  (n || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
 
 function montar(elementoAlvo, deps) {
   elAlvo = elementoAlvo;
@@ -51,27 +58,66 @@ function montar(elementoAlvo, deps) {
 }
 
 function desmontar() {
-  if (instancia) { unmount(instancia); instancia = null; }
+  if (instancia) {
+    unmount(instancia);
+    instancia = null;
+  }
   elAlvo = null;
 }
 
 function mostrar(nivel, dados) {
   if (!elAlvo) return;
-  if (instancia) { unmount(instancia); instancia = null; }
+  if (instancia) {
+    unmount(instancia);
+    instancia = null;
+  }
   elAlvo.innerHTML = '';
   instancia = mount(App, {
     target: elAlvo,
     props: {
-      nivel, dados, ano,
-      onMudarAno: mudarAno, onAndarMes: andarMes, onAbrirColab: abrirColab, onAbrirFaturamento: abrirFaturamento, onAbrirMes: abrirMes,
-      onVoltarMeses: voltarMeses, onVoltarColabs: voltarColabs,
-      onMoverNota: moverNota, onExcluirNota: excluirNota, onEditarNota: editarNotaArq, onVer: ver, onBaixarZip: baixarZip, onTentarDeNovo: render,
-      onBaixarEquipe: baixarEquipe, onBaixarPlanilhas: baixarPlanilhas, onBaixarPlanilhaFat: baixarPlanilhaFat, meses: dep.MESES_LONGO.slice(1),
-      onFiltro: guardarFiltro, onCarregarAno: carregarAno, brl: dep.brl,
-      onAbertas: a => { abertasMes = a; }, onBaixarRelatorio: baixarRelatorioFat, onMesesAbertos: v => { mesesAbertos = v; },
-      mesesCurtos: dep.MESES, onGraficosAbertos: v => { graficosAbertos = v; },
-      onAbrirFolha: abrirFolha, onContarFolha: contarFolha,
-      folhaAcoes: { onEnviar: enviarFolha, onAbrir: abrirDocFolha, onApagar: apagarFolha, onRestaurar: restaurarFolha, onBaixarZip: baixarZipFolha },
+      nivel,
+      dados,
+      ano,
+      onMudarAno: mudarAno,
+      onAndarMes: andarMes,
+      onAbrirColab: abrirColab,
+      onAbrirFaturamento: abrirFaturamento,
+      onAbrirMes: abrirMes,
+      onVoltarMeses: voltarMeses,
+      onVoltarColabs: voltarColabs,
+      onMoverNota: moverNota,
+      onExcluirNota: excluirNota,
+      onEditarNota: editarNotaArq,
+      onVer: ver,
+      onBaixarZip: baixarZip,
+      onTentarDeNovo: render,
+      onBaixarEquipe: baixarEquipe,
+      onBaixarPlanilhas: baixarPlanilhas,
+      onBaixarPlanilhaFat: baixarPlanilhaFat,
+      meses: dep.MESES_LONGO.slice(1),
+      onFiltro: guardarFiltro,
+      onCarregarAno: carregarAno,
+      brl: dep.brl,
+      onAbertas: (a) => {
+        abertasMes = a;
+      },
+      onBaixarRelatorio: baixarRelatorioFat,
+      onMesesAbertos: (v) => {
+        mesesAbertos = v;
+      },
+      mesesCurtos: dep.MESES,
+      onGraficosAbertos: (v) => {
+        graficosAbertos = v;
+      },
+      onAbrirFolha: abrirFolha,
+      onContarFolha: contarFolha,
+      folhaAcoes: {
+        onEnviar: enviarFolha,
+        onAbrir: abrirDocFolha,
+        onApagar: apagarFolha,
+        onRestaurar: restaurarFolha,
+        onBaixarZip: baixarZipFolha,
+      },
     },
   });
   dep.carregarAvatares?.();
@@ -79,7 +125,10 @@ function mostrar(nivel, dados) {
 
 async function render() {
   if (!elAlvo) return;
-  if (!navigator.onLine) { mostrar('offline', null); return; }
+  if (!navigator.onLine) {
+    mostrar('offline', null);
+    return;
+  }
   if (!dep.veEquipe() && !colab) colab = { user_id: dep.user.id, nome: dep.user.nome || dep.user.email };
   const s = ++seq;
   try {
@@ -96,7 +145,7 @@ async function renderColabs(s) {
   dep.voltarRodape(null);
   mostrar('carregando', null);
   const r = await dep.sb.arquivos.resumo(ano);
-  if (s !== seq) return;   // outra tela já foi pedida
+  if (s !== seq) return; // outra tela já foi pedida
   resumo = r;
   const cs = resumo.colaboradores || [];
   const { brl, esc } = dep;
@@ -109,12 +158,13 @@ async function renderColabs(s) {
   const faturamento = f ? { sub: f.qtd || f.total ? `${f.qtd} nota${f.qtd === 1 ? '' : 's'} · ${brl(f.total)}${f.qtd - f.com_anexo ? ` · <span style="color:#ffd166">${f.qtd - f.com_anexo} sem anexo</span>` : ''}` : `sem notas em ${ano}` } : null;
   const cabecalhoSub = `${totalNotas} nota${totalNotas === 1 ? '' : 's'} em ${ano} · ${brl(totalValor)}${semAnexo ? ` · <b style="color:#ffd166">${semAnexo} sem anexo</b>` : ''}`;
   /* Saldo que a empresa deve (28/10/2026): faixas de cor pelo valor — até R$ 1.000 amarelo, até R$ 3.000 laranja, acima vermelho */
-  const saldoDe = c => {
+  const saldoDe = (c) => {
     const s = c.saldo;
-    if (!s || c.role === 'contabilidade' || c.ativo === false && !c.qtd) return null;   // Contador não lança notas: não tem saldo nem colunas de valores
+    if (!s || c.role === 'contabilidade' || (c.ativo === false && !c.qtd)) return null; // Contador não lança notas: não tem saldo nem colunas de valores
     const deve = s.deve > 0.004 ? s.deve : 0;
     const nivel = !deve ? 0 : deve < 1000 ? 1 : deve < 3000 ? 2 : 3;
-    const item = (rotulo, v) => v == null ? { rotulo, valor: '—', neg: false } : { rotulo, valor: brl(v), neg: v < -0.004 };
+    const item = (rotulo, v) =>
+      v == null ? { rotulo, valor: '—', neg: false } : { rotulo, valor: brl(v), neg: v < -0.004 };
     /* Saldo do ano anterior (04/11/2026): o que veio dos anos passados, já dentro dos saldos acima. RDM e RDA no sinal deste
        cartão (positivo = empresa deve); no C.V. são o reembolso. Sem o campo (API antiga) diz que não tem, não mostra zero. */
     /* cartão e reembolso têm sinais opostos no JSON: por extenso, para ninguém ler "-" como a mesma coisa nos dois */
@@ -123,22 +173,30 @@ async function renderColabs(s) {
       if (!x) return brl(0);
       return `${brl(Math.abs(x))} ${(devePositivo ? x > 0 : x < 0) ? 'a empresa deve' : 'a favor da empresa'}`;
     };
-    const anterior = s.rdm_anterior == null ? 'indisponível'
-      : `${s.cv ? `Cartão ${porExtenso(s.cartao_anterior, false)} · Reembolso ` : ''}RDM ${porExtenso(s.rdm_anterior, true)} · RDA ${porExtenso(s.rda_anterior, true)}`;
+    const anterior =
+      s.rdm_anterior == null
+        ? 'indisponível'
+        : `${s.cv ? `Cartão ${porExtenso(s.cartao_anterior, false)} · Reembolso ` : ''}RDM ${porExtenso(s.rdm_anterior, true)} · RDA ${porExtenso(s.rda_anterior, true)}`;
     return {
       nivel,
       rotulo: deve ? 'EMPRESA DEVE' : 'SALDO',
       valor: deve ? brl(deve) : 'Em dia',
-      partes: [{ rotulo: 'RDM', valor: brl(s.rdm) }, { rotulo: 'RDA', valor: brl(s.rda) }],
+      partes: [
+        { rotulo: 'RDM', valor: brl(s.rdm) },
+        { rotulo: 'RDA', valor: brl(s.rda) },
+      ],
       anterior,
       itens: [
-        item(s.cv ? 'RDA (bolso)' : 'RDA', s.rda), item(s.cv ? 'RDM (bolso)' : 'RDM', s.rdm), item('Saldo cartão', s.cartao_saldo),
-        item('Gasto cartão', s.cartao_gasto), item('Gasto carteira', s.carteira),
+        item(s.cv ? 'RDA (bolso)' : 'RDA', s.rda),
+        item(s.cv ? 'RDM (bolso)' : 'RDM', s.rdm),
+        item('Saldo cartão', s.cartao_saldo),
+        item('Gasto cartão', s.cartao_gasto),
+        item('Gasto carteira', s.carteira),
       ],
     };
   };
-  const colaboradores = cs.map(c => {
-    const contador = c.role === 'contabilidade';   // cartão do Contador: só o nome e o papel
+  const colaboradores = cs.map((c) => {
+    const contador = c.role === 'contabilidade'; // cartão do Contador: só o nome e o papel
     const vazio = !c.qtd && !contador;
     return {
       saldo: saldoDe(c),
@@ -148,7 +206,11 @@ async function renderColabs(s) {
       iniciais: ini(c.nome || c.email),
       vazio,
       nomeHtml: `${esc(c.nome || c.email)}${c.ativo === false ? ' <span style="font-size:14px;opacity:.75">🚫 desativado</span>' : ''}`,
-      subHtml: contador ? 'Contador' : vazio ? `sem notas em ${ano}` : `${c.qtd} nota${c.qtd === 1 ? '' : 's'}${c.qtd - c.com_anexo ? ` · <span style="color:#ffd166">${c.qtd - c.com_anexo} sem anexo</span>` : ''}`,
+      subHtml: contador
+        ? 'Contador'
+        : vazio
+          ? `sem notas em ${ano}`
+          : `${c.qtd} nota${c.qtd === 1 ? '' : 's'}${c.qtd - c.com_anexo ? ` · <span style="color:#ffd166">${c.qtd - c.com_anexo} sem anexo</span>` : ''}`,
     };
   });
   mostrar('colabs', { cabecalhoSub, colaboradores, faturamento });
@@ -162,13 +224,21 @@ async function renderMeses(s) {
   }
   const c = colab.faturamento
     ? { ...FAT, ...(resumo.faturamento || { qtd: 0, total: 0, com_anexo: 0, meses: [] }) }
-    : (resumo.colaboradores || []).find(x => x.user_id === colab.user_id) || { ...colab, qtd: 0, total: 0, com_anexo: 0, meses: [] };
+    : (resumo.colaboradores || []).find((x) => x.user_id === colab.user_id) || {
+        ...colab,
+        qtd: 0,
+        total: 0,
+        com_anexo: 0,
+        meses: [],
+      };
   colab = c;
-  dep.voltarRodape(dep.veEquipe() ? 'Arquivos.voltarColabs()' : null, '‹ Pastas');   // quem só vê a própria pasta volta pelo "Voltar para" do rodapé, para a tela de onde veio (07/11/2026: antes ia ao Início)
+  dep.voltarRodape(dep.veEquipe() ? 'Arquivos.voltarColabs()' : null, '‹ Pastas'); // quem só vê a própria pasta volta pelo "Voltar para" do rodapé, para a tela de onde veio (07/11/2026: antes ia ao Início)
   mostrar('carregando', null);
   const { brl, esc } = dep;
   const porMes = {};
-  (c.meses || []).forEach(m => { porMes[m.mes] = m; });
+  (c.meses || []).forEach((m) => {
+    porMes[m.mes] = m;
+  });
   const meses = [];
   for (let m = 1; m <= 12; m++) {
     const d = porMes[m];
@@ -223,13 +293,27 @@ const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 /* Blocos da pasta modelo, na ordem oficial. Cada nota vira uma linha da lista: data, nome inteiro e valor. */
 function agrupar(ns) {
   const { esc, fmtData } = dep;
-  const ordem = ['RDA ALIMENTAÇÃO', 'RDM · ABASTECIMENTO', 'RDM · HOSPEDAGENS', 'RDM · PEDÁGIO', 'RDM · MANUTENÇÃO DE VEÍCULOS', 'RDM · EXAMES', 'RDM · CONTABILIDADE', 'RDM · IMPOSTOS', 'RDM · OUTROS'];
+  const ordem = [
+    'RDA ALIMENTAÇÃO',
+    'RDM · ABASTECIMENTO',
+    'RDM · HOSPEDAGENS',
+    'RDM · PEDÁGIO',
+    'RDM · MANUTENÇÃO DE VEÍCULOS',
+    'RDM · EXAMES',
+    'RDM · CONTABILIDADE',
+    'RDM · IMPOSTOS',
+    'RDM · OUTROS',
+  ];
   const gruposMap = {};
-  ns.forEach(n => { (gruposMap[n.grupo] = gruposMap[n.grupo] || []).push(n); });
-  const chaves = Object.keys(gruposMap).sort((a, b) => (ordem.indexOf(a) + 100) % 100 - (ordem.indexOf(b) + 100) % 100);
-  return chaves.map(g => ({
+  ns.forEach((n) => {
+    (gruposMap[n.grupo] = gruposMap[n.grupo] || []).push(n);
+  });
+  const chaves = Object.keys(gruposMap).sort(
+    (a, b) => ((ordem.indexOf(a) + 100) % 100) - ((ordem.indexOf(b) + 100) % 100)
+  );
+  return chaves.map((g) => ({
     nome: g,
-    itens: gruposMap[g].map(n => ({
+    itens: gruposMap[g].map((n) => ({
       id: n.id,
       temAnexo: !!n.foto_path,
       titulo: esc(n.arquivo || ''),
@@ -247,10 +331,11 @@ function agrupar(ns) {
 }
 
 /* Notas do ano da pasta aberta, para o painel e a busca. A resposta atrasada de outro ano ou pasta não fica guardada. */
-const pastaDe = c => (c?.faturamento ? 'faturamento' : c?.user_id);
+const pastaDe = (c) => (c?.faturamento ? 'faturamento' : c?.user_id);
 async function carregarAno() {
   if (!listaAno) {
-    const a = ano, pasta = pastaDe(colab);
+    const a = ano,
+      pasta = pastaDe(colab);
     const l = await dep.sb.arquivos.notas(colab.user_id, a, null, colab.faturamento);
     if (a !== ano || pasta !== pastaDe(colab)) return { grupos: [] };
     listaAno = l;
@@ -258,10 +343,16 @@ async function carregarAno() {
   return { grupos: agrupar(listaAno.notas || []) };
 }
 
-function guardarFiltro(f) { if (mes) filtroMes = f; else filtroAno = f; }
+function guardarFiltro(f) {
+  if (mes) filtroMes = f;
+  else filtroAno = f;
+}
 
 async function renderMes(s) {
-  dep.voltarRodape('Arquivos.voltarMeses()', `‹ ${colab.faturamento ? 'Faturamento' : (colab.nome || 'Meses').split(' ')[0]}`);
+  dep.voltarRodape(
+    'Arquivos.voltarMeses()',
+    `‹ ${colab.faturamento ? 'Faturamento' : (colab.nome || 'Meses').split(' ')[0]}`
+  );
   mostrar('carregando', null);
   const l = await dep.sb.arquivos.notas(colab.user_id, ano, mes, colab.faturamento);
   if (s !== seq) return;
@@ -281,7 +372,11 @@ async function renderMes(s) {
   const comAnexo = ns.filter(n => n.foto_path).length;
 
   const mm = String(mes).padStart(2, '0');
-  const padrao = { ...FILTRO_VAZIO, de: `${ano}-${mm}-01`, ate: `${ano}-${mm}-${String(new Date(ano, mes, 0).getDate()).padStart(2, '0')}` };
+  const padrao = {
+    ...FILTRO_VAZIO,
+    de: `${ano}-${mm}-01`,
+    ate: `${ano}-${mm}-${String(new Date(ano, mes, 0).getDate()).padStart(2, '0')}`,
+  };
   const grupos = agrupar(ns);
   /* Categorias recolhidas e painel em todas as pastas (05/11/2026): cada pasta só mostra as categorias que têm nota.
      Os relatórios são só do Faturamento: os da API não existem por colaborador. */
@@ -314,7 +409,7 @@ async function renderMes(s) {
        A lixeira segue só no Faturamento. */
     acoes: !!colab.faturamento || !!dep.veEquipe(),
     podeExcluir: !!colab.faturamento && !!dep.podeExcluir?.(),
-    mes,   // sem isto o botão do mês baixava o ano inteiro (22/10/2026)
+    mes, // sem isto o botão do mês baixava o ano inteiro (22/10/2026)
     grupos,
     filtro: filtroMes || padrao,
     filtroPadrao: padrao,
@@ -323,31 +418,87 @@ async function renderMes(s) {
   });
 }
 
-function limparBuscas() { listaAno = null; filtroMes = null; filtroAno = null; abertasMes = {}; }
-function mudarAno(d) { ano += d; resumo = null; lista = null; if (mes) mes = null; limparBuscas(); render(); }
-function abrirFaturamento() { colab = FAT; mes = null; folha = false; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
-function abrirColab(id) { colab = (resumo?.colaboradores || []).find(c => c.user_id === id) || { user_id: id }; mes = null; folha = false; mesesAbertos = false; graficosAbertos = false; limparBuscas(); render(); }
-function abrirMes(m) { mes = m; filtroMes = null; abertasMes = {}; render(); }
-function voltarMeses() { folha = false; mes = null; lista = null; filtroMes = null; abertasMes = {}; render(); }
-function voltarColabs() { colab = null; mes = null; folha = false; lista = null; limparBuscas(); render(); }
+function limparBuscas() {
+  listaAno = null;
+  filtroMes = null;
+  filtroAno = null;
+  abertasMes = {};
+}
+function mudarAno(d) {
+  ano += d;
+  resumo = null;
+  lista = null;
+  if (mes) mes = null;
+  limparBuscas();
+  render();
+}
+function abrirFaturamento() {
+  colab = FAT;
+  mes = null;
+  folha = false;
+  mesesAbertos = false;
+  graficosAbertos = false;
+  limparBuscas();
+  render();
+}
+function abrirColab(id) {
+  colab = (resumo?.colaboradores || []).find((c) => c.user_id === id) || { user_id: id };
+  mes = null;
+  folha = false;
+  mesesAbertos = false;
+  graficosAbertos = false;
+  limparBuscas();
+  render();
+}
+function abrirMes(m) {
+  mes = m;
+  filtroMes = null;
+  abertasMes = {};
+  render();
+}
+function voltarMeses() {
+  folha = false;
+  mes = null;
+  lista = null;
+  filtroMes = null;
+  abertasMes = {};
+  render();
+}
+function voltarColabs() {
+  colab = null;
+  mes = null;
+  folha = false;
+  lista = null;
+  limparBuscas();
+  render();
+}
 
 /* ── Folha de pagamento (28/11/2026) ─────────────────────────── */
-function abrirFolha() { folha = true; mes = null; render(); }
-const contarFolha = () => dep.sb.folha.listar(colab.user_id, ano).then(r => r.itens.length);
+function abrirFolha() {
+  folha = true;
+  mes = null;
+  render();
+}
+const contarFolha = () => dep.sb.folha.listar(colab.user_id, ano).then((r) => r.itens.length);
 
 async function renderFolha(s) {
   dep.voltarRodape('Arquivos.voltarMeses()', `‹ ${(colab.nome || 'Pasta').split(' ')[0]}`);
   mostrar('carregando', null);
-  if (!colab.nome) {   // chegou direto pela ficha ou pela volta de outra tela
+  if (!colab.nome) {
+    // chegou direto pela ficha ou pela volta de outra tela
     resumo = resumo && resumo.ano === ano ? resumo : await dep.sb.arquivos.resumo(ano);
-    colab = (resumo.colaboradores || []).find(c => c.user_id === colab.user_id) || colab;
+    colab = (resumo.colaboradores || []).find((c) => c.user_id === colab.user_id) || colab;
   }
   const r = await dep.sb.folha.listar(colab.user_id, ano);
   if (s !== seq) return;
   const hoje = globalThis.FusoBR.hojeISO();
   mostrar('folha', {
     cabecalhoSub: `${dep.esc(colab.nome || colab.email || '')} · <span class="arq-folha-cad">🔒 Só gestor e contador</span>`,
-    itens: r.itens, apagados: r.apagados, podeApagar: r.pode_apagar, podePedirAssinatura: r.pode_pedir_assinatura, temCpf: r.tem_cpf,
+    itens: r.itens,
+    apagados: r.apagados,
+    podeApagar: r.pode_apagar,
+    podePedirAssinatura: r.pode_pedir_assinatura,
+    temCpf: r.tem_cpf,
     competenciaPadrao: String(ano) === hoje.slice(0, 4) ? hoje.slice(0, 7) : `${ano}-12`,
   });
 }
@@ -357,7 +508,11 @@ async function enviarFolha(form, assinatura) {
   form.append('colaborador_id', colab.user_id);
   const r = await dep.sb.folha.enviar(form);
   const a = Number(r.item.competencia.slice(0, 4));
-  if (a !== ano) { ano = a; resumo = null; limparBuscas(); }   // mostra o ano onde o documento foi parar
+  if (a !== ano) {
+    ano = a;
+    resumo = null;
+    limparBuscas();
+  } // mostra o ano onde o documento foi parar
   dep.toast(assinatura ? 'Enviado para assinatura ✅' : 'Salvo na pasta ✅');
   render();
 }
@@ -369,16 +524,25 @@ async function apagarFolha(id, motivo) {
 }
 
 async function restaurarFolha(id) {
-  try { await dep.sb.folha.restaurar(id); dep.toast('Documento restaurado ✅'); render(); }
-  catch (e) { dep.toast('Não foi possível restaurar: ' + (e.message || 'erro'), 'err'); }
+  try {
+    await dep.sb.folha.restaurar(id);
+    dep.toast('Documento restaurado ✅');
+    render();
+  } catch (e) {
+    dep.toast('Não foi possível restaurar: ' + (e.message || 'erro'), 'err');
+  }
 }
 
 /* A aba é aberta já no toque (senão o iPhone bloqueia) e recebe o endereço temporário depois */
 async function abrirDocFolha(d, qual) {
   const aba = window.open('', '_blank');
   try {
-    const url = qual === 'comprovante' ? await dep.sb.folha.comprovante(d.id, d.colaborador_id) : await dep.sb.folha.link(d.id, qual, d.colaborador_id);
-    if (aba) aba.location.href = url; else window.location.href = url;
+    const url =
+      qual === 'comprovante'
+        ? await dep.sb.folha.comprovante(d.id, d.colaborador_id)
+        : await dep.sb.folha.link(d.id, qual, d.colaborador_id);
+    if (aba) aba.location.href = url;
+    else window.location.href = url;
   } catch (e) {
     aba?.close();
     dep.toast('Não foi possível abrir: ' + (e.message || 'erro'), 'err');
@@ -386,7 +550,10 @@ async function abrirDocFolha(d, qual) {
 }
 
 async function baixarZipFolha() {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
   dep.setLoading(true, `Montando o ZIP da folha de ${ano}…`);
   try {
     const blob = await dep.sb.folha.zip(colab.user_id, ano);
@@ -394,72 +561,128 @@ async function baixarZipFolha() {
     dep.toast('ZIP pronto ✅');
   } catch (e) {
     dep.toast('Não foi possível montar o ZIP: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
 /* A nota pode vir do mês aberto ou da busca do ano, abaixo dos meses */
-const _notaDaLista = id => (lista?.notas || []).find(x => x.id === id) || (listaAno?.notas || []).find(x => x.id === id);
-function moverNota(id) { const n = _notaDaLista(id); if (n) dep.moverNotaFat?.(n); }
-function excluirNota(id) { const n = _notaDaLista(id); if (n) dep.excluirNotaFat?.(n); }
-function editarNotaArq(id) { const n = _notaDaLista(id); if (n) dep.editarNotaFat?.(n); }   // 21/11/2026: ✏️ na lista das pastas
-function recarregar() { lista = null; listaAno = null; resumo = null; render(); }
+const _notaDaLista = (id) =>
+  (lista?.notas || []).find((x) => x.id === id) || (listaAno?.notas || []).find((x) => x.id === id);
+function moverNota(id) {
+  const n = _notaDaLista(id);
+  if (n) dep.moverNotaFat?.(n);
+}
+function excluirNota(id) {
+  const n = _notaDaLista(id);
+  if (n) dep.excluirNotaFat?.(n);
+}
+function editarNotaArq(id) {
+  const n = _notaDaLista(id);
+  if (n) dep.editarNotaFat?.(n);
+} // 21/11/2026: ✏️ na lista das pastas
+function recarregar() {
+  lista = null;
+  listaAno = null;
+  resumo = null;
+  render();
+}
 
 function ver(id) {
   const n = _notaDaLista(id);
   if (!n) return;
   /* Lote 2 (17/11/2026): nota sem anexo também abre — dados da nota, histórico e a ficha da pessoa */
-  if (!n.foto_path) { dep.verNotaSemAnexo?.(n, colab); return; }
+  if (!n.foto_path) {
+    dep.verNotaSemAnexo?.(n, colab);
+    return;
+  }
   dep.verFotoCompartilhado(n);
 }
 /* Lote 2: dentro de um mês, as setas andam de mês (antes trocavam o ano e jogavam para fora do mês) */
 function andarMes(d) {
-  if (!mes) { mudarAno(d); return; }
+  if (!mes) {
+    mudarAno(d);
+    return;
+  }
   let m = mes + d;
-  if (m < 1 || m > 12) { ano += d; m = d > 0 ? 1 : 12; resumo = null; listaAno = null; filtroAno = null; }
-  mes = m; lista = null; filtroMes = null; abertasMes = {};
+  if (m < 1 || m > 12) {
+    ano += d;
+    m = d > 0 ? 1 : 12;
+    resumo = null;
+    listaAno = null;
+    filtroAno = null;
+  }
+  mes = m;
+  lista = null;
+  filtroMes = null;
+  abertasMes = {};
   render();
 }
 
 async function baixarZip(m) {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
   dep.setLoading(true, m ? `Montando o ZIP de ${dep.MESES_LONGO[m]}…` : `Montando o ZIP de ${ano} (pode levar 1 min)…`);
   try {
     const blob = await dep.sb.arquivos.zip(colab.user_id, ano, m, colab.faturamento);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const nome = (colab.pasta || colab.nome || 'colaborador').replace(/[^A-Za-z0-9_-]+/g, '_');
-    a.href = url; a.download = `Notas_${nome}_${ano}${m ? '-' + String(m).padStart(2, '0') : ''}.zip`;
-    document.body.appendChild(a); a.click(); a.remove();
+    a.href = url;
+    a.download = `Notas_${nome}_${ano}${m ? '-' + String(m).padStart(2, '0') : ''}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     dep.toast(`ZIP pronto (${(blob.size / 1024 / 1024).toFixed(1)} MB) ✅`);
   } catch (e) {
     dep.toast('Não foi possível montar o ZIP: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
 function _salvarBlob(blob, nome) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = nome;
-  document.body.appendChild(a); a.click(); a.remove();
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /* 03/10/2026 (pedido da contabilidade): tudo da equipe numa tacada. */
 async function baixarEquipe(m) {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
-  dep.setLoading(true, m ? `Montando o ZIP da equipe — ${dep.MESES_LONGO[m]}…` : `Montando o ZIP da equipe — ${ano} (pode levar alguns minutos)…`);
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
+  dep.setLoading(
+    true,
+    m
+      ? `Montando o ZIP da equipe — ${dep.MESES_LONGO[m]}…`
+      : `Montando o ZIP da equipe — ${ano} (pode levar alguns minutos)…`
+  );
   try {
     const blob = await dep.sb.arquivos.zipEquipe(ano, m);
     _salvarBlob(blob, `Notas_Equipe_${ano}${m ? '-' + String(m).padStart(2, '0') : ''}.zip`);
     dep.toast(`ZIP da equipe pronto (${(blob.size / 1024 / 1024).toFixed(1)} MB) ✅`);
   } catch (e) {
     dep.toast('Não foi possível montar o ZIP da equipe: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
 async function baixarPlanilhas() {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
   dep.setLoading(true, `Gerando as planilhas de ${ano}… CV uns 5 s, RDM/RDA uns 20 s por pessoa`);
   try {
     const blob = await dep.sb.relatorio.cvEquipe(ano, null, 'zip');
@@ -467,12 +690,17 @@ async function baixarPlanilhas() {
     dep.toast(`Planilhas prontas (${(blob.size / 1024 / 1024).toFixed(1)} MB) ✅`);
   } catch (e) {
     dep.toast('Não foi possível gerar as planilhas: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
 /* Planilha própria de Faturamento (22/10/2026): ano inteiro, RESUMO + uma aba por mês — a mesma que vai dentro do ZIP. */
 async function baixarPlanilhaFat() {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
   dep.setLoading(true, `Gerando a Planilha de Faturamento de ${ano}…`);
   try {
     const blob = await dep.sb.relatorio.faturamento(ano, null, 'xlsx');
@@ -480,12 +708,17 @@ async function baixarPlanilhaFat() {
     dep.toast(`Planilha pronta (${(blob.size / 1024 / 1024).toFixed(1)} MB) ✅`);
   } catch (e) {
     dep.toast('Não foi possível gerar a planilha: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
 /* Relatório do mês aberto (05/11/2026): sempre o mês inteiro, mesmo com filtro ligado, como o ZIP. */
 async function baixarRelatorioFat(formato) {
-  if (!navigator.onLine) { dep.toast('Precisa de internet', 'err'); return; }
+  if (!navigator.onLine) {
+    dep.toast('Precisa de internet', 'err');
+    return;
+  }
   dep.setLoading(true, `Gerando o relatório de ${dep.MESES_LONGO[mes]}…`);
   try {
     const blob = await dep.sb.relatorio.faturamento(ano, mes, formato);
@@ -493,23 +726,55 @@ async function baixarRelatorioFat(formato) {
     dep.toast('Relatório pronto ✅');
   } catch (e) {
     dep.toast('Não foi possível gerar o relatório: ' + (e.message || 'erro'), 'err');
-  } finally { dep.setLoading(false); }
+  } finally {
+    dep.setLoading(false);
+  }
 }
 
-function reset() { folha = false; colab = null; mes = null; lista = null; mesesAbertos = false; graficosAbertos = false; limparBuscas(); }
+function reset() {
+  folha = false;
+  colab = null;
+  mes = null;
+  lista = null;
+  mesesAbertos = false;
+  graficosAbertos = false;
+  limparBuscas();
+}
 
 /* Voltar para Arquivos reabre a pasta e o mês onde a pessoa estava (07/11/2026, pedido do Cleiton: "voltando para início da
    aba"). switchView() guarda isto ao sair e devolve ao voltar, antes de montar. */
-function estado() { return { colab, mes, folha, ano, mesesAbertos, graficosAbertos }; }
+function estado() {
+  return { colab, mes, folha, ano, mesesAbertos, graficosAbertos };
+}
 function restaurar(e) {
   if (!e) return;
-  colab = e.colab || null; mes = e.mes || null; folha = !!e.folha; lista = null;
+  colab = e.colab || null;
+  mes = e.mes || null;
+  folha = !!e.folha;
+  lista = null;
   if (e.ano) ano = e.ano;
-  mesesAbertos = !!e.mesesAbertos; graficosAbertos = !!e.graficosAbertos;
+  mesesAbertos = !!e.mesesAbertos;
+  graficosAbertos = !!e.graficosAbertos;
 }
 
 /* MESMO NOME do módulo original (window.Arquivos) — substitui o
    arquivos.js de antes, não convive com ele. gestor.js chama
    Arquivos.abrirColab(id) direto; switchView() chama Arquivos.reset() ao
    sair e Arquivos.montar(el, deps) ao entrar (ver app.js). */
-window.Arquivos = { montar, desmontar, mudarAno, andarMes, abrirColab, abrirFaturamento, abrirMes, voltarMeses, voltarColabs, ver, baixarZip, reset, recarregar, estado, restaurar };
+window.Arquivos = {
+  montar,
+  desmontar,
+  mudarAno,
+  andarMes,
+  abrirColab,
+  abrirFaturamento,
+  abrirMes,
+  voltarMeses,
+  voltarColabs,
+  ver,
+  baixarZip,
+  reset,
+  recarregar,
+  estado,
+  restaurar,
+};

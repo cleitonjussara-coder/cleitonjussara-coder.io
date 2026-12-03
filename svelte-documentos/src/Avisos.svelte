@@ -11,7 +11,9 @@
 {#each avisos as a (a.id)}
   <button class="cartao lista" onclick={() => onabrir(a.id)}>
     <div style="min-width:0">
-      <h3>{#if 'ciente_em' in a && !a.ciente_em}<span class="bola"></span>{/if}{a.titulo}</h3>
+      <h3>
+        {#if 'ciente_em' in a && !a.ciente_em}<span class="bola"></span>{/if}{a.titulo}
+      </h3>
       <div class="meta">
         Aviso · {soData(a.enviado_em)}{gestao ? ` · leram ${a.cientes} de ${a.destinatarios_total}` : ''}
       </div>

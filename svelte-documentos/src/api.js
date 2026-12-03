@@ -20,7 +20,8 @@ export class ErroApi extends Error {
 }
 
 /* Mensagens padrão do Laravel (em inglês) nunca aparecem na tela. */
-const PADRAO_LARAVEL = /^(not found|server error|too many attempts\.?|unauthenticated\.?|this action is unauthorized\.?|forbidden|method not allowed|page expired|service unavailable|bad gateway)$/i;
+const PADRAO_LARAVEL =
+  /^(not found|server error|too many attempts\.?|unauthenticated\.?|this action is unauthorized\.?|forbidden|method not allowed|page expired|service unavailable|bad gateway)$/i;
 
 export function mensagemDe(dados, status) {
   /* 401, 429 e erros de servidor: sempre a frase em português */
@@ -81,9 +82,13 @@ export const docs = {
   listar: () => api.get('/documentos').then((r) => r.documentos),
   ver: (id) => api.get('/documentos/' + id).then((r) => r.documento),
   arquivo: (id, qual = 'original', colaboradorId) =>
-    api.get(`/documentos/${id}/arquivo?qual=${qual}` + (colaboradorId ? `&colaborador_id=${colaboradorId}` : '')).then((r) => r.url),
+    api
+      .get(`/documentos/${id}/arquivo?qual=${qual}` + (colaboradorId ? `&colaborador_id=${colaboradorId}` : ''))
+      .then((r) => r.url),
   comprovante: (id, colaboradorId) =>
-    api.get(`/documentos/${id}/comprovante` + (colaboradorId ? `?colaborador_id=${colaboradorId}` : '')).then((r) => r.url),
+    api
+      .get(`/documentos/${id}/comprovante` + (colaboradorId ? `?colaborador_id=${colaboradorId}` : ''))
+      .then((r) => r.url),
   ciente: (id) => api.post(`/documentos/${id}/ciente`).then((r) => r.documento),
   recusar: (id, motivo) => api.post(`/documentos/${id}/recusar`, { motivo }).then((r) => r.documento),
   lembrar: (id) => api.post(`/documentos/${id}/lembrar`),

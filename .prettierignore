@@ -1,0 +1,15 @@
+node_modules/
+vendor/
+api/
+docs/
+# bundles gerados pelo vite (svelte-*/ -> rda-rdm-app/js/svelte-*.js)
+rda-rdm-app/js/svelte-*.js
+rda-rdm-app/js/vendor/
+# conteúdo da ajuda (RAG): espaço em branco importa
+**/ajuda-conteudo.html
+package-lock.json
+*.md
+*.xlsx
+.claude/
+.mcp.json
+.htaccess

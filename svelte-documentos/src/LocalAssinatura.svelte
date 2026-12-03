@@ -56,8 +56,12 @@
     return () => {
       vivo = false;
       seq++;
-      try { tarefa?.cancel(); } catch {}
-      try { doc?.destroy(); } catch {}
+      try {
+        tarefa?.cancel();
+      } catch {}
+      try {
+        doc?.destroy();
+      } catch {}
       doc = null;
     };
   });
@@ -71,7 +75,9 @@
     const minha = ++seq;
     (async () => {
       try {
-        try { tarefa?.cancel(); } catch {}
+        try {
+          tarefa?.cancel();
+        } catch {}
         const p = await d.getPage(n);
         if (minha !== seq) return;
         const dpr = window.devicePixelRatio || 1;
@@ -116,7 +122,9 @@
   {:else if carregando}
     <div class="carregando">Carregando a página…</div>
   {:else}
-    <div class="caixa-info" style="font-size:16px">Toque na página, no lugar da assinatura. Tocar de novo muda o lugar.</div>
+    <div class="caixa-info" style="font-size:16px">
+      Toque na página, no lugar da assinatura. Tocar de novo muda o lugar.
+    </div>
     <div class="local-nav">
       <button class="seta" aria-label="Página anterior" disabled={pagina <= 1} onclick={() => ir(-1)}>‹</button>
       <span>Página <b>{pagina}</b> de {total}</span>
@@ -124,14 +132,27 @@
     </div>
     <!-- 13/11/2026: role="button" + cursor pointer = o iOS entrega o toque como clique (Enter/Espaço não precisa) -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div class="local-pag" role="button" tabindex="0" aria-label="Página do PDF: toque no lugar da assinatura" bind:clientWidth={largura} onclick={tocar}>
+    <div
+      class="local-pag"
+      role="button"
+      tabindex="0"
+      aria-label="Página do PDF: toque no lugar da assinatura"
+      bind:clientWidth={largura}
+      onclick={tocar}
+    >
       <canvas bind:this={canvas}></canvas>
       {#if aqui}
-        <div class="local-marca" style="left:{aqui.x * 100}%;top:{aqui.y * 100}%;width:{aqui.largura * 100}%;height:{aqui.altura * 100}%">✍️ Assinatura aqui</div>
+        <div
+          class="local-marca"
+          style="left:{aqui.x * 100}%;top:{aqui.y * 100}%;width:{aqui.largura * 100}%;height:{aqui.altura * 100}%"
+        >
+          ✍️ Assinatura aqui
+        </div>
       {/if}
     </div>
     <div class="local-linha">
-      {#if marca}✓ Local marcado na página {marca.pagina}{:else}Sem local marcado: a assinatura vai no fim da última página{/if}
+      {#if marca}✓ Local marcado na página {marca.pagina}{:else}Sem local marcado: a assinatura vai no fim da última
+        página{/if}
     </div>
   {/if}
 </div>

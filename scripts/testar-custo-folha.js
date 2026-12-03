@@ -7,12 +7,17 @@ const path = require('path');
 const { JSDOM } = require(process.env.JSDOM_DIR || path.join(__dirname, '..', 'rda-rdm-app', 'node_modules', 'jsdom'));
 
 const JS = path.join(__dirname, '..', 'rda-rdm-app', 'js');
-const ler = f => fs.readFileSync(path.join(JS, f), 'utf8');
+const ler = (f) => fs.readFileSync(path.join(JS, f), 'utf8');
 const fonteApp = ler('app.js');
-const fonteCategorias = fonteApp.slice(fonteApp.indexOf('const CATEGORIAS_CV = ['), fonteApp.indexOf('/* ─── Resumo de gastos e saldo devedor')).replace(/^const /gm, 'var ');
+const fonteCategorias = fonteApp
+  .slice(fonteApp.indexOf('const CATEGORIAS_CV = ['), fonteApp.indexOf('/* ─── Resumo de gastos e saldo devedor'))
+  .replace(/^const /gm, 'var ');
 
 let falhas = 0;
-const confere = (ok, msg) => { console.log((ok ? '  ok  ' : '  FALHOU  ') + msg); if (!ok) falhas++; };
+const confere = (ok, msg) => {
+  console.log((ok ? '  ok  ' : '  FALHOU  ') + msg);
+  if (!ok) falhas++;
+};
 
 const dom = new JSDOM('<main id="app-content"></main>', { runScripts: 'dangerously' });
 const w = dom.window;
@@ -30,21 +35,39 @@ w.eval(`
 w.eval(fonteCategorias);
 w.eval(ler('custo-folha.js'));
 w.eval(ler('gestor.js') + ';window.Gestor = Gestor;');
-const G = w.Gestor, C = w.CustoFolha;
+const G = w.Gestor,
+  C = w.CustoFolha;
 
 const u = (id, nome, extra = {}) => ({ id, nome, email: id + '@x.com', role: 'colaborador', regime: 'rdm_rda', ativo: true, ...extra });
 const colabs = [u('a', 'Ana'), u('b', 'Bia'), u('cont', 'Contador', { role: 'contabilidade' }), u('g1', 'Gestor', { role: 'gestor' })];
 let seq = 0;
-const nota = (user_id, mes, valor, pagamento = null) => ({ id: 'n' + (++seq), user_id, mes, ano: 2026, tipo: 'RDM', subtipo: 'Abastecimento', valor, pagamento, foto_path: 'f', deleted: false, data: `2026-${String(mes).padStart(2, '0')}-10` });
+const nota = (user_id, mes, valor, pagamento = null) => ({
+  id: 'n' + ++seq,
+  user_id,
+  mes,
+  ano: 2026,
+  tipo: 'RDM',
+  subtipo: 'Abastecimento',
+  valor,
+  pagamento,
+  foto_path: 'f',
+  deleted: false,
+  data: `2026-${String(mes).padStart(2, '0')}-10`,
+});
 const todas = [nota('a', 3, 100), nota('a', 3, 40, 'empresa'), nota('b', 3, 200), nota('a', 2, 80)];
 
 let banco = [{ mes: 3, valor: 1500 }, { mes: 2, valor: 1600.5 }];
 let falhaCarga = false, falhaSalvar = false;
 const gravados = [];
 const sb = {
-  notas: { list: async f => todas.filter(n => (!f.ano || n.ano === f.ano) && (!f.mes || n.mes === f.mes) && (!f.user_id || n.user_id === f.user_id)) },
+  notas: {
+    list: async (f) =>
+      todas.filter(
+        (n) => (!f.ano || n.ano === f.ano) && (!f.mes || n.mes === f.mes) && (!f.user_id || n.user_id === f.user_id)
+      ),
+  },
   repasses: { list: async () => [] },
-  colaboradores: { listTodos: async () => colabs, get: async id => colabs.find(c => c.id === id) },
+  colaboradores: { listTodos: async () => colabs, get: async (id) => colabs.find((c) => c.id === id) },
   custoFolha: {
     ano: async ano => { if (falhaCarga) throw new Error('sem servidor'); return { totais: ano === 2026 ? banco.map(x => ({ ...x })) : [] }; },
     salvarTotal: async corpo => {
@@ -60,7 +83,7 @@ const sb = {
 const el = w.document.getElementById('app-content');
 const gestor = { id: 'g1', role: 'gestor', nome: 'Gestor' };
 const carregar = (mes = 3) => G.renderDashboard(el, sb, gestor, () => {}, { mes, ano: 2026 });
-const dinheiro = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+const dinheiro = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 const texto = () => el.textContent.replace(/\s+/g, ' ');
 const hero = () => el.querySelector('.db-hero-val').textContent.trim();
 const campo = () => el.querySelector('input[data-cf="total"]');
@@ -85,16 +108,24 @@ const espera = () => new Promise(r => setTimeout(r, 20));
   confere(el.querySelector('.cf-parcela b').textContent === dinheiro(1500), 'parcela da folha');
   const cats = [...el.querySelectorAll('.eqp-cat')].map(b => b.textContent.replace(/\s+/g, ' '));
   confere(cats[0].includes('Folha de pagamento'), 'folha aparece em Por categoria, na ordem do valor');
-  confere(texto().includes('comparação só das notas') && el.querySelector('.dl').textContent === '340.00|80.00', 'comparativo continua só sobre as notas');
+  confere(
+    texto().includes('comparação só das notas') && el.querySelector('.dl').textContent === '340.00|80.00',
+    'comparativo continua só sobre as notas'
+  );
   G.eqFiltro('pag', 'colab');
   confere(hero() === dinheiro(300) && !el.querySelector('.cf-parcela'), 'filtro Colaboradores: sem folha');
-  G.eqLimpar(); G.eqFiltro('pag', 'empresa');
+  G.eqLimpar();
+  G.eqFiltro('pag', 'empresa');
   confere(hero() === dinheiro(40) && !el.querySelector('.cf-parcela'), 'filtro Empresa: sem folha');
-  G.eqLimpar(); G.eqFiltro('cat', 'abastecimento');
+  G.eqLimpar();
+  G.eqFiltro('cat', 'abastecimento');
   confere(hero() === dinheiro(340) && !el.querySelector('.cf-parcela'), 'filtro de categoria: sem folha');
   G.eqLimpar(); G.eqFiltro('modo', 'anual');
   confere(hero() === dinheiro(420 + 3100.5), `ano soma os meses (${hero()})`);
-  confere(JSON.parse(decodeURIComponent(el.querySelector('.evo-card').dataset.evo))[1].por.Folha === 1600.5, 'evolução tem a folha de fevereiro');
+  confere(
+    JSON.parse(decodeURIComponent(el.querySelector('.evo-card').dataset.evo))[1].por.Folha === 1600.5,
+    'evolução tem a folha de fevereiro'
+  );
   G.eqFiltro('modo', 'mensal');
 
   console.log('Tela do total');
@@ -133,11 +164,19 @@ const espera = () => new Promise(r => setTimeout(r, 20));
   confere(hero() === dinheiro(340), `sem total, o resumo volta ao que era (${hero()})`);
 
   console.log('Sem a folha');
-  G.reset(); falhaCarga = true; await carregar();
-  confere(hero() === dinheiro(340) && texto().includes('A folha não carregou'), 'falhou a carga: total sem ela, com aviso');
+  G.reset();
+  falhaCarga = true;
+  await carregar();
+  confere(
+    hero() === dinheiro(340) && texto().includes('A folha não carregou'),
+    'falhou a carga: total sem ela, com aviso'
+  );
   G.abrirCustoFolha();
   confere(!campo() && texto().includes('Tentar de novo'), 'sem saber o que está salvo não deixa digitar');
 
   console.log(falhas ? `\n${falhas} falha(s)` : '\ntudo certo');
   process.exit(falhas ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

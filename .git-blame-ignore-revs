@@ -1,0 +1,4 @@
+# Commits só de formatação (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+aaf12010d0f42a6c226e93ae38e97266294b1b63
+# Formatação do app.js e do index.html com o Prettier
+5813b13e3e73f03bb092ef75b52979ddcbb32343

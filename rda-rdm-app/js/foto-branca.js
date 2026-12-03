@@ -12,12 +12,15 @@
    dá para medir (HEIC no Chrome, imagem ilegível, erro) devolve null — que nunca barra.
 ═══════════════════════════════════════════════════════════ */
 window.FotoBranca = (() => {
-  const LADO = 640, RAIO = 12, DIFERENCA = 20, TINTA_MIN = 0.01;
+  const LADO = 640,
+    RAIO = 12,
+    DIFERENCA = 20,
+    TINTA_MIN = 0.01;
 
   /* % de pixels com tinta. g = tons de cinza linha a linha (w*h valores). */
   function tintaDoCinza(g, w, h) {
     const W = w + 1;
-    const S = new Float64Array(W * (h + 1));          // imagem integral: soma de qualquer janela em 4 leituras
+    const S = new Float64Array(W * (h + 1)); // imagem integral: soma de qualquer janela em 4 leituras
     for (let y = 0; y < h; y++) {
       let lin = 0;
       for (let x = 0; x < w; x++) {
@@ -27,15 +30,17 @@ window.FotoBranca = (() => {
     }
     let com = 0;
     for (let y = 0; y < h; y++) {
-      const y0 = Math.max(0, y - RAIO), y1 = Math.min(h, y + RAIO + 1);
+      const y0 = Math.max(0, y - RAIO),
+        y1 = Math.min(h, y + RAIO + 1);
       for (let x = 0; x < w; x++) {
-        const x0 = Math.max(0, x - RAIO), x1 = Math.min(w, x + RAIO + 1);
+        const x0 = Math.max(0, x - RAIO),
+          x1 = Math.min(w, x + RAIO + 1);
         const soma = S[y1 * W + x1] - S[y0 * W + x1] - S[y1 * W + x0] + S[y0 * W + x0];
         const media = soma / ((x1 - x0) * (y1 - y0));
         if (Math.abs(g[y * w + x] - media) > DIFERENCA) com++;
       }
     }
-    return com / (w * h) * 100;
+    return (com / (w * h)) * 100;
   }
 
   /* Cinza a 640 px. Reduz em passos de METADE: um desenho só de 4000 px para 640 amostra poucos pixels da origem e o
@@ -44,32 +49,53 @@ window.FotoBranca = (() => {
     let url;
     try {
       url = URL.createObjectURL(blob);
-      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('img')); i.src = url; });
-      const ow = img.naturalWidth, oh = img.naturalHeight;
+      const img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error('img'));
+        i.src = url;
+      });
+      const ow = img.naturalWidth,
+        oh = img.naturalHeight;
       if (!ow || !oh) return null;
       const k = Math.min(1, LADO / Math.max(ow, oh));
-      const w = Math.max(8, Math.round(ow * k)), h = Math.max(8, Math.round(oh * k));
-      let fonte = img, fw = ow, fh = oh;
+      const w = Math.max(8, Math.round(ow * k)),
+        h = Math.max(8, Math.round(oh * k));
+      let fonte = img,
+        fw = ow,
+        fh = oh;
       while (fw >= 2 * w && fh >= 2 * h) {
-        const nw = Math.ceil(fw / 2), nh = Math.ceil(fh / 2);
-        const c = document.createElement('canvas'); c.width = nw; c.height = nh;
+        const nw = Math.ceil(fw / 2),
+          nh = Math.ceil(fh / 2);
+        const c = document.createElement('canvas');
+        c.width = nw;
+        c.height = nh;
         const cx = c.getContext('2d');
         cx.imageSmoothingQuality = 'high';
-        cx.fillStyle = '#fff'; cx.fillRect(0, 0, nw, nh);     // PNG transparente → fundo branco
+        cx.fillStyle = '#fff';
+        cx.fillRect(0, 0, nw, nh); // PNG transparente → fundo branco
         cx.drawImage(fonte, 0, 0, nw, nh);
-        fonte = c; fw = nw; fh = nh;
+        fonte = c;
+        fw = nw;
+        fh = nh;
       }
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
       const cx = c.getContext('2d', { willReadFrequently: true });
       cx.imageSmoothingQuality = 'high';
-      cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+      cx.fillStyle = '#fff';
+      cx.fillRect(0, 0, w, h);
       cx.drawImage(fonte, 0, 0, w, h);
       const d = cx.getImageData(0, 0, w, h).data;
       const g = new Float64Array(w * h);
       for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
       return { g, w, h };
-    } catch (_) { return null; }
-    finally { if (url) URL.revokeObjectURL(url); }
+    } catch (_) {
+      return null;
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+    }
   }
 
   /* % de pixels com tinta da imagem, ou null se não deu para medir. */
@@ -83,7 +109,9 @@ window.FotoBranca = (() => {
     try {
       const t = await tinta(blob);
       return t === null ? null : t < TINTA_MIN;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
   return { tintaDoCinza, cinza, tinta, emBranco, TINTA_MIN };

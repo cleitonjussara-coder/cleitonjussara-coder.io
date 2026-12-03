@@ -10,10 +10,13 @@ const client = new Client({ name: 'teste', version: '0' });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(aqui, 'server.js')] }));
 
 const { tools } = await client.listTools();
-assert.deepEqual(tools.map(t => t.name), ['buscar_ajuda']);
+assert.deepEqual(
+  tools.map((t) => t.name),
+  ['buscar_ajuda']
+);
 assert.equal(tools[0].annotations.readOnlyHint, true);
 
-const texto = async args => (await client.callTool({ name: 'buscar_ajuda', arguments: args })).content[0].text;
+const texto = async (args) => (await client.callTool({ name: 'buscar_ajuda', arguments: args })).content[0].text;
 
 const km = await texto({ pergunta: 'como registro quilometragem do carro' });
 assert.match(km, /Frota/);
@@ -25,7 +28,7 @@ assert.match(gestor, /Avisar/);
 
 assert.match(await texto({ pergunta: 'zzxx qqww' }), /Nada encontrado/);
 
-const r = await client.callTool({ name: 'buscar_ajuda', arguments: { pergunta: 'ab' } }).catch(e => e);
+const r = await client.callTool({ name: 'buscar_ajuda', arguments: { pergunta: 'ab' } }).catch((e) => e);
 assert.ok(r.isError || r instanceof Error, 'pergunta curta deveria ser recusada');
 
 await client.close();

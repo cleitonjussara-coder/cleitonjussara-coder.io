@@ -1,8 +1,8 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import path from 'path'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import path from 'path';
 
-const dirname = import.meta.dirname
+const dirname = import.meta.dirname;
 
 /* Só o TOPO do Perfil (foto + nome) — a parte de baixo (Drive, backup,
    CPF, "Atualizar estrutura do banco") continua vanilla JS de propósito:
@@ -27,4 +27,4 @@ export default defineConfig({
       output: { assetFileNames: 'svelte-perfil.[ext]' },
     },
   },
-})
+});

@@ -32,12 +32,34 @@
       mas é o melhor que se consegue por link.
 ───────────────────────────────────────────────────────────── */
 window.SEFAZ = (() => {
-
   const UF_MAP = {
-    '11':'RO','12':'AC','13':'AM','14':'RR','15':'PA','16':'AP','17':'TO',
-    '21':'MA','22':'PI','23':'CE','24':'RN','25':'PB','26':'PE','27':'AL',
-    '28':'SE','29':'BA','31':'MG','32':'ES','33':'RJ','35':'SP',
-    '41':'PR','42':'SC','43':'RS','50':'MS','51':'MT','52':'GO','53':'DF'
+    11: 'RO',
+    12: 'AC',
+    13: 'AM',
+    14: 'RR',
+    15: 'PA',
+    16: 'AP',
+    17: 'TO',
+    21: 'MA',
+    22: 'PI',
+    23: 'CE',
+    24: 'RN',
+    25: 'PB',
+    26: 'PE',
+    27: 'AL',
+    28: 'SE',
+    29: 'BA',
+    31: 'MG',
+    32: 'ES',
+    33: 'RJ',
+    35: 'SP',
+    41: 'PR',
+    42: 'SC',
+    43: 'RS',
+    50: 'MS',
+    51: 'MT',
+    52: 'GO',
+    53: 'DF',
   };
 
   const PORTAL_NACIONAL = 'https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx';
@@ -65,13 +87,13 @@ window.SEFAZ = (() => {
             a chave pela URL, mas o botão "Consulta" cai no login gov.br
             ('login': o app avisa a pessoa). */
   const CONSULTA_NFCE_UF = {
-    '31': { url: 'https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/consultaarg.xhtml' },
-    '52': { url: 'https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfe/consulta-completa', param: 'chaveAcesso' },
-    '51': { url: 'https://www.sefaz.mt.gov.br/nfce/consultanfce' },
-    '41': { url: 'https://sped.fazenda.pr.gov.br/NFCe/webservices/sped/nfce/completa' },
-    '35': { url: 'https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaPublica.aspx' },
-    '43': { url: 'https://dfe-portal.svrs.rs.gov.br/Dfe/ConsultaPublicaDfe', param: 'ChaveAcessoDfe', login: true },
-    '29': { url: 'http://nfe.sefaz.ba.gov.br/servicos/nfce/Modulos/Geral/NFCEC_consulta_chave_acesso.aspx' },
+    31: { url: 'https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/consultaarg.xhtml' },
+    52: { url: 'https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfe/consulta-completa', param: 'chaveAcesso' },
+    51: { url: 'https://www.sefaz.mt.gov.br/nfce/consultanfce' },
+    41: { url: 'https://sped.fazenda.pr.gov.br/NFCe/webservices/sped/nfce/completa' },
+    35: { url: 'https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaPublica.aspx' },
+    43: { url: 'https://dfe-portal.svrs.rs.gov.br/Dfe/ConsultaPublicaDfe', param: 'ChaveAcessoDfe', login: true },
+    29: { url: 'http://nfe.sefaz.ba.gov.br/servicos/nfce/Modulos/Geral/NFCEC_consulta_chave_acesso.aspx' },
   };
 
   /* NF-e (modelo 55) com página da própria UF. Sem ela, portal nacional.
@@ -80,10 +102,15 @@ window.SEFAZ = (() => {
               A NFC-e de SC fica de fora: a página para numa validação de
               segurança e o campo da chave não foi conferido. */
   const CONSULTA_NFE_UF = {
-    '42': { url: 'https://sat.sef.sc.gov.br/tax.NET/Sat.NFe.Web/Consultas/ConsultaPublicaNFe.aspx', param: 'chaveAcesso' },
+    42: {
+      url: 'https://sat.sef.sc.gov.br/tax.NET/Sat.NFe.Web/Consultas/ConsultaPublicaNFe.aspx',
+      param: 'chaveAcesso',
+    },
   };
 
-  function digits(s) { return String(s||'').replace(/\D/g,''); }
+  function digits(s) {
+    return String(s || '').replace(/\D/g, '');
+  }
 
   /* ── Dados que a própria chave carrega ──────────────────────
      Não há rede aqui: a chave de 44 dígitos já contém UF, competência,
@@ -95,7 +122,8 @@ window.SEFAZ = (() => {
   function dvValido(c) {
     const d = digits(c);
     if (d.length !== 44) return false;
-    let soma = 0, peso = 2;
+    let soma = 0,
+      peso = 2;
     for (let i = 42; i >= 0; i--) {
       soma += Number(d[i]) * peso;
       peso = peso === 9 ? 2 : peso + 1;
@@ -109,20 +137,20 @@ window.SEFAZ = (() => {
     if (c.length !== 44) throw new Error('Chave de acesso inválida — deve ter 44 dígitos');
     if (!dvValido(c)) throw new Error('Chave inválida — o dígito verificador não confere. Confira os 44 dígitos.');
 
-    const ano = 2000 + parseInt(c.slice(2,4), 10);
-    const mes = parseInt(c.slice(4,6), 10);
+    const ano = 2000 + parseInt(c.slice(2, 4), 10);
+    const mes = parseInt(c.slice(4, 6), 10);
 
     return {
-      chave : c,
-      cnpj  : c.slice(6,20),
-      uf    : UF_MAP[c.slice(0,2)] || '',
-      mes   : mes,
-      ano   : ano,
-      data  : `${ano}-${String(mes).padStart(2,'0')}-01`,
-      modelo: c.slice(20,22),      // 65 = NFC-e | 55 = NF-e
-      razao_social : null,
-      valor : null,
-      fonte : 'chave',
+      chave: c,
+      cnpj: c.slice(6, 20),
+      uf: UF_MAP[c.slice(0, 2)] || '',
+      mes: mes,
+      ano: ano,
+      data: `${ano}-${String(mes).padStart(2, '0')}-01`,
+      modelo: c.slice(20, 22), // 65 = NFC-e | 55 = NF-e
+      razao_social: null,
+      valor: null,
+      fonte: 'chave',
     };
   }
 
@@ -134,8 +162,8 @@ window.SEFAZ = (() => {
   function dataPelaChave(chave, lida, noCampo, hojeISO) {
     if (!dvValido(chave)) return null;
     const c = digits(chave);
-    const dia01 = `20${c.slice(2,4)}-${c.slice(4,6)}-01`;
-    const cabe = d => String(d || '').slice(0, 8) === dia01.slice(0, 8);
+    const dia01 = `20${c.slice(2, 4)}-${c.slice(4, 6)}-01`;
+    const cabe = (d) => String(d || '').slice(0, 8) === dia01.slice(0, 8);
     if (cabe(lida) && lida !== dia01) return lida;
     if (cabe(noCampo) && noCampo !== hojeISO) return noCampo;
     if (cabe(lida)) return lida;
@@ -157,11 +185,17 @@ window.SEFAZ = (() => {
   function destinoConsulta(chave) {
     const c = digits(chave);
     if (c.length !== 44) return null;
-    const porModelo = { '65': CONSULTA_NFCE_UF, '55': CONSULTA_NFE_UF }[c.slice(20, 22)];
+    const porModelo = { 65: CONSULTA_NFCE_UF, 55: CONSULTA_NFE_UF }[c.slice(20, 22)];
     const pagUf = porModelo?.[c.slice(0, 2)];
     if (pagUf) {
       const url = pagUf.param ? `${pagUf.url}?${pagUf.param}=${c}` : pagUf.url;
-      return { url, colarChave: true, preenchida: !!pagUf.param, login: !!pagUf.login, uf: UF_MAP[c.slice(0, 2)] || '' };
+      return {
+        url,
+        colarChave: true,
+        preenchida: !!pagUf.param,
+        login: !!pagUf.login,
+        uf: UF_MAP[c.slice(0, 2)] || '',
+      };
     }
     return { url: linkConsulta(c), colarChave: false, uf: UF_MAP[c.slice(0, 2)] || '' };
   }

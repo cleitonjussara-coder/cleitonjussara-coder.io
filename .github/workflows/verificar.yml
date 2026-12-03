@@ -1,0 +1,71 @@
+name: Verificar
+
+# Só confere: não publica nada e não toca no servidor.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: '0' # o hook de pre-commit não faz sentido na CI
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            rda-rdm-app/package-lock.json
+
+      - name: Instalar dependências (raiz e app)
+        run: |
+          npm ci
+          npm ci --prefix rda-rdm-app
+
+      - name: Formatação (Prettier)
+        run: npm run format:check
+
+      - name: ESLint do app
+        run: npm run lint
+
+      - name: Testes (jsdom, sem navegador)
+        run: npm test
+
+  # Servidor (Laravel): roda o PHPUnit com banco SQLite em memória (ver api/phpunit.xml).
+  # Não usa banco, chave nem caminhos de produção: o .env nasce do .env.example, com chave descartável e FOTOS_PATH zerado.
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, fileinfo, openssl, curl, bcmath, xml, dom
+          coverage: none
+
+      - name: Instalar dependências (Composer)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      # O .env.example aponta FOTOS_PATH para um caminho de produção (/home/storage/...), e testes que recriam o app
+      # (refreshApplication) acabariam tentando gravar lá. Zerar a variável faz as fotos caírem em storage/app/fotos do runner.
+      - name: Preparar .env de teste (chave descartável, sem caminho de produção)
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          sed -i 's|^FOTOS_PATH=.*|FOTOS_PATH=|' .env
+          grep -c '^FOTOS_PATH=$' .env
+
+      - name: Testes do servidor (PHPUnit)
+        run: php artisan test
