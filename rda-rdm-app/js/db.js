@@ -1242,11 +1242,15 @@ globalThis.DB = (() => {
         let versaoServidor = null;
         let anexoServidor = null;
         let portalServidor = null; // link da NFS-e que o servidor achou pelo CNPJ; sem isto o pull perde para o updated_at local
+        /* build 687: a marca de nota extra é do servidor (ignora quem não é gestor/admin; antes da migração não grava). Resposta
+           sem o campo = coluna ausente = sem marca. null = resposta sem corpo: não mexe. */
+        let extraServidor = null;
         if (item.entity === 'nota') {
           const aceita = await sb.notas.upsert(payload);
           versaoServidor = aceita?.updated_at || null;
           anexoServidor = aceita?.foto_path || null;
           portalServidor = aceita?.portal_nfse || null;
+          if (aceita && typeof aceita === 'object') extraServidor = !!aceita.nota_extra;
         } else {
           await sb.repasses.upsert(payload);
         }
@@ -1286,6 +1290,7 @@ globalThis.DB = (() => {
             ...(versaoServidor ? { server_updated_at: versaoServidor } : {}),
             ...(anexoServidor ? { foto_path: anexoServidor } : {}),
             ...(portalServidor ? { portal_nfse: portalServidor } : {}),
+            ...(extraServidor !== null && (record.nota_extra || extraServidor) ? { nota_extra: extraServidor } : {}),
           });
           await _del('sync_queue', item.id);
         }

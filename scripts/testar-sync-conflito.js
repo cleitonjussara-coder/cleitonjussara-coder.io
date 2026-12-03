@@ -241,6 +241,31 @@ async function notaEnviada(a, id, x) {
     );
   }
 
+  console.log('Marca de nota extra segue a resposta do servidor (build 687)');
+  {
+    const a = aparelho();
+    await a.DB.open();
+    /* servidor antes da migração: a coluna não existe, a resposta não traz nota_extra */
+    a.rede.put = (c) => {
+      const { nota_extra: _x, ...semMarca } = c;
+      return resposta(200, { ...semMarca, updated_at: 'S1' });
+    };
+    await a.DB.saveNota(notaBase('nx1', { pagamento: 'empresa', nota_extra: true }), UID);
+    await a.DB.sync(a.API, UID, true);
+    confere(a.puts()[0]?.corpo?.nota_extra === true, 'a marca vai no PUT');
+    confere(a.ler('notas', 'nx1')?.nota_extra === false, 'resposta sem o campo: a cópia local fica sem a marca');
+    /* servidor recusou a marca (quem enviou não é gestor/admin): vale o false da resposta */
+    a.rede.put = (c) => resposta(200, { ...c, nota_extra: false, updated_at: 'S1' });
+    await a.DB.saveNota(notaBase('nx2', { pagamento: 'empresa', nota_extra: true }), UID);
+    await a.DB.sync(a.API, UID, true);
+    confere(a.ler('notas', 'nx2')?.nota_extra === false, 'resposta com false: a cópia local adota');
+    /* servidor aceitou (true ou 1) */
+    a.rede.put = (c) => resposta(200, { ...c, nota_extra: 1, updated_at: 'S1' });
+    await a.DB.saveNota(notaBase('nx3', { pagamento: 'empresa', nota_extra: true }), UID);
+    await a.DB.sync(a.API, UID, true);
+    confere(a.ler('notas', 'nx3')?.nota_extra === true, 'resposta com a marca: continua marcada');
+  }
+
   console.log('Edição durante o envio');
   {
     const a = aparelho();
