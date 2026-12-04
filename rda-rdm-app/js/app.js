@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 699;
+const APP_BUILD = 700;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -5811,10 +5811,21 @@ function _histEquipeServidor() {
   if (!_veEquipe() || !sb || DEMO_MODE || !navigator.onLine) return _histEq.dados;
   if (!_histEq.buscando && Date.now() - _histEq.em > 60000) {
     _histEq.buscando = true;
-    Promise.all([
-      sb.notas.list({ deleted: '0', fields: 'user_id,tipo,valor,mes,ano,deleted,pagamento' }),
-      sb.repasses.list({ deleted: '0' }),
-    ])
+    /* 04/12/2026 (simulações): uma chamada só, com as notas já somadas por pessoa, tipo, ano, mês e pagamento — os
+       únicos campos que as contas deste histórico leem. Antes vinham todas as notas de todos os anos a cada 60 s.
+       Servidor antigo (sem /gestao/historico): as duas listas de antes. */
+    const listas = () =>
+      Promise.all([
+        sb.notas.list({ deleted: '0', fields: 'user_id,tipo,valor,mes,ano,deleted,pagamento' }),
+        sb.repasses.list({ deleted: '0' }),
+      ]);
+    (sb.gestao?.historico
+      ? sb.gestao
+          .historico()
+          .then((h) => (h && Array.isArray(h.notas) && Array.isArray(h.repasses) ? [h.notas, h.repasses] : listas()))
+          .catch(() => listas())
+      : listas()
+    )
       .then(([n, r]) => {
         if (Array.isArray(n) && Array.isArray(r)) _histEq.dados = { notas: n, repasses: r };
       })

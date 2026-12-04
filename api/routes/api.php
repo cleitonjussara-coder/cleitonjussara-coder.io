@@ -74,6 +74,7 @@ Route::middleware(['auth:sanctum', ExigeConfirmacao::class, SomenteLeitura::clas
 
     Route::get('/busca', [BuscaController::class, 'index']);   // busca geral do app (06/11/2026): só leitura, cada papel vê o que já pode ver
     Route::get('/notas', [NotaController::class, 'index']);
+    Route::get('/gestao/historico', [NotaController::class, 'historicoEquipe']);   // 04/12/2026: Início da gestão, uma chamada
     Route::post('/notas/chave-existe', [NotaController::class, 'chaveExiste']);
     Route::post('/notas/duplicada', [NotaController::class, 'duplicada']);   // chave, NFS-e, nº+fornecedor, dia+valor+fornecedor em TODAS as notas (21/10/2026)
     Route::post('/notas/existem', [NotaController::class, 'existem']);

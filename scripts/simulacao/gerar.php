@@ -56,7 +56,9 @@ for ($m = 1; $m <= $meses; $m++) {
         $n['data'] = sprintf('%04d-%02d-%02d', $ano, $mes, $dia);
         $n['mes'] = $mes;
         $n['ano'] = $ano;
-        $n['valor'] = mt_rand(500, 80000) / 100 + (mt_rand(0, 9) === 0 ? 0.001 * mt_rand(1, 9) : 0);
+        /* notas de 3 casas: 10% de todas (padrão, pior caso) ou só das N primeiras pessoas (TRES_CASAS_PESSOAS=N, realista) */
+        $tres = getenv('TRES_CASAS_PESSOAS') === false ? true : array_search($n['user_id'], $ids, true) < (int) getenv('TRES_CASAS_PESSOAS');
+        $n['valor'] = mt_rand(500, 80000) / 100 + ($tres && mt_rand(0, 9) === 0 ? 0.001 * mt_rand(1, 9) : 0);
         $n['numero'] = (string) mt_rand(1000, 999999);
         $n['chave_nfce'] = $n['chave_nfce'] ? str_pad((string) mt_rand(0, PHP_INT_MAX), 44, (string) mt_rand(1, 9), STR_PAD_LEFT) : null;
         $n['qr_url'] = $n['chave_nfce'] ? 'https://sefaz.exemplo.test/qr?p='.$n['chave_nfce'] : null;

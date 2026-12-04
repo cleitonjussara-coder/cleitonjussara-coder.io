@@ -200,7 +200,31 @@ equipe, Rastreio, Revisão, Painel e Planilha da Frota (cerca de 290 KB comprimi
 app real esses arquivos teriam de carregar quando a pessoa abre a tela correspondente, com uma espera curta só nessa
 hora. Implementar mexe na abertura de várias telas, por isso vem depois e com teste em celular.
 
-### 5.4 Login da gestão (item 8): medido
+### 5.4 Início da gestão numa chamada (item 8): feito no build 700
+
+O Início da gestão (aviso de quem passou de R$ 1.500 e cartão do C.V. acabando) baixava, a cada 60 s com a tela aberta,
+**todas as notas de todos os anos, uma a uma**, mais todos os repasses, só para somar. Agora é uma chamada,
+`GET /gestao/historico`, com as notas já somadas por pessoa, tipo, ano, mês e pagamento (os únicos campos que a conta
+lê) e os repasses inteiros. Quem tem nota com mais de 2 casas decimais vem nota a nota, na ordem de sempre: com notas
+assim, somar antes mudava o arredondamento final em 2,4% dos números (1 centavo), e a regra é somas idênticas. Servidor
+antigo: o app volta sozinho às duas listas.
+
+Mediana de 15 medições alternadas (servidor desta máquina), bancos com notas de 3 casas em 2 pessoas:
+
+| Volume | Hoje (2 chamadas) | Chamada única | Dados |
+|---|---|---|---|
+| Fictício | 20 ms | 10 ms | 29 → 14 KB |
+| Outubro/2026 | 636 ms · 554–1.120 | **273 ms** · 197–392 (−57%) | 1,7 → 0,66 MB |
+| Safra | 2,95 s · 2,0–8,1 | **1,07 s** · 0,73–2,3 (−64%) | 5,1 → 1,9 MB |
+| Safra em 2027 | 6,2 s · 4,8–9,7 | **2,2 s** · 1,7–2,7 (−64%) | 10,3 → 3,8 MB |
+| Pior caso (todos com 3 casas) | 2,4 s | 2,6 s (+10%) | igual |
+
+**Resultado igual ao centavo:** as contas reais do app (saldo devedor total, RDM e RDA, nos dois regimes; gasto do
+bolso; cartão e saldos do C.V.) rodadas com as notas uma a uma e com as somas deram **0 números diferentes** em todos os
+volumes (até 53.760 números comparados) e as mesmas pessoas acima do limite. Na tela, o aviso de outubro, novembro e
+dezembro e o cartão do C.V. saíram idênticos. Testes: `testar-gestao-historico.js` e `GestaoHistoricoTest`.
+
+### 5.4.1 Login da gestão: medição anterior
 
 Conjunto de chamadas do primeiro login da gestão num aparelho novo (o ano inteiro da equipe e o histórico):
 

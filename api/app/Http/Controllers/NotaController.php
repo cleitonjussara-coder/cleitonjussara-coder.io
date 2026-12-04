@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Colaborador;
 use App\Models\Nota;
 use App\Models\NotaHistorico;
+use App\Models\Repasse;
 use App\Services\DuplicataNota;
 use App\Services\FechamentoMes;
 use App\Services\FotoEmBrancoAviso;
@@ -92,6 +93,39 @@ class NotaController extends Controller
         $q->orderByDesc('data')->orderByDesc('created_at');
 
         return response()->json($q->get());
+    }
+
+    /**
+     * GET /gestao/historico — o histórico que o Início da gestão usa (aviso de quem passou do limite e cartão do C.V.
+     * acabando), numa chamada só (04/12/2026, simulações). Antes o app baixava a cada 60 s TODAS as notas de todos os
+     * anos, uma a uma, só para somar. Aqui vêm já somadas por pessoa, tipo, ano, mês e pagamento — exatamente os campos
+     * que aquela conta lê (user_id, tipo, valor, mes, ano, deleted, pagamento) —, e os repasses inteiros, como antes.
+     * Valores sem arredondar. Quem tem nota com mais de 2 casas decimais recebe as notas UMA A UMA, na mesma ordem da
+     * lista de sempre: com 3 casas um total pode cair em meio centavo, e o arredondamento final das contas (_r2) depende
+     * da ordem da soma — somadas, 2,4% dos números saíam 1 centavo diferentes no teste. Em centavos não há meio centavo.
+     */
+    public function historicoEquipe(Request $r): JsonResponse
+    {
+        $u = $r->user();
+        $base = fn () => Nota::query()->visiveisPara($u)->where('deleted', false);
+        $quebrados = $base()->whereRaw('abs(valor * 100 - round(valor * 100)) > 0.000001')
+            ->distinct()->pluck('user_id')->filter()->values()->all();
+        $inteiras = $base()->whereIn('user_id', $quebrados)
+            ->orderByDesc('data')->orderByDesc('created_at')
+            ->get(['id', 'user_id', 'tipo', 'valor', 'mes', 'ano', 'deleted', 'pagamento']);
+        $somas = $base()->where(fn ($q) => $q->whereNull('user_id')->orWhereNotIn('user_id', $quebrados))
+            ->selectRaw('user_id, tipo, ano, mes, pagamento, sum(valor) as valor, count(*) as qtd')
+            ->groupBy('user_id', 'tipo', 'ano', 'mes', 'pagamento')
+            ->toBase()->get()
+            ->map(fn ($x) => [
+                'id' => 'soma:'.$x->user_id.':'.$x->tipo.':'.$x->ano.':'.$x->mes.':'.($x->pagamento ?? ''),
+                'user_id' => $x->user_id, 'tipo' => $x->tipo, 'ano' => (int) $x->ano, 'mes' => (int) $x->mes,
+                'pagamento' => $x->pagamento, 'deleted' => false, 'valor' => (float) $x->valor, 'qtd' => (int) $x->qtd,
+            ])->values();
+        $repasses = Repasse::query()->visiveisPara($u)->where('deleted', false)
+            ->orderByDesc('data')->orderByDesc('created_at')->get();
+
+        return response()->json(['notas' => $somas->concat($inteiras)->values(), 'repasses' => $repasses]);
     }
 
     /** PUT /notas/{id} — upsert pelo id gerado no aparelho. */

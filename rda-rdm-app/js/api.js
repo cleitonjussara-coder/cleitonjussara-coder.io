@@ -815,5 +815,7 @@ globalThis.API = (() => {
     avisosCorrecao,
     conferencias: CONFERIDO_LIGADO ? conferencias : null,
     fechamento,
+    /* 04/12/2026: histórico do Início da gestão numa chamada (notas já somadas + repasses) */
+    gestao: { historico: () => req('GET', '/gestao/historico') },
   };
 })();
