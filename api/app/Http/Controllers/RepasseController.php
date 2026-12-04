@@ -66,7 +66,8 @@ class RepasseController extends Controller
         }
         $q->orderByDesc('data')->orderByDesc('created_at');
 
-        return response()->json($q->get());
+        /* 04/12/2026: mesmo JSON, sem um objeto Eloquent por repasse (ver App\Support\ListaRapida) */
+        return response()->json(\App\Support\ListaRapida::linhas($q) ?? $q->get());
     }
 
     /** PUT /repasses/{id} — upsert. Dispara o e-mail de solicitação se for o caso. */

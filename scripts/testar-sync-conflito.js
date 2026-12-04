@@ -29,8 +29,11 @@ const copia = (v) => {
 };
 function criarIndexedDB() {
   const lojas = new Map();
-  const pedido = (fn) => {
+  /* 04/12/2026: a transação avisa "concluída" (oncomplete) quando não sobra pedido pendente, como no navegador — a
+     gravação em lote do db.js (_mesclarLote) espera por isso */
+  const pedido = (tx, fn) => {
     const r = {};
+    tx.pendentes++;
     queueMicrotask(() => {
       try {
         r.result = fn();
@@ -39,25 +42,33 @@ function criarIndexedDB() {
         r.error = e;
         r.onerror?.({ target: r });
       }
+      tx.pendentes--;
+      if (!tx.pendentes)
+        queueMicrotask(() => {
+          if (!tx.pendentes && !tx.fim) {
+            tx.fim = true;
+            tx.oncomplete?.();
+          }
+        });
     });
     return r;
   };
-  const loja = (nome) => {
+  const loja = (tx) => (nome) => {
     const s = lojas.get(nome);
     return {
-      get: (k) => pedido(() => copia(s.dados.get(k))),
-      getAll: () => pedido(() => [...s.dados.values()].map(copia)),
+      get: (k) => pedido(tx, () => copia(s.dados.get(k))),
+      getAll: () => pedido(tx, () => [...s.dados.values()].map(copia)),
       put: (o) =>
-        pedido(() => {
+        pedido(tx, () => {
           s.dados.set(o[s.chave], copia(o));
           return o[s.chave];
         }),
       delete: (k) =>
-        pedido(() => {
+        pedido(tx, () => {
           s.dados.delete(k);
         }),
       index: (campo) => ({
-        getAll: (v) => pedido(() => [...s.dados.values()].filter((o) => o[campo] === v).map(copia)),
+        getAll: (v) => pedido(tx, () => [...s.dados.values()].filter((o) => o[campo] === v).map(copia)),
       }),
     };
   };
@@ -67,7 +78,11 @@ function criarIndexedDB() {
       lojas.set(n, { chave: o.keyPath, dados: new Map() });
       return { createIndex() {} };
     },
-    transaction: () => ({ objectStore: loja }),
+    transaction: () => {
+      const tx = { pendentes: 0, fim: false };
+      tx.objectStore = loja(tx);
+      return tx;
+    },
   };
   return {
     open() {

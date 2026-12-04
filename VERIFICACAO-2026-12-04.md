@@ -224,6 +224,38 @@ bolso; cartão e saldos do C.V.) rodadas com as notas uma a uma e com as somas d
 volumes (até 53.760 números comparados) e as mesmas pessoas acima do limite. Na tela, o aviso de outubro, novembro e
 dezembro e o cartão do C.V. saíram idênticos. Testes: `testar-gestao-historico.js` e `GestaoHistoricoTest`.
 
+### 5.5 Primeiro login da gestão (build 701): 14,0 s → 8,2 s
+
+Num aparelho novo, a gestão baixa o ano inteiro da equipe. Medido no volume de outubro/2026 (7.800 notas), os dois
+custos grandes eram o servidor montando o JSON e o aparelho gravando nota por nota:
+
+1. **Servidor:** `/notas` montava um objeto Eloquent por nota (cada data virava Carbon). `App\Support\ListaRapida` monta
+   o mesmo JSON direto das linhas do banco, usando os casts do próprio modelo; se encontrar algo que não sabe fazer
+   igual, devolve para o Eloquent. Isso aconteceu com o repasse, que tem um campo calculado: ele continua pelo caminho
+   de antes.
+2. **Aparelho:** a mescla abria duas transações por nota. Agora grava em lotes de 500 por transação, com a mesma regra
+   (`_decidirMescla`), cada nota lida depois da anterior gravada, e o lote só conta como feito quando a gravação termina.
+
+| Medida (mediana · mín–máx) | Antes | Depois |
+|---|---|---|
+| `/notas?ano=2026` no servidor, outubro/2026 (15×) | 2,36 s · 2,0–3,3 | **0,23 s** · 0,20–0,38 (10×) |
+| `/notas?ano=2026` no servidor, safra, 24.000 notas (15×) | 8,6 s · 6,7–10,6 | **0,79 s** · 0,69–1,06 (11×) |
+| Baixar e gravar o ano no aparelho, outubro/2026 (5×) | 9,7 s · 8,2–12,7 | **3,5 s** · 2,9–4,2 (−64%) |
+| … só a gravação no aparelho | 5,6 s | **2,1 s** |
+| Primeiro login completo da gestora (1×, ponta a ponta) | 14,0 s | **8,2 s** |
+
+**Resultado igual:**
+- 22 de 22 respostas de `/notas` e `/repasses` **iguais byte a byte**, nos pedidos que o app faz, como gestora e como
+  colaboradora, nos 3 volumes (`equivalencia-lista.php`).
+- No navegador, as **7.800 de 7.800 notas** gravadas no aparelho ficaram exatamente como a regra manda.
+- Testes: `ListaRapidaTest` (nulos, data gravada com hora, valor com 3 casas, campos escolhidos, lista vazia, byte a
+  byte), `testar-sync-conflito.js` (fila com edição, conflito, 409/410; o simulador de banco agora avisa quando a
+  transação termina, como o navegador) e `testar-sync-recebidos.js`.
+
+Rede: os arquivos do app saem comprimidos (gzip) do nginx da Locaweb; as respostas pequenas da API, não. Não consegui
+confirmar as grandes sem entrar com uma conta. Se elas também não forem comprimidas, ligar gzip para JSON na API é a
+próxima melhoria de rede.
+
 ### 5.4.1 Login da gestão: medição anterior
 
 Conjunto de chamadas do primeiro login da gestão num aparelho novo (o ano inteiro da equipe e o histórico):

@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS" />
-    <link rel="manifest" href="manifest.json?v=700" />
+    <link rel="manifest" href="manifest.json?v=701" />
     <link rel="apple-touch-icon" href="icon-192.png?v=160" />
     <link rel="icon" type="image/png" href="icon-192.png?v=160" />
     <title>PETERMANN - DESPESAS</title>
@@ -12416,7 +12416,7 @@
         <header id="app-header">
           <img
             class="hdr-banner"
-            src="topo.png?v=700"
+            src="topo.png?v=701"
             alt="Petermann &amp; Morais — Serviços Agronômicos"
             onclick="switchView('inicio')"
           />
@@ -13830,38 +13830,38 @@
     <!-- 04/12/2026 (abertura mais rápida, medida em 3G simulado): jsQR, Excel, Painel e Planilha da Frota, Ajuda e
          Documentos também saíram daqui e carregam quando a tela precisa (carregarModulo e _ensureJsQR no app.js).
          O sw.js continua guardando todos para funcionar sem internet. -->
-    <script defer src="js/api.js?v=700"></script>
-    <script defer src="js/db.js?v=700"></script>
-    <script defer src="js/nfce.js?v=700"></script>
-    <script defer src="js/sefaz.js?v=700"></script>
-    <script defer src="js/brasilapi.js?v=700"></script>
-    <script defer src="js/ocr.js?v=700"></script>
-    <script defer src="js/scanner.js?v=700"></script>
-    <script defer src="js/foto-branca.js?v=700"></script>
-    <script defer src="js/recorte.js?v=700"></script>
-    <script defer src="js/editor-foto.js?v=700"></script>
-    <script defer src="js/lote-notas.js?v=700"></script>
-    <script defer src="js/custo-folha.js?v=700"></script>
-    <script defer src="js/fat-ajuste.js?v=700"></script>
-    <script defer src="js/gestor.js?v=700"></script>
-    <script defer src="js/frota.js?v=700"></script>
-    <script defer src="js/ponto.js?v=700"></script>
-    <script defer src="js/campo.js?v=700"></script>
-    <script defer src="js/rastreio.js?v=700"></script>
-    <script defer src="js/repasses-equipe.js?v=700"></script>
-    <script defer src="js/fechamento.js?v=700"></script>
-    <script defer src="js/revisao.js?v=700"></script>
-    <script defer src="js/dominio.js?v=700"></script>
-    <script defer src="js/busca.js?v=700"></script>
-    <script defer src="js/gdrive.js?v=700"></script>
+    <script defer src="js/api.js?v=701"></script>
+    <script defer src="js/db.js?v=701"></script>
+    <script defer src="js/nfce.js?v=701"></script>
+    <script defer src="js/sefaz.js?v=701"></script>
+    <script defer src="js/brasilapi.js?v=701"></script>
+    <script defer src="js/ocr.js?v=701"></script>
+    <script defer src="js/scanner.js?v=701"></script>
+    <script defer src="js/foto-branca.js?v=701"></script>
+    <script defer src="js/recorte.js?v=701"></script>
+    <script defer src="js/editor-foto.js?v=701"></script>
+    <script defer src="js/lote-notas.js?v=701"></script>
+    <script defer src="js/custo-folha.js?v=701"></script>
+    <script defer src="js/fat-ajuste.js?v=701"></script>
+    <script defer src="js/gestor.js?v=701"></script>
+    <script defer src="js/frota.js?v=701"></script>
+    <script defer src="js/ponto.js?v=701"></script>
+    <script defer src="js/campo.js?v=701"></script>
+    <script defer src="js/rastreio.js?v=701"></script>
+    <script defer src="js/repasses-equipe.js?v=701"></script>
+    <script defer src="js/fechamento.js?v=701"></script>
+    <script defer src="js/revisao.js?v=701"></script>
+    <script defer src="js/dominio.js?v=701"></script>
+    <script defer src="js/busca.js?v=701"></script>
+    <script defer src="js/gdrive.js?v=701"></script>
     <!-- 27/09/2026: segunda tela migrada — Histórico -->
-    <script defer src="js/svelte-historico.js?v=700"></script>
+    <script defer src="js/svelte-historico.js?v=701"></script>
     <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-    <script defer src="js/svelte-arquivos.js?v=700"></script>
+    <script defer src="js/svelte-arquivos.js?v=701"></script>
     <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-    <script defer src="js/svelte-perfil.js?v=700"></script>
-    <script defer src="js/app.js?v=700"></script>
-    <script defer src="js/instalar.js?v=700"></script>
+    <script defer src="js/svelte-perfil.js?v=701"></script>
+    <script defer src="js/app.js?v=701"></script>
+    <script defer src="js/instalar.js?v=701"></script>
 
     <!-- Service Worker — com auto-atualização -->
     <script>
@@ -13870,7 +13870,7 @@
            Recarregar quando o worker novo assume apagava o login sendo digitado (a instalação baixa o app inteiro). */
         const _tinhaWorker = !!navigator.serviceWorker.controller;
         navigator.serviceWorker
-          .register('sw.js?v=700')
+          .register('sw.js?v=701')
           .then((reg) => {
             // procura atualização assim que carrega e quando volta o foco
             reg.update().catch(() => {});

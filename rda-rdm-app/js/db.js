@@ -1425,10 +1425,22 @@ globalThis.DB = (() => {
         ? (await _getAll('sync_queue').catch(() => [])).filter((i) => i.entity === 'nota').map((i) => i.entity_id)
         : []
     );
-    for (const row of data || []) {
-      const local = await _get(table, row.id);
-      if (local && comEdicao.has(row.id)) continue;
-      /* Remoto vence quando a linha não existe aqui ou quando é mais
+    /* 04/12/2026 (primeiro login da gestão): em lotes de 500 por transação. Antes, cada linha abria duas transações (ler
+       e gravar) — 7.800 notas levavam ~5,6 s só nisso no computador. Dentro do lote cada linha é lida DEPOIS de a anterior
+       ser gravada (mesma ordem de antes) e a regra é a mesma (_decidirMescla). O lote só conta como feito quando a
+       transação termina de gravar. */
+    for (let i = 0; i < (data || []).length; i += 500) {
+      pulled += await _mesclarLote(table, data.slice(i, i + 500), (row, local) =>
+        _decidirMescla(table, row, local, comEdicao)
+      );
+    }
+    return pulled;
+  }
+
+  /* A regra de cada linha remota contra a cópia do aparelho: { grava: registro ou null, conta: recebida de verdade }. */
+  function _decidirMescla(table, row, local, comEdicao) {
+    if (local && comEdicao.has(row.id)) return { grava: null, conta: false };
+    /* Remoto vence quando a linha não existe aqui ou quando é mais
              recente. `local.synced` NÃO entra nessa conta: estar sincronizado
              diz apenas que o push já saiu daqui, não que o servidor tenha algo
              mais novo. Com ele na condição, uma linha antiga do servidor
@@ -1436,25 +1448,53 @@ globalThis.DB = (() => {
              para exclusão desfeita, igual ao que o Drive fazia.
              O `|| 0` evita que uma data ausente vire Invalid Date e trave a
              comparação, o que bloquearia atualizações legítimas. */
-      if (!local || new Date(row.updated_at || 0) >= new Date(local.updated_at || 0)) {
-        const merge = { ...row, synced: true, foto_local: local?.foto_local || null };
-        /* foto_path é a exceção ao "remoto vence": o app nunca remove
+    if (!local || new Date(row.updated_at || 0) >= new Date(local.updated_at || 0)) {
+      const merge = { ...row, synced: true, foto_local: local?.foto_local || null };
+      /* foto_path é a exceção ao "remoto vence": o app nunca remove
                anexo (ele é obrigatório), então null do servidor não é uma
                remoção intencional — é a linha que ficou para trás. Deixar
                sobrescrever apagava a referência de uma foto que está no
                disco do servidor, e a nota ficava sem imagem para sempre. */
-        if (table === 'notas' && !row.foto_path && local?.foto_path) {
-          merge.foto_path = local.foto_path;
-        }
-        if (table === 'notas') merge.server_updated_at = row.updated_at || local?.server_updated_at || null;
-        await _put(table, merge);
-        /* 04/12/2026 (verificação): a marca do sync volta 5 min, então a MESMA versão chega de novo por alguns ciclos.
+      if (table === 'notas' && !row.foto_path && local?.foto_path) {
+        merge.foto_path = local.foto_path;
+      }
+      if (table === 'notas') merge.server_updated_at = row.updated_at || local?.server_updated_at || null;
+      /* 04/12/2026 (verificação): a marca do sync volta 5 min, então a MESMA versão chega de novo por alguns ciclos.
            Ela continua sendo gravada (no empate o remoto vence), mas só conta como recebida se for nova ou mais
            recente — senão "Sincronizado: 0 enviados, 1 recebidos" aparecia a cada ciclo sem nada novo. */
-        if (!local || new Date(row.updated_at || 0) > new Date(local.updated_at || 0)) pulled++;
-      }
+      return { grava: merge, conta: !local || new Date(row.updated_at || 0) > new Date(local.updated_at || 0) };
     }
-    return pulled;
+    return { grava: null, conta: false };
+  }
+
+  /* Uma transação para o lote: lê a linha, decide, grava, e só então lê a próxima. Resolve quando a transação termina
+     (gravado de verdade); erro ou transação abortada rejeita, e quem chama trata como hoje (o sync tenta de novo). */
+  function _mesclarLote(table, rows, decidir) {
+    if (!rows.length) return Promise.resolve(0);
+    return open().then(
+      (d) =>
+        new Promise((res, rej) => {
+          const t = d.transaction([table], 'readwrite');
+          const st = t.objectStore(table);
+          let pulled = 0;
+          let i = 0;
+          const proxima = () => {
+            if (i >= rows.length) return;
+            const row = rows[i++];
+            const g = st.get(row.id);
+            g.onsuccess = () => {
+              const r = decidir(row, g.result || null);
+              if (r.grava) st.put(r.grava);
+              if (r.conta) pulled++;
+              proxima();
+            };
+          };
+          t.oncomplete = () => res(pulled);
+          t.onerror = (e) => rej(e.target.error);
+          t.onabort = () => rej(t.error || new Error('transação abortada'));
+          proxima();
+        })
+    );
   }
 
   /* ── Janela por ano (20/09/2026) ────────────────────────────

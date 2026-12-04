@@ -11,6 +11,7 @@ use App\Services\FechamentoMes;
 use App\Services\FotoEmBrancoAviso;
 use App\Services\FotoStorage;
 use App\Services\HistoricoNota;
+use App\Support\ListaRapida;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -92,7 +93,8 @@ class NotaController extends Controller
         /* ordem padrão do app: data desc, depois criação desc */
         $q->orderByDesc('data')->orderByDesc('created_at');
 
-        return response()->json($q->get());
+        /* 04/12/2026: mesmo JSON, sem um objeto Eloquent por nota (o ano da safra levava 3,8 s só nisso) */
+        return response()->json(ListaRapida::linhas($q) ?? $q->get());
     }
 
     /**
