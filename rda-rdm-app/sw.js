@@ -5,7 +5,7 @@
      • CDN externos (Tesseract, SheetJS, jsQR) → Stale-While-Revalidate
      • Petermann API (outra origem) → Network Only (não faz sentido cachear)
 ───────────────────────────────────────────────────────────── */
-const CACHE = 'petermann-v693';
+const CACHE = 'petermann-v694';
 /* Caminhos RELATIVOS ao sw.js — não comece com "/".
    Com "/index.html" o service worker procurava na raiz do domínio, mas o app
    é servido em /rda-rdm-app/: guardava a página de redirecionamento da raiz
@@ -76,7 +76,7 @@ const LOCAL_ASSET_PATHS = RUNTIME_CACHE.map((path) => path.replace('./', '/'));
    normal e só o envio em segundo plano fica de fora. */
 let _importErro = null;
 try {
-  importScripts('./js/api.js?v=693', './js/db.js?v=693');
+  importScripts('./js/api.js?v=694', './js/db.js?v=694');
 } catch (err) {
   _importErro = err; /* sem envio em segundo plano */
 }

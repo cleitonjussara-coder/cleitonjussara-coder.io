@@ -365,6 +365,35 @@ class NotasExtraFaturamentoTest extends TestCase
     }
 
     /**
+     * Build 694 (simulação de 04/12/2026): a Soma total arredondava cada parte para 2 casas antes de somar, e a nota de
+     * R$ 123,457 virava 123,46. Regra do Cleiton (18/11/2026): valor com 3 casas fica como está e as somas batem com as notas.
+     * A pasta Faturamento soma do mesmo jeito.
+     */
+    public function test_soma_total_e_pasta_faturamento_nao_arredondam_valor_de_tres_casas(): void
+    {
+        $this->gestor = $this->pessoa('gestor', 'Gestora Ana');
+        $this->paulo = $this->pessoa('colaborador', 'Paulo Silva');
+        $this->nota(null, ['valor' => 123.457, 'nota_extra' => true, 'mes' => 4]);
+        $this->nota(null, ['valor' => 10.004, 'nota_extra' => true, 'mes' => 4]);
+        $this->nota(null, ['valor' => 50.333, 'mes' => 4]);
+        $this->nota($this->paulo, ['valor' => 1.709, 'pagamento' => 'carteira', 'mes' => 4]);
+        Sanctum::actingAs($this->gestor);
+
+        $r = $this->getJson('/api/arquivos/soma-total?extras=1&ano='.self::ANO)->assertOk()->json();
+        $abril = $r['meses'][3];
+        $this->assertEqualsWithDelta(133.461, $abril['extras'], 0.0000001);
+        $this->assertEqualsWithDelta(50.333, $abril['faturamento'], 0.0000001);
+        $this->assertEqualsWithDelta(1.709, $abril['equipe'], 0.0000001);
+        $this->assertEqualsWithDelta(185.503, $abril['total'], 0.0000001, 'soma dos valores gravados, sem arredondar as partes');
+        $this->assertEqualsWithDelta(185.503, $r['trimestres'][1]['total'], 0.0000001);
+        $this->assertEqualsWithDelta(185.503, $r['ano']['total'], 0.0000001);
+
+        $pasta = $this->getJson('/api/arquivos/resumo?extras=1&ano='.self::ANO)->assertOk()->json('faturamento');
+        $this->assertEqualsWithDelta(183.794, $pasta['total'], 0.0000001, 'notas 50,333 + extras 133,461');
+        $this->assertEqualsWithDelta(133.461, $pasta['extras']['total'], 0.0000001);
+    }
+
+    /**
      * Build 693: a Soma total não conta a nota que aguarda conferência (regra do relatório), e o Resumo da Equipe conta — os
      * números diferiam sem explicação. A regra do total fica; a rota devolve também `aguardando` (o valor que ficou fora só
      * por aguardar conferência), por mês, trimestre e ano, respeitando a chave das extras e as marcas "fora".

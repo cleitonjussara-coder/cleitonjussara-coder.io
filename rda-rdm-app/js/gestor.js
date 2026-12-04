@@ -1350,7 +1350,7 @@ Dá para desmarcar uma por uma depois.`,
      total já traz o valor das extras, então não precisa buscar de novo) */
   const _fxChaveHTML = () => `<label class="fx-chave-l">
       <input type="checkbox" class="fx-chave" ${_extrasLigado() ? 'checked' : ''} onchange="Gestor.ligarExtras(this.checked)">
-      <span><b>⭐ Incluir notas extras</b><small>Fica guardado neste aparelho. Vale para o Resumo, a pasta Faturamento, a planilha, o PDF e o ZIP.</small></span>
+      <span><b>⭐ Incluir notas extras</b><small>Fica guardado neste aparelho. Vale para o Resumo, a pasta Faturamento, a planilha e o PDF. No ZIP, os arquivos das notas extras vão sempre.</small></span>
     </label>`;
   function ligarExtras(b) {
     window.FatExtras?.ligar(!!b);

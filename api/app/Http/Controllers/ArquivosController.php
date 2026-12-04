@@ -107,19 +107,21 @@ class ArquivosController extends Controller
                 $porMes[$m]['total'] += $v;
             }
             ksort($porMes);
-            $meses = array_values(array_map(fn ($x) => ['total' => round($x['total'], 2), 'folha' => round($x['folha'], 2), 'extras' => ['qtd' => $x['extras']['qtd'], 'total' => round($x['extras']['total'], 2), 'com_anexo' => $x['extras']['com_anexo']]] + $x, $porMes));
+            /* build 694: como na Soma total, sem arredondar para 2 casas antes de somar (nota de 3 casas entra como está) */
+            $exato = fn (float $v): float => round($v, 6);
+            $meses = array_values(array_map(fn ($x) => ['total' => $exato($x['total']), 'folha' => $exato($x['folha']), 'extras' => ['qtd' => $x['extras']['qtd'], 'total' => $exato($x['extras']['total']), 'com_anexo' => $x['extras']['com_anexo']]] + $x, $porMes));
             $fora = FaturamentoAjustes::soFora($base())->selectRaw('count(*) as qtd, sum(valor) as total')->first();
             $fat = [
-                'qtd' => array_sum(array_column($meses, 'qtd')), 'total' => round(array_sum(array_column($meses, 'total')), 2),
+                'qtd' => array_sum(array_column($meses, 'qtd')), 'total' => $exato(array_sum(array_column($meses, 'total'))),
                 'com_anexo' => array_sum(array_column($meses, 'com_anexo')), 'meses' => $meses,
-                'folha' => round(array_sum(array_column($meses, 'folha')), 2),
+                'folha' => $exato(array_sum(array_column($meses, 'folha'))),
                 'extras' => [
                     'qtd' => array_sum(array_map(fn ($x) => $x['extras']['qtd'], $meses)),
-                    'total' => round(array_sum(array_map(fn ($x) => $x['extras']['total'], $meses)), 2),
+                    'total' => $exato(array_sum(array_map(fn ($x) => $x['extras']['total'], $meses))),
                     'com_anexo' => array_sum(array_map(fn ($x) => $x['extras']['com_anexo'], $meses)),
                 ],
                 'com_extras' => $comExtras,
-                'fora_qtd' => (int) ($fora->qtd ?? 0), 'fora_total' => round((float) ($fora->total ?? 0), 2),
+                'fora_qtd' => (int) ($fora->qtd ?? 0), 'fora_total' => $exato((float) ($fora->total ?? 0)),
             ];
         }
 
@@ -389,14 +391,18 @@ class ArquivosController extends Controller
         $aguardando = $porMes(FaturamentoAjustes::comExtras($aguardaBase(), $comExtras));
         $aguardaExtras = $porMes(FaturamentoAjustes::soExtras($aguardaBase()->where('pagamento', 'empresa')));
         $linha = function (array $meses) use ($partes, $comExtras, $aguardando, $aguardaExtras): array {
+            /* build 694: sem arredondar para 2 casas. Nota com 3 casas (123,457) entra como está e o total sai da soma dos valores
+               gravados (regra do Cleiton, 18/11/2026: somas idênticas); round(…, 6) só tira o ruído do ponto flutuante. Quem
+               mostra em reais é a tela. */
+            $exato = fn (float $v): float => round($v, 6);
             $x = [];
             foreach ($partes as $k => $valores) {
-                $x[$k] = round(array_sum(array_map(fn ($m) => $valores[$m] ?? 0.0, $meses)), 2);
+                $x[$k] = $exato(array_sum(array_map(fn ($m) => $valores[$m] ?? 0.0, $meses)));
             }
-            $x['total'] = round($x['faturamento'] + ($comExtras ? $x['extras'] : 0.0) + $x['folha'] + $x['equipe'], 2);
-            $x['aguardando'] = round(array_sum(array_map(fn ($m) => $aguardando[$m] ?? 0.0, $meses)), 2);   // fora do total
+            $x['total'] = $exato($x['faturamento'] + ($comExtras ? $x['extras'] : 0.0) + $x['folha'] + $x['equipe']);
+            $x['aguardando'] = $exato(array_sum(array_map(fn ($m) => $aguardando[$m] ?? 0.0, $meses)));   // fora do total
             /* a parte das extras que aguarda, sempre (como `extras`): a tela troca a chave sem buscar de novo */
-            $x['aguardando_extras'] = round(array_sum(array_map(fn ($m) => $aguardaExtras[$m] ?? 0.0, $meses)), 2);
+            $x['aguardando_extras'] = $exato(array_sum(array_map(fn ($m) => $aguardaExtras[$m] ?? 0.0, $meses)));
 
             return $x;
         };

@@ -326,7 +326,8 @@
     />
     <span
       ><b>⭐ Incluir notas extras</b><small
-        >Fica guardado neste aparelho. Vale para os totais, a planilha, o PDF e o ZIP.</small
+        >Fica guardado neste aparelho. Vale para os totais, a planilha e o PDF. No ZIP, os arquivos das notas extras vão
+        sempre.</small
       ></span
     >
   </label>
