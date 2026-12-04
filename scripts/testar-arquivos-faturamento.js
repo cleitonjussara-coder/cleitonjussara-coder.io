@@ -236,6 +236,11 @@ function montar(chave) {
     confere(!/RESTAURANTE EXTRA|POSTO EXTRA/.test(tudo()), 'a lista normal não mostra as notas extras');
     const cats = [...el.querySelectorAll('.arq-cat-nome')].map((e) => limpa(e.textContent)).join(' | ');
     confere(!/ALIMENTA/.test(cats), `categorias só das notas normais (${cats})`);
+    /* build 696 (pedido do Paulo): folha e notas extras do mês como cartões de categoria, depois das notas */
+    confere(
+      /HOSPEDAGENS.*FOLHA DE PAGAMENTO.*NOTAS EXTRAS/.test(cats) && /não somam \(chave desligada\)/.test(cats),
+      `março traz os cartões da folha e das extras (${cats})`
+    );
     const cat = limpa(el.querySelector('.arq-cat-val')?.textContent);
     confere(cat === 'R$ 300,00', `categoria soma só a nota que conta: "${cat}"`);
     el.querySelector('.arq-cat-hd')?.click();
@@ -319,7 +324,12 @@ function montar(chave) {
     await espera();
     confere(kpiTotal() === 'R$ 4000,00', `abril só com folha mostra o total: "${kpiTotal()}"`);
     confere(/inclui folha R\$ 4000,00/.test(incl()), `abril explica: "${incl()}"`);
-    confere(/Nenhuma nota neste mês/.test(tudo()), 'abril avisa que não há nota (arquivo) no mês');
+    /* build 696: mês só com folha mostra o cartão da folha no lugar de "Nenhuma nota neste mês" */
+    const catsAbril = [...el.querySelectorAll('.arq-cat')].map((c) => limpa(c.textContent)).join(' | ');
+    confere(
+      /FOLHA DE PAGAMENTO/.test(catsAbril) && /R\$ 4000,00/.test(catsAbril) && !/Nenhuma nota neste mês/.test(tudo()),
+      `abril mostra o cartão da folha: "${catsAbril}"`
+    );
   }
 
   console.log('Aparelho com a chave ligada');
