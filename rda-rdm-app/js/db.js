@@ -1448,7 +1448,10 @@ globalThis.DB = (() => {
         }
         if (table === 'notas') merge.server_updated_at = row.updated_at || local?.server_updated_at || null;
         await _put(table, merge);
-        pulled++;
+        /* 04/12/2026 (verificação): a marca do sync volta 5 min, então a MESMA versão chega de novo por alguns ciclos.
+           Ela continua sendo gravada (no empate o remoto vence), mas só conta como recebida se for nova ou mais
+           recente — senão "Sincronizado: 0 enviados, 1 recebidos" aparecia a cada ciclo sem nada novo. */
+        if (!local || new Date(row.updated_at || 0) > new Date(local.updated_at || 0)) pulled++;
       }
     }
     return pulled;

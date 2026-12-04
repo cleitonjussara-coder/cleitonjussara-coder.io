@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 696;
+const APP_BUILD = 697;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1295,6 +1295,7 @@ async function enviarAgora() {
     if (preso.recusados && _registraCampo()) switchView('campo'); // recusado: a tela do campo mostra o motivo
     const r = await DB.forcarEnvio(sb, user.id);
     await carregarDadosLocais();
+    if (viewAtual === 'inicio') renderInicio(); // 04/12/2026: o "falhou" do Início some depois do envio
     if (viewAtual === 'notas') renderNotas();
     if (viewAtual === 'home') renderHome();
     if (!r.restam) toast(r.tinha ? '✅ Tudo enviado' : 'Nada pendente para enviar', 'ok');
@@ -2227,6 +2228,9 @@ async function init() {
     if (!_pedidoEquipeTimer) _acompanharPedidoEquipe(); // pedido feito antes de fechar o app
     if (driveOk) await pullFromDrive().catch(() => {});
     await carregarDadosLocais();
+    /* 04/12/2026 (verificação): o Início é a tela principal desde o build 194 e ficava de fora — no primeiro login
+       aparecia "R$ 0,00 / Ainda não há lançamentos" com as notas já recebidas. Ele não tem campo de digitação. */
+    if (viewAtual === 'inicio') renderInicio();
     if (viewAtual === 'home') renderHome();
     if (viewAtual === 'notas') renderNotas();
     if (viewAtual === 'lixeira') renderNotasApagadas();
@@ -3413,6 +3417,7 @@ async function pullFromDrive() {
     await DB.upsertFromDrive('notas', remote.notas);
     await DB.upsertFromDrive('repasses', remote.repasses);
     await carregarDadosLocais();
+    if (viewAtual === 'inicio') renderInicio(); // 04/12/2026: o Início também (ver o ouvinte de 'db-synced')
     if (viewAtual === 'home') renderHome();
     if (viewAtual === 'notas') renderNotas();
     if (viewAtual === 'lixeira') renderNotasApagadas();
