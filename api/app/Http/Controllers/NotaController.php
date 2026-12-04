@@ -216,7 +216,10 @@ class NotaController extends Controller
         if (! $nota) {
             abort_unless(Str::isUuid($id), 422, 'Identificador de nota inválido.');
         }
-        $this->podeGravar($u, $d['user_id'], $nota !== null);
+        /* build 695: sem o campo user_id (a validação só o exige fora da empresa) a linha abaixo dava 500. Campo ausente =
+           dono que a nota já tem; nota nova sem o campo = sem colaborador, como o app manda (user_id: null). */
+        $donoPedido = array_key_exists('user_id', $d) ? $d['user_id'] : $nota?->user_id;
+        $this->podeGravar($u, $donoPedido, $nota !== null);
         if ($nota) {
             $this->podeGravar($u, $nota->user_id, true);
         }
@@ -225,7 +228,7 @@ class NotaController extends Controller
            manda para a lixeira e não troca de quem ela é. */
         if ($u->soLeitura()) {
             abort_if($nota->deleted || ($d['deleted'] ?? false), 403, 'Contabilidade corrige notas, mas não as exclui.');
-            abort_unless(($d['user_id'] ?? null) === $nota->user_id, 403, 'Contabilidade não troca o dono da nota.');
+            abort_unless($donoPedido === $nota->user_id, 403, 'Contabilidade não troca o dono da nota.');
         }
         /* Fechamento de mês (06/11/2026): vale para todos, gestor inclusive, e também quando a data nova entra num mês fechado.
            Vem depois das permissões (quem não pode mexer ouve 403 de qualquer jeito) e ANTES do 409. Os dois não gravam nada e
