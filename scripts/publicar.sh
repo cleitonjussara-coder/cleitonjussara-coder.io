@@ -9,7 +9,7 @@
 #  → producao. O que sobe é o que está no disco (commit antes!).
 #
 #  Antes de enviar qualquer coisa roda os testes (PHPUnit se o alvo tem api, e
-#  testar-sync-conflito.js sempre). Falhou, para sem enviar. --sem-testes pula
+#  todos os scripts/testar-*.js sempre, como o CI). Falhou, para sem enviar. --sem-testes pula
 #  a checagem: só em emergência.
 #
 #  app  = node scripts/empacotar.js app → scp → unzip na pasta do subdomínio
@@ -73,9 +73,15 @@ rodar_testes() {
       echo "  ✗ ESLint achou erro: nada foi enviado"; exit 1
     fi
   fi
-  echo "▸ testes: sincronização"
-  if ! node scripts/testar-sync-conflito.js; then
-    echo "  ✗ testar-sync-conflito falhou: nada foi enviado"; exit 1
+  # 04/12/2026 (build 696): rodava só o testar-sync-conflito; o CI do GitHub roda todos os scripts/testar-*.js (npm test) e
+  # um teste de tela desatualizado só apareceu lá, depois de publicar. Agora são os mesmos testes do CI, o de sincronização
+  # incluído. Eles usam o jsdom de rda-rdm-app/node_modules (ou o de JSDOM_DIR).
+  echo "▸ testes: app (todos os scripts/testar-*.js, como o CI)"
+  if [[ -z "${JSDOM_DIR:-}" && ! -d rda-rdm-app/node_modules/jsdom ]]; then
+    echo "  ✗ rda-rdm-app/node_modules/jsdom não existe (rode npm ci em rda-rdm-app): nada foi enviado"; exit 1
+  fi
+  if ! node scripts/rodar-testes.js; then
+    echo "  ✗ testes do app falharam: nada foi enviado"; exit 1
   fi
   echo "  ✔ testes passaram"
 }

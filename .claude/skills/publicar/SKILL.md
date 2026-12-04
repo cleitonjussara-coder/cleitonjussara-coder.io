@@ -15,7 +15,7 @@ Regra de ouro: **teste primeiro, produção só depois de conferido e com o "sim
 4. Mudou `composer.lock`? Use `--vendor`. Mudou schema? Há migração em `api/database/migrations/` (skill `migrar-banco`) e ela será aplicada no passo certo.
 5. Sintaxe: `node --check` nos JS alterados; `php -l` nos PHP (lembre que `php -l` não pega barra invertida comida — execute o código de verdade quando mexer em PHP com namespaces).
 6. Commit feito (mensagem `feat|fix(escopo): ... (build N)`).
-7. O `publicar.sh` roda sozinho o PHPUnit (alvo `api`/`tudo`) e `scripts/testar-sync-conflito.js` antes de enviar; falhou, nada sobe. `--sem-testes` só em emergência e com o usuário sabendo.
+7. O `publicar.sh` roda sozinho o PHPUnit (alvo `api`/`tudo`), o ESLint (alvo `app`/`tudo`) e todos os `scripts/testar-*.js` (os mesmos do CI) antes de enviar; falhou, nada sobe. `--sem-testes` só em emergência e com o usuário sabendo.
 
 ## 2. Homologação
 
