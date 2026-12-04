@@ -100,7 +100,11 @@
   });
   const achadas = $derived(gruposVis.flatMap((g) => g.itens));
   const somaVis = $derived(soma(achadas));
-  const pctDe = (g) => (somaVis > 0 ? (g.soma / somaVis) * 100 : 0);
+  /* build 696: com os cartões da folha e das notas extras no mês, a barra é sobre o total do mês (o da grade); com filtro
+     ligado eles somem e a barra volta a ser só das notas achadas */
+  const especiaisVis = $derived(nivel === 'mes' && !filtrando ? dados?.especiais || [] : []);
+  const baseBarra = $derived(especiaisVis.length && dados?.totalMes > 0 ? dados.totalMes : somaVis);
+  const pctDe = (g) => (baseBarra > 0 ? (g.soma / baseBarra) * 100 : 0);
   const pctTxt = (g) => pctDe(g).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
   /* A categoria abre pelo clique; com filtro ligado, abre sozinha para a nota não ficar escondida */
   let abertas = $state({ ...(dados?.abertas || {}) });
@@ -282,6 +286,40 @@
         >
       </button>
       {#if estaAberta(g)}{@render linhas(g)}{/if}
+    </div>
+  {/each}
+{/snippet}
+
+{#snippet especiais()}
+  {#each especiaisVis as g}
+    {@const parte = { soma: g.conta }}
+    <div class="arq-grupo arq-cat arq-cat-{g.tipo}">
+      <button type="button" class="arq-cat-hd" aria-expanded={estaAberta(g)} onclick={() => alternar(g)}>
+        <span class="arq-cat-nome">{g.nome}<span class="arq-cat-qtd">{g.qtdTxt}</span></span>
+        <span class="arq-cat-val {g.conta > 0 ? '' : 'arq-off'}">{brl(g.valor)}</span>
+        <span class="arq-abrir">{estaAberta(g) ? 'Fechar ▲' : 'Abrir ▼'}</span>
+        <span class="arq-medida"
+          ><span class="arq-trilho"
+            >{#if g.conta > 0}<span class="arq-barra" style="width:{Math.max(pctDe(parte), 1)}%"></span>{/if}</span
+          ><span class="arq-pct">{g.conta > 0 ? pctTxt(parte) : '—'}</span></span
+        >
+      </button>
+      {#if estaAberta(g)}
+        {#if g.tipo === 'folha'}
+          {#each g.folha as l}
+            <button type="button" class="arq-lin-abrir arq-folha-lin" onclick={onAbrirFolhaValores}>
+              <span class="arq-folha-lin-txt"><b>{l.nome}</b><small>{l.dataTxt}</small></span>
+              <span class="arq-folha-lin-val">{brl(l.valor)}</span>
+            </button>
+          {:else}
+            <button type="button" class="arq-lin-abrir arq-folha-lin" onclick={onAbrirFolhaValores}
+              ><span class="arq-folha-lin-txt"><b>Ver as linhas da folha</b></span></button
+            >
+          {/each}
+        {:else}
+          {@render linhas(g)}
+        {/if}
+      {/if}
     </div>
   {/each}
 {/snippet}
@@ -623,7 +661,9 @@
         {/if}
       </div>
     {:else}
-      <div class="db-card" style="text-align:center;color:var(--text2)">Nenhuma nota neste mês.</div>
+      {#if !especiaisVis.length}<div class="db-card" style="text-align:center;color:var(--text2)">
+          Nenhuma nota neste mês.
+        </div>{/if}
       {#if dados.temZip}
         <!-- build 693: mês só com notas extras baixa o ZIP (os arquivos ficam na subpasta "Notas extras") -->
         <button
@@ -636,5 +676,6 @@
     {/if}
     {#if filtrando}<div class="arq-alvo-notas" bind:this={alvoNotas}>{@render achados()}</div>{/if}
     {#if dados.recolher}{@render categorias(gruposVis)}{:else}{@render lista(gruposVis)}{/if}
+    {@render especiais()}
   </div>
 {/if}

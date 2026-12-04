@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS" />
-    <link rel="manifest" href="manifest.json?v=695" />
+    <link rel="manifest" href="manifest.json?v=696" />
     <link rel="apple-touch-icon" href="icon-192.png?v=160" />
     <link rel="icon" type="image/png" href="icon-192.png?v=160" />
     <title>PETERMANN - DESPESAS</title>
@@ -9800,6 +9800,29 @@
       button.arq-lin-abrir:active {
         background: rgba(201, 234, 98, 0.16);
       }
+      /* build 696: linhas do cartão "💼 FOLHA DE PAGAMENTO" no mês do Faturamento (descrição e data | valor) */
+      .arq-folha-lin {
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr) auto;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 0;
+      }
+      .arq-folha-lin-txt {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .arq-folha-lin-txt small {
+        color: rgba(234, 247, 238, 0.75);
+      }
+      .arq-folha-lin-val {
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      .arq-cat-val.arq-off {
+        opacity: 0.6;
+      }
       @media (hover: hover) {
         button.arq-lin-abrir:hover {
           background: rgba(201, 234, 98, 0.16);
@@ -12393,7 +12416,7 @@
         <header id="app-header">
           <img
             class="hdr-banner"
-            src="topo.png?v=695"
+            src="topo.png?v=696"
             alt="Petermann &amp; Morais — Serviços Agronômicos"
             onclick="switchView('inicio')"
           />
@@ -13807,51 +13830,51 @@
     <script defer src="js/vendor/jsQR-1.4.0.js"></script>
     <!-- 27/11/2026: era da CDN e, com sinal fraco, segurava a abertura do app (os scripts seguintes esperam este) -->
     <!-- Tesseract, Quagga e SheetJS sao carregados sob demanda (lazy) p/ nao travar a abertura -->
-    <script defer src="js/api.js?v=695"></script>
-    <script defer src="js/db.js?v=695"></script>
-    <script defer src="js/nfce.js?v=695"></script>
-    <script defer src="js/sefaz.js?v=695"></script>
-    <script defer src="js/brasilapi.js?v=695"></script>
-    <script defer src="js/ocr.js?v=695"></script>
-    <script defer src="js/scanner.js?v=695"></script>
-    <script defer src="js/foto-branca.js?v=695"></script>
-    <script defer src="js/recorte.js?v=695"></script>
-    <script defer src="js/editor-foto.js?v=695"></script>
-    <script defer src="js/lote-notas.js?v=695"></script>
-    <script defer src="js/excel.js?v=695"></script>
-    <script defer src="js/custo-folha.js?v=695"></script>
-    <script defer src="js/fat-ajuste.js?v=695"></script>
-    <script defer src="js/gestor.js?v=695"></script>
-    <script defer src="js/frota.js?v=695"></script>
-    <script defer src="js/frota-painel.js?v=695"></script>
-    <script defer src="js/frota-planilha.js?v=695"></script>
-    <script defer src="js/ponto.js?v=695"></script>
-    <script defer src="js/campo.js?v=695"></script>
-    <script defer src="js/rastreio.js?v=695"></script>
-    <script defer src="js/repasses-equipe.js?v=695"></script>
-    <script defer src="js/fechamento.js?v=695"></script>
-    <script defer src="js/revisao.js?v=695"></script>
-    <script defer src="js/dominio.js?v=695"></script>
-    <script defer src="js/busca.js?v=695"></script>
-    <script defer src="js/gdrive.js?v=695"></script>
+    <script defer src="js/api.js?v=696"></script>
+    <script defer src="js/db.js?v=696"></script>
+    <script defer src="js/nfce.js?v=696"></script>
+    <script defer src="js/sefaz.js?v=696"></script>
+    <script defer src="js/brasilapi.js?v=696"></script>
+    <script defer src="js/ocr.js?v=696"></script>
+    <script defer src="js/scanner.js?v=696"></script>
+    <script defer src="js/foto-branca.js?v=696"></script>
+    <script defer src="js/recorte.js?v=696"></script>
+    <script defer src="js/editor-foto.js?v=696"></script>
+    <script defer src="js/lote-notas.js?v=696"></script>
+    <script defer src="js/excel.js?v=696"></script>
+    <script defer src="js/custo-folha.js?v=696"></script>
+    <script defer src="js/fat-ajuste.js?v=696"></script>
+    <script defer src="js/gestor.js?v=696"></script>
+    <script defer src="js/frota.js?v=696"></script>
+    <script defer src="js/frota-painel.js?v=696"></script>
+    <script defer src="js/frota-planilha.js?v=696"></script>
+    <script defer src="js/ponto.js?v=696"></script>
+    <script defer src="js/campo.js?v=696"></script>
+    <script defer src="js/rastreio.js?v=696"></script>
+    <script defer src="js/repasses-equipe.js?v=696"></script>
+    <script defer src="js/fechamento.js?v=696"></script>
+    <script defer src="js/revisao.js?v=696"></script>
+    <script defer src="js/dominio.js?v=696"></script>
+    <script defer src="js/busca.js?v=696"></script>
+    <script defer src="js/gdrive.js?v=696"></script>
     <!-- 26/09/2026: primeira tela migrada pra componente (Svelte) — Como usar o app -->
-    <script defer src="js/svelte-ajuda.js?v=695"></script>
+    <script defer src="js/svelte-ajuda.js?v=696"></script>
     <!-- 27/09/2026: segunda tela migrada — Histórico -->
-    <script defer src="js/svelte-historico.js?v=695"></script>
+    <script defer src="js/svelte-historico.js?v=696"></script>
     <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-    <script defer src="js/svelte-arquivos.js?v=695"></script>
+    <script defer src="js/svelte-arquivos.js?v=696"></script>
     <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-    <script defer src="js/svelte-perfil.js?v=695"></script>
+    <script defer src="js/svelte-perfil.js?v=696"></script>
     <!-- 13/11/2026: Petermann Documentos -->
-    <script defer src="js/svelte-documentos.js?v=695"></script>
-    <script defer src="js/app.js?v=695"></script>
-    <script defer src="js/instalar.js?v=695"></script>
+    <script defer src="js/svelte-documentos.js?v=696"></script>
+    <script defer src="js/app.js?v=696"></script>
+    <script defer src="js/instalar.js?v=696"></script>
 
     <!-- Service Worker — com auto-atualização -->
     <script>
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker
-          .register('sw.js?v=695')
+          .register('sw.js?v=696')
           .then((reg) => {
             // procura atualização assim que carrega e quando volta o foco
             reg.update().catch(() => {});

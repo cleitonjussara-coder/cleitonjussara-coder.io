@@ -455,6 +455,10 @@ async function renderMes(s) {
       )
     : '';
   const comAnexo = ns.filter((n) => n.foto_path).length;
+  /* build 696 (pedido do Paulo, 04/12/2026): folha e notas extras do mês viram cartões na lista de categorias, no formato
+     dos outros (valor, barra, Abrir ▼). A barra passa a ser sobre o total do mês, o mesmo da grade. */
+  const especiais = colab.faturamento ? await cartoesEspeciais(doMes) : [];
+  if (s !== seq) return;
 
   const mm = String(mes).padStart(2, '0');
   const padrao = {
@@ -509,11 +513,59 @@ async function renderMes(s) {
     podeExcluir: !!colab.faturamento && !!dep.podeExcluir?.(),
     mes, // sem isto o botão do mês baixava o ano inteiro (22/10/2026)
     grupos,
+    especiais,
+    totalMes: especiais.length && doMes ? Number(doMes.total) || 0 : 0, // base da barra quando há folha ou extras
     filtro: filtroMes || padrao,
     filtroPadrao: padrao,
     dataMin: padrao.de,
     dataMax: padrao.ate,
   });
+}
+
+/* Cartões "💼 FOLHA DE PAGAMENTO" e "⭐ NOTAS EXTRAS" do mês (build 696). Os valores são os do resumo do servidor (os da
+   grade); as linhas da folha vêm de GET /folha e, sem resposta, o cartão mostra só o total. Extra marcada "fora" fica na
+   lista e não soma, como nas categorias. Com a chave desligada, o cartão das extras mostra o valor sem barra. */
+async function cartoesEspeciais(doMes) {
+  const out = [];
+  const folhaMes = Number(doMes?.folha) || 0;
+  if (folhaMes > 0) {
+    let linhas = null;
+    try {
+      const r = await dep.sb.folhaLancamentos.ano(ano);
+      linhas = (r?.lancamentos || []).filter((l) => Number(l.mes) === mes);
+    } catch {
+      /* sem as linhas, o cartão mostra só o total */
+    }
+    out.push({
+      nome: '💼 FOLHA DE PAGAMENTO',
+      tipo: 'folha',
+      valor: folhaMes,
+      conta: folhaMes,
+      qtdTxt: linhas?.length ? `${linhas.length} lançamento${linhas.length === 1 ? '' : 's'}` : 'folha do mês',
+      folha: (linhas || []).map((l) => ({
+        id: l.id,
+        nome: l.descricao || 'Folha',
+        dataTxt: l.data_pagamento ? `pago em ${dep.fmtData(l.data_pagamento)}` : 'sem data de pagamento',
+        valor: Number(l.valor) || 0,
+      })),
+      itens: [],
+    });
+  }
+  const notasExtras = (lista?.notas || []).filter((n) => n.extra);
+  if (notasExtras.length) {
+    const itens = agrupar(notasExtras).flatMap((g) => g.itens);
+    const on = extrasOn();
+    const valor = extrasDe(doMes).total || itens.reduce((t, n) => t + n.conta, 0);
+    out.push({
+      nome: '⭐ NOTAS EXTRAS',
+      tipo: 'extras',
+      valor,
+      conta: on ? valor : 0,
+      qtdTxt: `${itens.length} nota${itens.length === 1 ? '' : 's'}${on ? '' : ' · não somam (chave desligada)'}`,
+      itens,
+    });
+  }
+  return out;
 }
 
 function limparBuscas() {
