@@ -3,8 +3,11 @@
 Simulação no computador, com o banco de **dados fictícios** (8 contas `@exemplo.test`), API e app locais
 (`api-local` + `app-8080`). Nada foi feito em produção nem com dados da equipe. Nada foi publicado.
 
-Branch `claude/quirky-swanson-0f203c`, commit `1bb5cd4` (build 697): 3 defeitos corrigidos e o pré-commit consertado,
-com testes. **Falta o seu "sim" para publicar.**
+Commit `1bb5cd4` (build 697): 3 defeitos corrigidos e o pré-commit consertado, com testes. **Publicado em 04/12/2026
+(homologação e produção, só o app) com o seu "sim"; `main` no GitHub em `a707877`.**
+
+Depois, a seu pedido, **simulações repetidas** das melhorias de desempenho (seção 5): protótipos na branch
+`claude/simulacoes-desempenho`, com resultado provado igual ao de hoje. **Não publicados.**
 
 ## 1. Resumo
 
@@ -29,7 +32,7 @@ verdade, iPhone real e o envio em segundo plano (Background Sync), que vem desli
 Tipos: **E** = erro · **D** = desempenho · **A** = automação · **R** = risco com o tempo.
 Esforço: P = pequeno, M = médio.
 
-### Corrigido nesta branch (build 697), aguardando publicação
+### Corrigido no build 697 (em produção desde 04/12/2026)
 
 | # | Tipo | O quê | Prova |
 |---|---|---|---|
@@ -108,3 +111,93 @@ registrada (01/10/2026) era banco 0,5 MB e fotos 33,7 MB.
    no mesmo commit `bde6adc` e sem alterações: o `vendor` da worktree só terminou de instalar depois.
 4. Hipótese descartada: suspeitei que, num aparelho compartilhado, a segunda conta herdasse a marca de sincronização da
    primeira e não recebesse as notas antigas. A Eva entrou depois da Ana e recebeu as 23 notas. Não é defeito.
+
+## 5. Simulações repetidas das melhorias (04/12/2026, à tarde)
+
+Pedido do Cleiton: "várias simulações e testes simulados para ter precisão das melhorias". Cada número abaixo é a
+**mediana de 15 repetições** (10 na abertura em 3G), com mínimo e máximo, medidos com a máquina sem outra tarefa.
+Os bancos são cópias descartáveis do fictício, geradas com semente fixa (`scripts/simulacao/`, ver o LEIA-ME):
+
+| Volume | Pessoas | Notas por mês | Notas guardadas |
+|---|---|---|---|
+| Fictício | 5 | ~70 | 118 |
+| Outubro/2026 (volume real do mês) | 26 | 650 | 7.800 (1 ano) / 15.600 (2 anos) |
+| Safra (~80 pessoas) | 80 | 2.000 | 24.000 (1 ano) / 48.000 (2 anos) |
+
+Tempos do **servidor** nesta máquina; a Locaweb é mais lenta, então os valores absolutos lá serão maiores. A proporção
+entre antes e depois é a medida confiável. Bytes = JSON sem compressão.
+
+### 5.1 Resumo do fechamento (item 5): protótipo pronto, 29× a 76× mais rápido
+
+`DuplicataNota::acharVarias()` busca as candidatas do mês inteiro em poucas consultas e aplica **as mesmas regras**
+(o código de comparação é o mesmo, compartilhado com `achar()`).
+
+| Volume | Antes (mediana · mín–máx) | Depois | Consultas | Ganho |
+|---|---|---|---|---|
+| Fictício | 39 ms · 35–54 | 25 ms · 24–26 | 78 → 7 | 1,6× |
+| Outubro/2026 | **5,7 s** · 5,0–8,6 | **0,20 s** · 0,19–0,30 | 655 → 8 | **29×** |
+| Safra | **54,8 s** · 50,6–65,7 | **0,72 s** · 0,64–0,88 | 2.005 → 10 | **76×** |
+
+**Resultado igual, provado três vezes:**
+1. A resposta inteira do resumo tem o **mesmo md5** antes e depois, nos 3 volumes.
+2. `achar()` nota a nota e `acharVarias()` devolvem a mesma nota e o mesmo motivo em **31.918 de 31.918** notas
+   (118 + 7.800 + 24.000; 1.292 duplicatas achadas).
+3. Teste `DuplicataLoteTest`, que cobre cada regra (chave, NFS-e, número com zeros, dia + valor, número diferente
+   separa, pedágio em outro dia, fornecedor diferente, outro mês, lixeira) e limita o resumo a menos de 20 consultas.
+
+Descoberta: o custo de hoje cresce com o mês **e** com tudo o que já está guardado, porque cada consulta varre a tabela
+de notas inteira. Com 650 notas por mês, o mesmo mês levava 0,67 s com 800 notas no banco e 5,7 s com 7.800. Ou seja,
+**piora sozinho a cada ano**. Na safra (55 s) passaria do tempo-limite do PHP e o resumo não abriria.
+
+### 5.2 Equipe (item 6): protótipo pronto, −32% a −54% no tempo e −28% a −40% nos dados
+
+A Equipe baixa o ano aberto e, ao mesmo tempo, o histórico de todos os anos, que repete o ano aberto. Agora o
+histórico vem **sem o ano aberto** (`sem_ano=`, filtro novo em `/notas` e `/repasses`) e o app junta com o ano que já
+baixou. Se o app novo falar com a API antiga, ele descarta o ano repetido: nada é somado duas vezes.
+
+| Volume e ano aberto | Antes | Depois | Dados por abertura |
+|---|---|---|---|
+| Outubro/2026, 2026 | 2,9 s · 2,3–5,8 | **1,3 s** · 1,2–2,1 (−54%) | 5,4 → 3,2 MB (−40%) |
+| Safra, 2026 | 7,7 s · 7,3–8,5 | **3,9 s** · 3,8–4,2 (−49%) | 16,5 → 9,9 MB (−40%) |
+| Outubro, em 2027 (2 anos) | 2,8 s · 2,6–4,0 | **1,8 s** · 1,7–2,0 (−34%) | 7,5 → 5,4 MB (−28%) |
+| Safra, em 2027 (2 anos) | 8,1 s · 7,8–10,9 | **5,5 s** · 5,3–7,8 (−32%) | 23,0 → 16,5 MB (−28%) |
+
+**Resultado igual:** o histórico montado tem os **mesmos registros com os mesmos valores** em todos os casos (até 48.000
+notas e 3.840 repasses), inclusive ao olhar 2026 com 2027 já existindo (`equivalencia-equipe.php`). Testes:
+`testar-equipe-historico.js` (roda o trecho real do `gestor.js`, com API nova e antiga) e `ListaSemAnoTest`.
+
+O ganho cai com os anos porque os anos anteriores continuam vindo inteiros. O passo seguinte, que ainda **não** foi
+feito, é o servidor mandar o saldo anterior já somado por pessoa: aí o histórico sai quase todo.
+
+### 5.3 Primeira abertura do app (item 7): medido, protótipo ainda não feito
+
+Servidor local com compressão e rede de 3G simulada (200 KB/s, 300 ms por arquivo), sem cache e sem service worker,
+10 aberturas de cada, alternadas:
+
+| | Arquivos | Até a tela de login pronta (mediana · mín–máx) |
+|---|---|---|
+| Hoje | 38 | **7,7 s** · 6,6–8,0 |
+| Sem os 13 arquivos que a abertura não usa | 27 | **5,2 s** · 4,6–5,2 (−33%) |
+
+Os 13: Ajuda, jsQR, Documentos, Excel, `gestor.js`, Fechamento, Custo da folha, Ajuste do faturamento, Repasses da
+equipe, Rastreio, Revisão, Painel e Planilha da Frota (cerca de 290 KB comprimidos). Isso é o **teto** do ganho: no
+app real esses arquivos teriam de carregar quando a pessoa abre a tela correspondente, com uma espera curta só nessa
+hora. Implementar mexe na abertura de várias telas, por isso vem depois e com teste em celular.
+
+### 5.4 Login da gestão (item 8): medido
+
+Conjunto de chamadas do primeiro login da gestão num aparelho novo (o ano inteiro da equipe e o histórico):
+
+| Volume | Tempo no servidor | Dados |
+|---|---|---|
+| Fictício | 44 ms | 0,1 MB |
+| Outubro/2026 | 2,8 s · 2,7–3,3 | 8,5 MB |
+| Safra | 9,9 s · 8,7–12,8 | 26,0 MB |
+
+Sem protótipo ainda. A ideia é um `/inicio` que devolva só os números do topo, deixando o ano inteiro para depois.
+
+### 5.5 Situação dos protótipos
+
+Branch `claude/simulacoes-desempenho`, commit `2c54e3f`, **sem número de build e sem publicar**. A API e o app mudam
+juntos (`gestor.js`), mas o app novo funciona com a API antiga. Testes: 107 do PHPUnit ligados a duplicata, fechamento,
+notas e repasses, mais os 3 novos; 50/50 do app; lint limpo.
