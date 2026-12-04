@@ -93,6 +93,7 @@ async function montar() {
     var DB = { setMeta: async () => {}, getMeta: async () => null };
     var sb = { hojeDoServidor: () => '2026-10-31', frota: { anual: async ano => { __anos.push(ano); return JSON.parse(JSON.stringify(__anual)); } } };
     var Excel = { exportarFrotaPlanilha: async (a, p, o) => { __exp.push({ p: p.map(x => x.user_id), o }); return p.length; } };
+    var _excel = async () => Excel; // 04/12/2026: no app o Excel carrega na hora (carregarModulo)
   `);
   w.eval(fonte);
   await w.FrotaPlanilha.montar(w.document.getElementById('fq-corpo'));

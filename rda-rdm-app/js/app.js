@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 698;
+const APP_BUILD = 699;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1485,6 +1485,31 @@ function _ensureJsQR() {
     );
   }
   return _jsqrPromise;
+}
+
+/* Abertura mais rápida (04/12/2026, simulações em 3G): Ajuda, Documentos, Excel e Painel/Planilha da Frota (e o jsQR,
+   que já vinha por _ensureJsQR) saíram da abertura e carregam quando a pessoa abre a tela ou baixa a planilha. O
+   service worker continua guardando todos eles, então funcionam sem internet como antes. Uma tentativa por vez; se
+   falhar (sem rede e sem cópia guardada), a próxima chamada tenta de novo. */
+const _modulosCarregando = {};
+function carregarModulo(arquivo, nome) {
+  if (window[nome]) return Promise.resolve(window[nome]);
+  if (!_modulosCarregando[arquivo]) {
+    _modulosCarregando[arquivo] = _loadScript(`js/${arquivo}.js?v=${APP_BUILD}`, `Falha ao carregar ${arquivo}`)
+      .then(() => {
+        if (!window[nome]) throw new Error(`${arquivo} carregou sem ${nome}`);
+        return window[nome];
+      })
+      .catch((e) => {
+        delete _modulosCarregando[arquivo];
+        throw e;
+      });
+  }
+  return _modulosCarregando[arquivo];
+}
+/* Excel: só na hora de gerar a planilha (era carregado na abertura para todo mundo) */
+function _excel() {
+  return carregarModulo('excel', 'Excel');
 }
 
 /* ZXing em WebAssembly (05/11/2026): o iPhone não tem BarcodeDetector e ficava só com o jsQR, que gasta ~300 ms por quadro
@@ -8736,13 +8761,29 @@ function renderDocumentos() {
     switchView('inicio');
     return;
   }
+  /* 04/12/2026: Documentos carrega na primeira vez que a tela abre (não mais na abertura do app) */
+  if (!window.SvelteDocumentos && renderDocumentos._estado !== 'falhou') {
+    if (renderDocumentos._estado !== 'carregando') {
+      renderDocumentos._estado = 'carregando';
+      carregarModulo('svelte-documentos', 'SvelteDocumentos')
+        .then(
+          () => (renderDocumentos._estado = null),
+          () => (renderDocumentos._estado = 'falhou')
+        )
+        .then(() => {
+          if (viewAtual === 'documentos') renderDocumentos();
+        });
+    }
+    el.innerHTML = '<div class="loading-state"><div class="spin"></div><p>Carregando documentos…</p></div>';
+    return;
+  }
   el.innerHTML = '';
   /* script do módulo não carregou (rede ruim, cache velho): avisa em vez de deixar a tela em branco */
   if (!window.SvelteDocumentos) {
     el.innerHTML = `<div class="empty-state">
       <div class="empty-icon">📄</div>
       <p>Não foi possível abrir Documentos. Tente de novo.</p>
-      <button class="btn btn-primary" onclick="renderDocumentos()">Tentar de novo</button>
+      <button class="btn btn-primary" onclick="renderDocumentos._estado = null; renderDocumentos()">Tentar de novo</button>
     </div>`;
     return;
   }
@@ -16704,7 +16745,14 @@ async function compartilharFotoViewer() {
    uma ponte fina para window.SvelteAjuda (js/svelte-ajuda.js); o resto do
    app nem percebe a troca, chama do mesmo jeito de sempre. */
 function abrirAjuda(opcoes = {}) {
-  window.SvelteAjuda?.montar($('ajuda-mount'), {
+  /* 04/12/2026: a Ajuda carrega na primeira vez que é aberta (não mais na abertura do app) */
+  if (!window.SvelteAjuda) {
+    carregarModulo('svelte-ajuda', 'SvelteAjuda')
+      .then(() => abrirAjuda(opcoes))
+      .catch(() => toast('Não foi possível abrir a ajuda agora. Confira a internet e tente de novo.', 'err'));
+    return;
+  }
+  window.SvelteAjuda.montar($('ajuda-mount'), {
     vejoEquipe: _ehGestorOuAdmin(),
     ehContador: _ehContabilidade(),
     veFrota: _veFrota(),
@@ -17366,7 +17414,7 @@ async function exportCSV() {
       onde: 'neste arquivo',
       saldo: false,
     });
-    await Excel.exportarCSV(filMes, filAno, doRelatorio, repasses, user, avisos);
+    await (await _excel()).exportarCSV(filMes, filAno, doRelatorio, repasses, user, avisos);
   } catch (e) {
     toast(e.message, 'err');
   } finally {
@@ -17384,7 +17432,7 @@ async function exportExcel() {
       sb && navigator.onLine && window.Gestor?.aberturaAnual
         ? await Gestor.aberturaAnual(sb, user.id, filAno, fora).catch(() => null)
         : null;
-    await Excel.exportarAnual(filAno, doRelatorio, repasses, user, abertura, avisos);
+    await (await _excel()).exportarAnual(filAno, doRelatorio, repasses, user, abertura, avisos);
     if (!abertura) toast('Planilha gerada — sem o saldo de anos anteriores (histórico indisponível)');
   } catch (e) {
     toast(e.message, 'err');

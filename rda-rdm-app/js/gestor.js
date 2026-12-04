@@ -3105,7 +3105,7 @@ Dá para desmarcar uma por uma depois.`,
       const avisos = window.Fechamento
         ? Fechamento.avisos(aguardando, { ano: a, mes: m, ids: ids.length ? ids : null, onde: 'neste relatório' })
         : [];
-      await Excel.exportarEquipe(notas, repasses, collabs, m, a, currentUser.nome, anterior, cv, avisos);
+      await (await _excel()).exportarEquipe(notas, repasses, collabs, m, a, currentUser.nome, anterior, cv, avisos);
       toast(
         anterior
           ? 'Planilha gerada 📗'

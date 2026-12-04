@@ -1618,7 +1618,7 @@ window.Campo = (() => {
     ].join(' · ');
     setLoading(true, 'Gerando a planilha…');
     try {
-      await Excel.exportarCampo(vis, filMes, filAno, agregar(vis), filtro);
+      await (await _excel()).exportarCampo(vis, filMes, filAno, agregar(vis), filtro);
       toast('Planilha gerada 📗');
     } catch (e) {
       toast('Planilha: ' + e.message, 'err');

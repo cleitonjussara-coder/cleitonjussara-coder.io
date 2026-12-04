@@ -87,6 +87,7 @@ function montar({ aguardando = [], online = true, guardada = [], falhaServidor =
   );
   w.eval(fonte('fechamento.js'));
   w.eval(fonte('excel.js'));
+  w.eval('var _excel = async () => window.Excel;'); // 04/12/2026: no app o Excel carrega na hora (carregarModulo)
   {
     const app = fonte('app.js');
     w.eval(

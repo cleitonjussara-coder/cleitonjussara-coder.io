@@ -542,7 +542,7 @@ window.Ponto = (() => {
     }
     setLoading(true, 'Gerando a planilha…');
     try {
-      await Excel.exportarPonto(resumo, feriados);
+      await (await _excel()).exportarPonto(resumo, feriados);
       toast('Planilha gerada 📗');
     } catch (e) {
       toast('Planilha: ' + e.message, 'err');
@@ -557,7 +557,7 @@ window.Ponto = (() => {
     }
     setLoading(true);
     try {
-      await Excel.exportarPontoCSV(resumo);
+      await (await _excel()).exportarPontoCSV(resumo);
     } catch (e) {
       toast('CSV: ' + e.message, 'err');
     } finally {

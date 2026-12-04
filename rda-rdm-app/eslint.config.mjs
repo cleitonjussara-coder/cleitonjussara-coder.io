@@ -18,6 +18,8 @@ const doApp = [
   'fmtData',
   '_carregarMiniaturas',
   '_comprimirImagem',
+  'carregarModulo', // 04/12/2026: arquivos que saíram da abertura do app
+  '_excel',
   '_ehGestorOuAdmin',
   '_registraCampo',
   '_imagemParaIa',

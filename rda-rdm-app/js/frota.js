@@ -416,16 +416,29 @@ window.Frota = (() => {
       c.innerHTML = _veiculosHTML();
       return;
     }
-    if (_aba === 'plan') {
+    /* 04/12/2026: Painel e Planilha carregam na primeira vez que a aba abre (não mais na abertura do app) */
+    const aba = _aba;
+    const [arquivo, nome] = aba === 'plan' ? ['frota-planilha', 'FrotaPlanilha'] : ['frota-painel', 'FrotaPainel'];
+    if (!window[nome]) {
+      c.innerHTML = '<div class="loading-state"><div class="spin"></div><p>Carregando…</p></div>';
+      try {
+        await carregarModulo(arquivo, nome);
+      } catch (_) {
+        /* cai no aviso abaixo */
+      }
+      if (_aba !== aba || $('fq-corpo') !== c) return; // trocou de aba ou de tela enquanto carregava
+    }
+    if (aba === 'plan') {
       if (!window.FrotaPlanilha) {
-        c.innerHTML = '<div class="ini-dica">Atualize o app (feche e abra de novo) para ver a planilha.</div>';
+        c.innerHTML =
+          '<div class="ini-dica">Não foi possível abrir a planilha agora. Confira a internet e toque na aba de novo.</div>';
         return;
       }
       return window.FrotaPlanilha.montar(c);
     }
     if (!window.FrotaPainel) {
       c.innerHTML =
-        '<div class="ini-dica">Atualize o app (feche e abra de novo) para ver o painel e o histórico.</div>';
+        '<div class="ini-dica">Não foi possível abrir o painel agora. Confira a internet e toque na aba de novo.</div>';
       return;
     }
     return _aba === 'hist' ? window.FrotaPainel.historico(c) : window.FrotaPainel.painel(c);
@@ -451,7 +464,7 @@ window.Frota = (() => {
           </div>
           ${v.ultimo_odometro != null ? `<div class="nota-body"><div class="nota-obs">Última leitura: <b>${kmFmt(v.ultimo_odometro)} km</b> em ${fmtData(v.ultima_data)}</div></div>` : ''}
           <div class="nota-foot">
-            <button class="btn btn-outline btn-sm" data-id="${_at(v.id)}" onclick="FrotaPainel.verHistorico({veiculo_id:this.dataset.id})">🕓 Histórico</button>
+            <button class="btn btn-outline btn-sm" data-id="${_at(v.id)}" onclick="const id=this.dataset.id; carregarModulo('frota-painel','FrotaPainel').then((P) => P.verHistorico({veiculo_id:id})).catch(() => toast('Não foi possível abrir o histórico agora.', 'err'))">🕓 Histórico</button>
             ${v.ativo === false ? '' : `<button class="btn btn-primary btn-sm" data-id="${_at(v.id)}" onclick="Frota.abrirForm(null, this.dataset.id)">＋ KM</button>`}
             <div class="nota-actions"><button class="btn-icon-sm" data-id="${_at(v.id)}" onclick="Frota.abrirFormVeiculo(this.dataset.id)" title="Editar" ${_offline ? 'disabled' : ''}>✏️</button></div>
           </div>
@@ -479,7 +492,7 @@ window.Frota = (() => {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else await Excel.exportarFrota(anual);
+      } else await (await _excel()).exportarFrota(anual);
       toast('Planilha gerada 📗');
     } catch (e) {
       toast('Planilha: ' + e.message, 'err');
@@ -494,7 +507,7 @@ window.Frota = (() => {
     }
     setLoading(true);
     try {
-      await Excel.exportarFrotaCSV(anual, filMes);
+      await (await _excel()).exportarFrotaCSV(anual, filMes);
     } catch (e) {
       toast('CSV: ' + e.message, 'err');
     } finally {

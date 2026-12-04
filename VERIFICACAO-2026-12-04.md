@@ -169,7 +169,23 @@ notas e 3.840 repasses), inclusive ao olhar 2026 com 2027 já existindo (`equiva
 O ganho cai com os anos porque os anos anteriores continuam vindo inteiros. O passo seguinte, que ainda **não** foi
 feito, é o servidor mandar o saldo anterior já somado por pessoa: aí o histórico sai quase todo.
 
-### 5.3 Primeira abertura do app (item 7): medido, protótipo ainda não feito
+### 5.3 Primeira abertura do app (item 7): feito no build 699, −20% medido
+
+**Resultado do build 699** (mesma rede de 3G simulado, 10 aberturas de cada, alternadas com o 698 exportado do git):
+
+| | Scripts na abertura | JS baixado (comprimido) | Até a tela de login pronta (mediana · mín–máx) |
+|---|---|---|---|
+| Build 698 | 35 | 749 KB | **6,9 s** · 6,5–8,4 |
+| Build 699 | 29 | 561 KB | **5,6 s** · 5,1–6,4 (−1,4 s, **−20%**) |
+
+Saíram da abertura e carregam quando a tela precisa: Ajuda, jsQR (leitor de QR), Documentos, Excel e Painel/Planilha da
+Frota. O service worker continua guardando todos (sem internet funciona como antes). Ficaram na abertura o `gestor.js`
+(o Painel de todos usa funções dele) e os módulos pequenos só da gestão (Fechamento, Revisão, Rastreio etc., ~36 KB),
+que têm muitos pontos de uso e risco alto para pouco ganho. Conferido na tela com colaboradora, gestora e contador:
+Ajuda, Documentos, todas as abas da Frota, botão Histórico dos veículos, Excel anual e da equipe, leitor de QR, sem erro
+no console. Teste `testar-abertura-modulos.js`.
+
+**Medição anterior (o teto, com os 13 arquivos fora):**
 
 Servidor local com compressão e rede de 3G simulada (200 KB/s, 300 ms por arquivo), sem cache e sem service worker,
 10 aberturas de cada, alternadas:

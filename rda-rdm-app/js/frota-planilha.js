@@ -460,7 +460,7 @@ window.FrotaPlanilha = (() => {
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         toast('Planilha gerada 📗');
       } else {
-        const n = await Excel.exportarFrotaPlanilha(S.anual, alvo, { mes: S.mes, separado });
+        const n = await (await _excel()).exportarFrotaPlanilha(S.anual, alvo, { mes: S.mes, separado });
         toast(separado ? `${n} planilhas geradas 📗` : 'Planilha gerada 📗');
       }
     } catch (e) {
