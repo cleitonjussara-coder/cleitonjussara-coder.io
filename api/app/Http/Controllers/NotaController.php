@@ -57,6 +57,10 @@ class NotaController extends Controller
         if ($r->filled('ano')) {
             $q->where('ano', (int) $r->query('ano'));
         }
+        /* 04/12/2026 (simulações): todos os anos MENOS um — a Equipe já tem o ano aberto e baixava ele duas vezes */
+        if ($r->filled('sem_ano')) {
+            $q->where('ano', '<>', (int) $r->query('sem_ano'));
+        }
         if ($r->filled('mes')) {
             $q->where('mes', (int) $r->query('mes'));
         }

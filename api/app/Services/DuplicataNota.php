@@ -42,23 +42,7 @@ class DuplicataNota
      */
     public function achar(array $d, ?string $ignoreId = null): ?array
     {
-        $chave = preg_replace('/\D/', '', (string) ($d['chave'] ?? ''));
-        $chave = strlen($chave) === 44 ? $chave : '';
-        $qrUrl = trim((string) ($d['qr_url'] ?? ''));
-        $cand = [
-            'tipo' => $d['tipo'] ?? null,
-            'cnpj' => self::cnpjValido($d['cnpj'] ?? null),
-            'razao' => self::razaoNormalizada($d['razao_social'] ?? null),
-            'numero' => self::numeroDe($d['numero'] ?? null, $d['chave'] ?? null),
-            'serie' => trim((string) ($d['serie'] ?? '')),
-            'centavos' => isset($d['valor']) && is_numeric($d['valor']) ? (int) round(((float) $d['valor']) * 100) : 0,
-            'data' => $d['data'] ?? null,
-            'subtipo' => $d['subtipo'] ?? null,
-            'hora' => self::horaMinuto($d['hora'] ?? null),
-            'placa' => self::placaNormalizada($d['placa'] ?? null),
-            /* dono da nota candidata; vazio = não informado ou Faturamento sem colaborador (aí não separa nada) */
-            'dono' => trim((string) ($d['user_id'] ?? '')),
-        ];
+        [$chave, $qrUrl, $cand] = $this->normalizar($d);
 
         /* Candidatas: tudo que casa por chave, link da NFS-e, número ou dia+valor. O resto (fornecedor, série, grupo)
            é conferido em PHP, com a mesma lógica do app, em cima de um conjunto pequeno. */
@@ -80,9 +64,134 @@ class DuplicataNota
                 }
             });
 
+        return $this->escolher($q->orderBy('created_at')->limit(200)->get(), $chave, $qrUrl, $cand);
+    }
+
+    /**
+     * O mesmo que achar() para cada nota de uma lista, com poucas consultas (04/12/2026, verificação: o resumo do
+     * fechamento chamava achar() nota a nota — 663 consultas com 657 notas no mês). As candidatas do lote inteiro vêm
+     * de uma consulta por critério (em blocos de 500 valores, pelo limite de parâmetros do SQLite antigo da Locaweb) e
+     * cada nota é conferida em PHP pelas mesmas regras, na mesma ordem (created_at) e com o mesmo teto de 200.
+     *
+     * @param  iterable<Nota>  $notas
+     * @return array<string, array{0: Nota, 1: string}|null> id da nota → [nota que já existe, motivo] ou null
+     */
+    public function acharVarias(iterable $notas): array
+    {
+        $pedidos = [];
+        $valores = ['chave_nfce' => [], 'qr_url' => [], 'numero' => [], 'data' => []];
+        foreach ($notas as $n) {
+            [$chave, $qrUrl, $cand] = $this->normalizar(self::dadosDe($n));
+            $pedidos[$n->id] = [$chave, $qrUrl, $cand];
+            if ($chave !== '') {
+                $valores['chave_nfce'][$chave] = true;
+            }
+            if ($qrUrl !== '') {
+                $valores['qr_url'][$qrUrl] = true;
+            }
+            if ($cand['numero'] !== '') {
+                $valores['numero'][$cand['numero']] = true;
+            }
+            if ($cand['centavos'] > 0 && $cand['data']) {
+                $valores['data'][$cand['data']] = true;
+            }
+        }
+
+        /* chave numérica de array vira int no PHP: volta para texto, senão ltrim(numero) = 123 não casa no SQLite */
+        $pool = [];
+        foreach ($valores as $coluna => $lista) {
+            foreach (array_chunk(array_map('strval', array_keys($lista)), 500) as $bloco) {
+                $q = Nota::query()->where('deleted', false);
+                $coluna === 'numero'
+                    ? $q->whereRaw("ltrim(numero, '0') in (".implode(',', array_fill(0, count($bloco), '?')).')', $bloco)
+                    : $q->whereIn($coluna, $bloco);
+                foreach ($q->get() as $x) {
+                    $pool[$x->id] = $x;
+                }
+            }
+        }
+
+        /* índices em memória com a MESMA comparação do SQL de achar() */
+        $por = ['chave' => [], 'qr' => [], 'numero' => [], 'data' => []];
+        foreach ($pool as $x) {
+            if ($x->getRawOriginal('chave_nfce') !== null) {
+                $por['chave'][(string) $x->getRawOriginal('chave_nfce')][] = $x;
+            }
+            if ($x->getRawOriginal('qr_url') !== null) {
+                $por['qr'][(string) $x->getRawOriginal('qr_url')][] = $x;
+            }
+            if ($x->getRawOriginal('numero') !== null) {
+                $por['numero'][ltrim((string) $x->getRawOriginal('numero'), '0')][] = $x;
+            }
+            if ($x->getRawOriginal('data') !== null) {
+                $por['data'][(string) $x->getRawOriginal('data')][] = $x;
+            }
+        }
+
+        $saida = [];
+        foreach ($pedidos as $id => [$chave, $qrUrl, $cand]) {
+            $cands = [];
+            if ($chave !== '') {
+                foreach ($por['chave'][$chave] ?? [] as $x) {
+                    $cands[$x->id] = $x;
+                }
+            }
+            if ($qrUrl !== '') {
+                foreach ($por['qr'][$qrUrl] ?? [] as $x) {
+                    $cands[$x->id] = $x;
+                }
+            }
+            if ($cand['numero'] !== '') {
+                foreach ($por['numero'][$cand['numero']] ?? [] as $x) {
+                    $cands[$x->id] = $x;
+                }
+            }
+            if ($cand['centavos'] > 0 && $cand['data']) {
+                foreach ($por['data'][$cand['data']] ?? [] as $x) {
+                    if (abs((float) $x->getRawOriginal('valor') - $cand['centavos'] / 100) < 0.005) {
+                        $cands[$x->id] = $x;
+                    }
+                }
+            }
+            unset($cands[$id]);
+            $lista = array_values($cands);
+            usort($lista, fn ($a, $b) => strcmp((string) $a->getRawOriginal('created_at'), (string) $b->getRawOriginal('created_at')));
+            $saida[$id] = $this->escolher(array_slice($lista, 0, 200), $chave, $qrUrl, $cand);
+        }
+
+        return $saida;
+    }
+
+    /** @return array{0: string, 1: string, 2: array} [chave de 44 dígitos ou '', link da NFS-e ou '', campos comparáveis] */
+    private function normalizar(array $d): array
+    {
+        $chave = preg_replace('/\D/', '', (string) ($d['chave'] ?? ''));
+        $chave = strlen($chave) === 44 ? $chave : '';
+        $qrUrl = trim((string) ($d['qr_url'] ?? ''));
+        $cand = [
+            'tipo' => $d['tipo'] ?? null,
+            'cnpj' => self::cnpjValido($d['cnpj'] ?? null),
+            'razao' => self::razaoNormalizada($d['razao_social'] ?? null),
+            'numero' => self::numeroDe($d['numero'] ?? null, $d['chave'] ?? null),
+            'serie' => trim((string) ($d['serie'] ?? '')),
+            'centavos' => isset($d['valor']) && is_numeric($d['valor']) ? (int) round(((float) $d['valor']) * 100) : 0,
+            'data' => $d['data'] ?? null,
+            'subtipo' => $d['subtipo'] ?? null,
+            'hora' => self::horaMinuto($d['hora'] ?? null),
+            'placa' => self::placaNormalizada($d['placa'] ?? null),
+            /* dono da nota candidata; vazio = não informado ou Faturamento sem colaborador (aí não separa nada) */
+            'dono' => trim((string) ($d['user_id'] ?? '')),
+        ];
+
+        return [$chave, $qrUrl, $cand];
+    }
+
+    /** Entre as candidatas (já em ordem de created_at), a de motivo mais forte; empate fica com a mais antiga. */
+    private function escolher(iterable $candidatas, string $chave, string $qrUrl, array $cand): ?array
+    {
         $achada = null;
         $motivo = null;
-        foreach ($q->orderBy('created_at')->limit(200)->get() as $n) {
+        foreach ($candidatas as $n) {
             $m = $this->motivo($n, $chave, $qrUrl, $cand);
             if ($m !== null && ($motivo === null || self::FORCA_MOTIVO[$m] > self::FORCA_MOTIVO[$motivo])) {
                 [$achada, $motivo] = [$n, $m];

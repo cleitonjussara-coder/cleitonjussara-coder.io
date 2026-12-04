@@ -97,8 +97,11 @@ class FechamentoController extends Controller
             : null;
         $duplicatas = 0;
         $pares = collect();   // as duas de cada par, a repetida primeiro (30/11/2026: o alerta abre a lista)
+        /* 04/12/2026 (simulações de desempenho): em lote — era uma consulta por nota (663 com 657 notas no mês). Mesmo
+           resultado de achar() nota a nota, provado em 7.800 notas e no DuplicataLoteTest. */
+        $achados = $dup->acharVarias($notas);
         foreach ($notas as $n) {
-            $achou = $dup->achar(DuplicataNota::dadosDe($n), $n->id);
+            $achou = $achados[$n->id] ?? null;
             if ($achou && ($achou[0]->created_at <= $n->created_at)) {
                 $duplicatas++;   // só a mais nova do par conta: duas notas iguais no mês são 1 duplicata
                 $pares->push($n, $achou[0]);

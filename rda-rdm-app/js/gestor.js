@@ -2033,18 +2033,30 @@ Dá para desmarcar uma por uma depois.`,
       /* o ANO inteiro (evolução e mês, com fotos e quem lançou) + o HISTÓRICO de todos os anos só
          com o que o saldo precisa: dele sai o saldo dos meses anteriores de cada colaborador.
          Se o histórico não carregar, a lista segue com o ano e avisa que o saldo é só do mês. */
-      const [notasAno, repAno, hist, folhaLinhas, soma, fora] = await Promise.all([
+      const [notasAno, repAno, histSemAno, folhaLinhas, soma, fora] = await Promise.all([
         sb.notas.list({
           ano,
           fields:
             'user_id,tipo,subtipo,valor,data,mes,ano,foto_path,deleted,pagamento,created_by,razao_social,nota_extra',
         }),
         sb.repasses.list({ ano }),
-        _historico(sb),
+        _historico(sb, { sem_ano: ano }),
         _folhaDoAno(sb, ano),
         _somaDoAno(sb, ano),
         _foraDoFaturamento(sb),
       ]);
+      /* 04/12/2026 (simulações): o histórico vinha com o ano aberto DE NOVO — 5,7 MB repetidos por abertura na safra.
+         Agora vem sem ele e recebe o ano que já chegou acima (só o que não está apagado, como o histórico pedia).
+         O filtro tira o ano aberto também se a API ainda não conhecer o sem_ano: nada é somado duas vezes. */
+      const hist =
+        histSemAno && Array.isArray(notasAno) && Array.isArray(repAno)
+          ? {
+              notas: histSemAno.notas.filter((n) => Number(n.ano) !== ano).concat(notasAno.filter((n) => !n.deleted)),
+              repasses: histSemAno.repasses
+                .filter((r) => Number(r.ano) !== ano)
+                .concat(repAno.filter((r) => !r.deleted)),
+            }
+          : null;
       const acumOk = !!hist;
       const antPorUser = acumOk ? saldoAnteriorPorUsuario(hist.notas, hist.repasses, mes, ano) : new Map();
       const antAnoPorUser = acumOk ? saldoAnteriorPorUsuario(hist.notas, hist.repasses, 1, ano) : new Map(); // até dezembro do ano anterior (04/11/2026)
