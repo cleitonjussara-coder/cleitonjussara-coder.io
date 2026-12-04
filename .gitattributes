@@ -1,0 +1,4 @@
+# Quebra de linha sempre LF, no repositório e nas pastas de trabalho, em qualquer sistema.
+# Sem isto, o Git do Windows (core.autocrlf=true) grava CRLF na pasta e o Prettier acusa todos os arquivos.
+# Binários (imagens, planilhas, PDF, wasm) o Git detecta sozinho e não mexe.
+* text=auto eol=lf
