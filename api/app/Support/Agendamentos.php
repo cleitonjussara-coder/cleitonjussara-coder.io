@@ -27,7 +27,7 @@ class Agendamentos
         'tokens:limpar' => 26,            // diário 04:40
         'cartoes:verificar' => 26,        // diário 07:20
         'lembretes:diarios' => 26,        // diário (agendador)
-        'fechamento:avisar' => 8 * 24,    // frequência não registrada: folga de uma semana
+        'fechamento:avisar' => 24,        // de 10 em 10 min no crontab; 1 dia sem rodar já acusa (pedido do Cleiton, 05/12/2026)
         'backup:testar' => 8 * 24,        // semanal (agendador)
         'resumo:semanal' => 8 * 24,       // semanal (agendador)
     ];

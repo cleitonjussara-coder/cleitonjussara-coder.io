@@ -104,6 +104,16 @@ class AutomacoesTest extends TestCase
         $this->assertFalse($p->has('backup:testar'), 'nunca rodou: não é alarme');
     }
 
+    public function test_aviso_de_mes_fechado_acusa_depois_de_um_dia(): void
+    {
+        $agora = time();
+        Agendamentos::registrar('fechamento:avisar', 0, $agora - 23 * 3600);
+        $this->assertSame([], Agendamentos::problemas($agora), '23 h: ainda não');
+        Agendamentos::registrar('fechamento:avisar', 0, $agora - 25 * 3600);
+        $p = Agendamentos::problemas($agora);
+        $this->assertSame(['fechamento:avisar', 'parou'], [$p[0]['comando'], $p[0]['motivo']]);
+    }
+
     public function test_falha_depois_de_sucesso_guarda_a_ultima_vez_que_deu_certo(): void
     {
         Agendamentos::registrar('cartoes:verificar', 0, 1000);
