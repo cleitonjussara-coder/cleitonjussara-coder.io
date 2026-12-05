@@ -81,7 +81,23 @@ globalThis.DB = (() => {
         new Promise((res, rej) => {
           const t = d.transaction(stores, mode);
           t.onerror = (e) => rej(e.target.error);
-          fn(t, res, rej);
+          if (mode !== 'readwrite') {
+            fn(t, res, rej);
+            return;
+          }
+          /* 04/12/2026 (verificação de 30/11, defeito 12): gravação só confirma quando a transação TERMINA. Antes confirmava
+             no sucesso do pedido, e uma transação abortada depois (aparelho cheio, cota estourada) deixava "Nota salva!" sem
+             nada gravado. O valor que fn entrega espera o oncomplete; aborto vira erro. */
+          let valor;
+          t.oncomplete = () => res(valor);
+          t.onabort = () => rej(t.error || new Error('A gravação no aparelho não foi concluída.'));
+          fn(
+            t,
+            (v) => {
+              valor = v;
+            },
+            rej
+          );
         })
     );
   }

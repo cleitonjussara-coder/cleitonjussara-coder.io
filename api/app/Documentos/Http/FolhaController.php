@@ -13,6 +13,7 @@ use App\Models\Colaborador;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -102,15 +103,37 @@ class FolhaController extends Controller
         $d = $v->validate();
 
         [$ano, $mes] = array_map('intval', explode('-', $d['competencia']));
+        $bytes = (string) file_get_contents($r->file('arquivo')->getRealPath());
+        $hash = hash('sha256', $bytes);
+        /* 04/12/2026 (verificação de 30/11, defeito 8): o MESMO arquivo para a mesma pessoa, categoria e mês (toque duplo,
+           reenvio com sinal ruim) criava outro documento e outro pedido de assinatura. Agora devolve o que já existe. A trava
+           por arquivo cobre os dois pedidos chegando juntos; nada é gravado antes de conferir. */
+        $trava = Cache::lock('folha-envio:'.$dono->id.':'.$hash, 30);
+        $trava->block(15);
+        try {
+            $existente = Documento::where('colaborador_id', $dono->id)->where('categoria', $d['categoria'])
+                ->where('competencia', $d['competencia'])->where('hash_original', $hash)->whereNull('cancelado_em')
+                ->first();
+            if ($existente) {
+                return response()->json(['item' => $this->item($existente->fresh('destinatarios'), $u->nome), 'ja_existia' => true], 200);
+            }
+
+            return $this->gravarEnvio($d, $dono, $u, $assinar, $ext, $bytes, $hash, $ano, $mes, $notificador);
+        } finally {
+            $trava->release();
+        }
+    }
+
+    private function gravarEnvio(array $d, Colaborador $dono, Colaborador $u, bool $assinar, string $ext, string $bytes, string $hash, int $ano, int $mes, Notificador $notificador): JsonResponse
+    {
         $doc = new Documento([
             'id' => (string) Str::uuid(), 'tipo' => $assinar ? 'contrato' : 'arquivo',
             'categoria' => $d['categoria'], 'colaborador_id' => $dono->id, 'competencia' => $d['competencia'],
             'titulo' => self::CATEGORIAS[$d['categoria']].' — '.self::MESES[$mes].'/'.$ano,
             'descricao' => $d['observacao'] ?? null, 'enviado_por' => $u->id, 'enviado_em' => now('America/Sao_Paulo'),
         ]);
-        $bytes = (string) file_get_contents($r->file('arquivo')->getRealPath());
         $doc->arquivo_original_path = Arquivos::guardar('originais/'.$doc->id, 'original.'.$ext, $bytes);
-        $doc->hash_original = hash('sha256', $bytes);
+        $doc->hash_original = $hash;
 
         $linha = DB::transaction(function () use ($doc, $dono, $assinar) {
             $doc->save();

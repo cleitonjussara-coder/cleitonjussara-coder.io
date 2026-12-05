@@ -228,6 +228,15 @@ class RepasseController extends Controller
         abort_if($viraRecebido && ! $u->gerencia(), 403, self::SO_O_GESTOR_REGISTRA);
         if ($rep) {
             abort_unless($rep->user_id === $u->id || $u->gerencia(), 403, 'Sem permissão para este repasse');
+            /* 04/12/2026 (verificação de 30/11, defeito 7): pedido RECUSADO é encerrado. O reenvio da fila do colaborador
+               (edição feita sem sinal, por exemplo) gravava deleted=false e o pedido voltava aberto e pagável. Responde 200
+               sem gravar — a fila esvazia e o aparelho recebe a versão recusada no próximo sync. Só a gestão mexe nele. */
+            if ($rep->recusado_em && ! $u->gerencia()) {
+                Log::info('reenvio de pedido recusado ignorado', ['id' => $id, 'user' => $u->email]);
+
+                return [$rep, false];
+            }
+            $eraApagado = (bool) $rep->deleted;
             /* 01/10/2026: o gestor relatou repasse e recarga "sumindo". Causa
                confirmada no código: o dono do registro podia gravar
                deleted=true (ou mudar valor/tipo de lançamento) num REPASSE
@@ -270,6 +279,19 @@ class RepasseController extends Controller
             $rep->fill($d);
             $rep->updated_by = $u->id;
             $rep->save();
+            /* 04/12/2026 (defeito 15, decisão do Cleiton): o pagamento que encerrou um pedido foi apagado → o pedido volta
+               a ficar aberto; desfeita a exclusão (e o pedido ainda aberto) → volta a ser encerrado por ele. */
+            if ($rep->kind === 'received' && $rep->pedido_id && $eraApagado !== (bool) $rep->deleted) {
+                $pedido = Repasse::lockForUpdate()->find($rep->pedido_id);
+                if ($pedido && ! $pedido->deleted) {
+                    if ($rep->deleted && $pedido->atendido_em) {
+                        $pedido->forceFill(['atendido_em' => null, 'atendido_por' => null, 'updated_by' => $u->id])->save();
+                        Log::info('pagamento apagado: pedido reaberto', ['pedido' => $pedido->id, 'pagamento' => $rep->id, 'por' => $u->email]);
+                    } elseif (! $rep->deleted && ! $pedido->atendido_em) {
+                        $pedido->forceFill(['atendido_em' => now(), 'atendido_por' => $u->id, 'updated_by' => $u->id])->save();
+                    }
+                }
+            }
         } else {
             abort_unless($d['user_id'] === $u->id || $u->gerencia(), 403, 'Repasse só pode ser lançado pelo próprio colaborador');
             /* Registro NOVO só nasce com id em UUID (24/10/2026): o app gera com crypto.randomUUID() e põe o id em atributos
@@ -307,7 +329,8 @@ class RepasseController extends Controller
            (mesma pessoa e mesmo destino: recarga ou repasse). O lançamento vira o "recebido" daquele pedido. */
         if ($novo && $rep->kind === 'received' && ! $rep->deleted && ! $rep->pedido_id
             && $u->gerencia() && $rep->user_id !== $u->id) {
-            $aberto = Repasse::where('user_id', $rep->user_id)->where('kind', 'requested')
+            /* 04/12/2026 (defeito 15): só pedido do MESMO tipo — pagamento de RDA não encerra pedido de RDM */
+            $aberto = Repasse::where('user_id', $rep->user_id)->where('kind', 'requested')->where('tipo', $rep->tipo)
                 ->where('deleted', false)->whereNull('atendido_em')
                 ->where(fn ($q) => $rep->destino === 'recarga' ? $q->where('destino', 'recarga') : $q->where(fn ($w) => $w->whereNull('destino')->orWhere('destino', '!=', 'recarga')))
                 ->orderBy('data')->lockForUpdate()->first();

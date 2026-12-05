@@ -36,27 +36,39 @@ class AssinaturaApp
     /** Teto de pixels do desenho (evita imagem gigante comprimida estourar a memória). */
     private const MAX_PIXELS = 4_000_000;
 
-    /** Invalida o código anterior, cria um novo, manda por e-mail e grava o evento codigo_enviado. */
-    public function enviarCodigo(DocumentoDestinatario $d, Request $r): void
+    /**
+     * Invalida o código anterior, cria um novo, manda por e-mail e grava o evento codigo_enviado. Devolve false quando o
+     * e-mail NÃO saiu (04/12/2026, verificação de 30/11, defeito 9): o app dizia "código enviado" e a pessoa esperava e
+     * gastava tentativas. Nesse caso o código novo é invalidado na hora e quem chama avisa para tentar de novo.
+     */
+    public function enviarCodigo(DocumentoDestinatario $d, Request $r): bool
     {
         $agora = now('America/Sao_Paulo');
         $codigo = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        DB::transaction(function () use ($d, $r, $agora, $codigo) {
+        $novo = DB::transaction(function () use ($d, $r, $agora, $codigo) {
             /* o código anterior deixa de valer: só o último pedido conta */
             AssinaturaCodigo::where('destinatario_id', $d->id)->whereNull('usado_em')
                 ->where('expira_em', '>', $agora->format('Y-m-d H:i:s'))
                 ->update(['expira_em' => $agora->copy()->subSecond()->format('Y-m-d H:i:s')]);
 
-            AssinaturaCodigo::create([
+            $novo = AssinaturaCodigo::create([
                 'id' => (string) Str::uuid(), 'destinatario_id' => $d->id,
                 'codigo_hash' => Hash::make($codigo), 'expira_em' => $agora->copy()->addMinutes(self::VALIDADE_MIN),
                 'tentativas' => 0,
             ]);
             Fluxo::registrar($d, 'codigo_enviado', $r);
+
+            return $novo;
         });
 
-        $this->email($d, $codigo);
+        if ($this->email($d, $codigo)) {
+            return true;
+        }
+        /* ninguém recebeu este código: não fica valendo */
+        $novo->forceFill(['expira_em' => now('America/Sao_Paulo')->subSecond()])->save();
+
+        return false;
     }
 
     /**
@@ -254,19 +266,19 @@ class AssinaturaApp
         return strlen($a) === 11 && $a === preg_replace('/\D/', '', (string) $b);
     }
 
-    /** E-mail pelo Resend. O código nunca vai para o log. */
-    private function email(DocumentoDestinatario $d, string $codigo): void
+    /** E-mail pelo Resend. O código nunca vai para o log. Devolve se o e-mail saiu. */
+    private function email(DocumentoDestinatario $d, string $codigo): bool
     {
         $d->loadMissing(['documento', 'colaborador']);
         $para = $d->colaborador?->email;
         if (! $para) {
-            return;
+            return false;
         }
         /* só em desenvolvimento local e sem chave do Resend: o código vai para o log para dar para testar. Nunca em produção. */
         if (! config('resend.api_key') && app()->environment('local')) {
             Log::info("[dev] código de assinatura do destinatário {$d->id}: {$codigo}");
 
-            return;
+            return true;
         }
         try {
             if (! config('resend.api_key')) {
@@ -281,10 +293,14 @@ class AssinaturaApp
                     .'Ele vale '.self::VALIDADE_MIN.' minutos e aceita no máximo '.self::MAX_TENTATIVAS." tentativas.\n"
                     .'Se não foi você quem pediu, ignore este e-mail.',
             ]);
+
+            return true;
         } catch (Throwable $e) {
             /* sem o e-mail (dado pessoal) e sem o código: só o id do destinatário */
             $erro = (string) preg_replace('/\S+@\S+/', '[e-mail]', str_replace($codigo, '******', $e->getMessage()));
             Log::warning('e-mail do código de assinatura falhou', ['destinatario' => $d->id, 'erro' => $erro]);
+
+            return false;
         }
     }
 }

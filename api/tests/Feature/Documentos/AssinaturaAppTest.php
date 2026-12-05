@@ -280,7 +280,34 @@ class AssinaturaAppTest extends TestCase
         [$doc] = $this->documento($col);
         Sanctum::actingAs($col);
 
-        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+        /* 04/12/2026 (defeito 9): sem e-mail não há código — erro claro, não "enviado" */
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertStatus(503)
+            ->assertJsonPath('message', 'Não conseguimos enviar o código por e-mail agora. Tente de novo em alguns minutos.');
+    }
+
+    /** 04/12/2026 — verificação de 30/11, defeito 9: o Resend falhou → 503 e o código criado não fica valendo. */
+    public function test_email_do_codigo_que_falha_avisa_e_o_codigo_nao_vale(): void
+    {
+        Resend::swap(new class
+        {
+            public function emails(): object
+            {
+                return new class
+                {
+                    public function send(array $p): array
+                    {
+                        throw new \RuntimeException('Resend fora do ar');
+                    }
+                };
+            }
+        });
+        $col = $this->colaborador();
+        [$doc] = $this->documento($col);
+        Sanctum::actingAs($col);
+
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertStatus(503)->assertJsonValidationErrors('email');
+        $this->assertSame(0, \App\Documentos\Models\AssinaturaCodigo::where('expira_em', '>', now('America/Sao_Paulo')->format('Y-m-d H:i:s'))->count(),
+            'nenhum código válido sobrou: ninguém o recebeu');
     }
 
     public function test_quarto_pedido_de_codigo_em_10min_429(): void
@@ -621,7 +648,8 @@ class AssinaturaAppTest extends TestCase
         });
         Log::spy();
 
-        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertNoContent();
+        /* 04/12/2026 (defeito 9): a falha agora é dita ao app (503), e o log continua sem endereço nem código */
+        $this->postJson("/api/documentos/{$doc->id}/codigo")->assertStatus(503);
 
         Log::shouldHaveReceived('warning')->withArgs(function ($msg, $ctx = []) use ($linha) {
             $tudo = json_encode([$msg, $ctx]);

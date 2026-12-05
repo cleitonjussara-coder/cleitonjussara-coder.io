@@ -29,9 +29,10 @@ class FolhaPagamentoTest extends TestCase
         parent::tearDown();
     }
 
-    private function pdf(): UploadedFile
+    /** $marca muda o conteúdo: desde 04/12/2026 o MESMO arquivo para a mesma pessoa/categoria/mês vira um envio só */
+    private function pdf(string $marca = ''): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent('holerite.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
+        return UploadedFile::fake()->createWithContent('holerite.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\n%{$marca}\n%%EOF\n");
     }
 
     private function enviar(Colaborador $quem, Colaborador $dono, array $extra = [])
@@ -55,7 +56,7 @@ class FolhaPagamentoTest extends TestCase
     {
         $dono = $this->pessoa();
         foreach (['gestor', 'admin', 'contabilidade'] as $papel) {
-            $this->enviar($this->pessoa($papel), $dono)->assertCreated()
+            $this->enviar($this->pessoa($papel), $dono, ['arquivo' => $this->pdf($papel)])->assertCreated()
                 ->assertJsonPath('item.situacao', 'guardado')->assertJsonPath('item.assinatura', false);
         }
         $this->assertSame(0, DocumentoDestinatario::count());
@@ -139,13 +140,41 @@ class FolhaPagamentoTest extends TestCase
         $this->listar($g, $dono)->assertJsonCount(1, 'itens')->assertJsonCount(0, 'apagados');
     }
 
+    /** 04/12/2026 — verificação de 30/11, defeito 8: o mesmo arquivo duas vezes (toque duplo, reenvio) vira um envio só. */
+    public function test_mesmo_arquivo_de_novo_devolve_o_envio_que_ja_existe(): void
+    {
+        $g = $this->pessoa('gestor');
+        $dono = $this->pessoa();
+        $id = $this->enviar($g, $dono, ['assinatura' => '1'])->assertCreated()->json('item.id');
+        $this->enviar($g, $dono, ['assinatura' => '1'])->assertOk()
+            ->assertJsonPath('ja_existia', true)->assertJsonPath('item.id', $id);
+        $this->assertSame(1, Documento::count());
+        $this->assertSame(1, DocumentoDestinatario::count(), 'um pedido de assinatura só');
+
+        /* outro mês, outra categoria ou arquivo diferente continuam sendo envios novos */
+        $this->enviar($g, $dono, ['competencia' => '2026-10'])->assertCreated();
+        $this->enviar($g, $dono, ['arquivo' => $this->pdf('outro')])->assertCreated();
+        $this->assertSame(3, Documento::count());
+    }
+
+    public function test_mesmo_arquivo_depois_de_cancelado_e_envio_novo(): void
+    {
+        $g = $this->pessoa('gestor');
+        $dono = $this->pessoa();
+        $id = $this->enviar($g, $dono)->json('item.id');
+        Sanctum::actingAs($g);
+        $this->postJson("/api/documentos/{$id}/cancelar", ['motivo' => 'errado'])->assertOk();
+        $this->enviar($g, $dono)->assertCreated();
+        $this->assertSame(2, Documento::count());
+    }
+
     public function test_ano_filtra_pela_competencia_e_o_zip_traz_os_arquivos(): void
     {
         $g = $this->pessoa('gestor');
         $dono = $this->pessoa();
         $this->enviar($g, $dono, ['competencia' => '2025-12'])->assertCreated();
-        $this->enviar($g, $dono)->assertCreated();
-        $this->enviar($g, $dono)->assertCreated(); // mesmo título: nomes não colidem no ZIP
+        $this->enviar($g, $dono, ['arquivo' => $this->pdf('a')])->assertCreated();
+        $this->enviar($g, $dono, ['arquivo' => $this->pdf('b')])->assertCreated(); // mesmo título: nomes não colidem no ZIP
         $this->listar($g, $dono)->assertJsonCount(2, 'itens');
 
         $r = $this->get("/api/documentos/folha/zip?colaborador_id={$dono->id}&ano=2026")->assertOk();

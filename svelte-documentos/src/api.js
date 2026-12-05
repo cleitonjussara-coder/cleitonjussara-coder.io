@@ -27,7 +27,12 @@ export function mensagemDe(dados, status) {
   /* 401, 429 e erros de servidor: sempre a frase em português */
   if (status === 401) return 'Sua sessão venceu. Entre de novo.';
   if (status === 429) return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
-  if (status >= 500) return 'O servidor falhou. Tente de novo em instantes.';
+  if (status >= 500) {
+    /* 04/12/2026: frase do próprio servidor (ex.: "Não conseguimos enviar o código por e-mail…") aparece; a padrão do
+       Laravel, não */
+    const m = dados && typeof dados.message === 'string' ? dados.message.trim() : '';
+    return m && !PADRAO_LARAVEL.test(m) ? m : 'O servidor falhou. Tente de novo em instantes.';
+  }
   if ([403, 404, 409, 422].includes(status)) {
     if (dados && dados.errors) {
       const primeiro = Object.values(dados.errors).flat()[0];
@@ -43,6 +48,12 @@ export function mensagemDe(dados, status) {
   return 'Não foi possível concluir. Tente de novo.';
 }
 
+/* 04/12/2026 (verificação de 30/11, defeito 13): com sinal fraco o pedido não falhava, só demorava, e a tela ficava em
+   "Assinando…" para sempre. Agora cada pedido tem tempo-limite: 30 s; envio de arquivo/assinatura (multipart), 2 min. */
+export const LIMITE_MS = 30000;
+export const LIMITE_ENVIO_MS = 120000;
+export const MSG_LENTA = 'A conexão está lenta e o pedido não terminou. Confira a internet e tente de novo.';
+
 async function req(metodo, caminho, { json, form } = {}) {
   const cab = { Accept: 'application/json', Authorization: 'Bearer ' + token };
   let corpo;
@@ -51,18 +62,27 @@ async function req(metodo, caminho, { json, form } = {}) {
     cab['Content-Type'] = 'application/json';
     corpo = JSON.stringify(json);
   }
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const relogio = ctl ? setTimeout(() => ctl.abort(), form ? LIMITE_ENVIO_MS : LIMITE_MS) : null;
   let res;
-  try {
-    res = await fetch(baseAtual + caminho, { method: metodo, headers: cab, body: corpo });
-  } catch {
-    throw new ErroApi('Sem conexão com o servidor. Confira a internet e tente de novo.');
-  }
-  if (res.status === 204) return null;
   let dados = null;
   try {
-    dados = await res.json();
-  } catch {
-    /* corpo vazio ou não JSON */
+    try {
+      res = await fetch(baseAtual + caminho, { method: metodo, headers: cab, body: corpo, signal: ctl?.signal });
+    } catch {
+      throw new ErroApi(
+        ctl?.signal.aborted ? MSG_LENTA : 'Sem conexão com o servidor. Confira a internet e tente de novo.'
+      );
+    }
+    if (res.status === 204) return null;
+    try {
+      dados = await res.json();
+    } catch {
+      /* corpo vazio ou não JSON; o tempo-limite no meio da leitura também cai aqui */
+      if (ctl?.signal.aborted) throw new ErroApi(MSG_LENTA);
+    }
+  } finally {
+    if (relogio) clearTimeout(relogio);
   }
   if (!res.ok) {
     if (res.status === 401 && aoSessaoVencer) aoSessaoVencer();

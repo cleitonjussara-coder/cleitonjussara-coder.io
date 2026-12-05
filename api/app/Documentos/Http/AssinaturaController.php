@@ -109,7 +109,12 @@ class AssinaturaController extends Controller
         if (! $u->email) {
             return response()->json(['message' => 'Seu cadastro não tem e-mail para receber o código.', 'errors' => ['email' => ['Seu cadastro não tem e-mail para receber o código.']]], 422);
         }
-        $app->enviarCodigo($linha, $r);
+        /* 04/12/2026 (defeito 9): e-mail que não saiu vira erro claro, em vez de "código enviado" */
+        if (! $app->enviarCodigo($linha, $r)) {
+            $msg = 'Não conseguimos enviar o código por e-mail agora. Tente de novo em alguns minutos.';
+
+            return response()->json(['message' => $msg, 'errors' => ['email' => [$msg]]], 503);
+        }
 
         return response()->noContent();
     }

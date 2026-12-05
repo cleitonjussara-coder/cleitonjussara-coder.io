@@ -54,7 +54,7 @@ Esforço: P = pequeno, M = médio.
 | 9 | E | **"Estou sem a nota agora — preencher e anexar depois" não deixa salvar sem anexo.** A pessoa preenche tudo e recebe "Anexe a foto ou o arquivo da nota antes de salvar". O texto promete o que a regra (anexo obrigatório) não permite. Proposta de texto: "Preencher os dados primeiro (a foto é pedida no fim)". **Muda a tela: mostro a imagem antes** | Aviso capturado ao salvar pelo caminho "anexar depois" | P |
 | 10 | R | **O app não pede armazenamento persistente** (`navigator.storage.persist()` não existe no código). Notas e fotos ainda não enviadas ficam no espaço "descartável" do navegador: o Android pode limpá-lo com o celular cheio, e o Safari do iPhone apaga dados de site **não instalado** após 7 dias sem uso. Proposta: pedir a persistência no login e mostrar no Perfil se foi concedida. No Firefox do computador isso abre uma pergunta, por isso fica para decidir | Busca no código: nenhuma ocorrência de `storage.persist`/`storage.estimate` | P |
 | 11 | E | Tela de login mostra "Versão v4", sem o número da publicação. Para suporte ("qual versão está aí?") o útil é "v4 · 697", como já aparece no Perfil | `app.js:2905` e `:2920` | P |
-| 12 | E | Ainda abertos da verificação de 30/11, conferidos hoje no código: colaborador troca o próprio CPF (`ColaboradorController.php:103`, defeito 6) e holerite aceita envio repetido, sem conferir o arquivo (`Documentos/Http/FolhaController.php`, defeito 8). Os demais (7, 9 a 15) seguem como estavam | Leitura do código atual | P |
+| 12 | E | Defeitos abertos da verificação de 30/11 (6 a 15): **corrigidos no build 703**, ver seção 6 | Seção 6 | P |
 
 ### Automações para ganhar agilidade
 
@@ -294,3 +294,25 @@ Sem protótipo ainda. A ideia é um `/inicio` que devolva só os números do top
 Branch `claude/simulacoes-desempenho`, commit `2c54e3f`, **sem número de build e sem publicar**. A API e o app mudam
 juntos (`gestor.js`), mas o app novo funciona com a API antiga. Testes: 107 do PHPUnit ligados a duplicata, fechamento,
 notas e repasses, mais os 3 novos; 50/50 do app; lint limpo.
+
+## 6. Defeitos abertos da verificação de 30/11 — corrigidos no build 703
+
+Conferidos de novo no código (todos seguiam abertos; Documentos está ligado para todos em produção desde o 676). Decisões
+do Cleiton nos itens de regra: 6, 10, 11 e 15, todas na opção recomendada.
+
+| # | Defeito | Correção | Prova |
+|---|---|---|---|
+| 6 | Colaborador trocava o próprio CPF (que valida a assinatura) | Grava **uma vez**; depois só gestor/admin trocam, e a troca fica no histórico com os 3 últimos dígitos | `CpfGravaUmaVezTest` (4) |
+| 7 | Pedido recusado reaberto pelo reenvio da fila | Reenvio do colaborador sobre pedido recusado responde 200 **sem gravar** (a fila esvazia, o aparelho recebe a versão recusada) | `PedidoRecusadoEPagamentoTest` |
+| 8 | Holerite aceitava o mesmo arquivo duas vezes (dois pedidos de assinatura) | Mesmo arquivo (sha256) para a mesma pessoa, categoria e mês devolve o envio que já existe; trava contra toque duplo; nada gravado antes de conferir. Cancelado não conta | `FolhaPagamentoTest` (2 novos) |
+| 9 | "Código enviado" mesmo com o e-mail falhando | E-mail que não sai → 503 com "Não conseguimos enviar o código por e-mail agora…", e o código criado deixa de valer; a tela de Documentos mostra a frase | `AssinaturaAppTest`, `testar-documentos-rede.js` |
+| 10 | Excluir colaborador deixava holerite órfão | Quem tem holerite/documento na pasta não é excluído (423, sugere desativar). O "custo órfão" não existe mais: o custo da folha deixou de ser por pessoa com a folha por linhas (03/12) | `FolhaMesFechadoEExclusaoTest` |
+| 11 | Folha mudava em mês fechado | Criar, alterar (mês de antes e de depois), apagar e restaurar linha da folha em mês fechado → 423, como notas e repasses. O histórico já existia desde o 693 | `FolhaMesFechadoEExclusaoTest` |
+| 12 | Banco do aparelho confirmava gravação antes de concluir | Toda gravação (`_tx` em modo de escrita) só confirma no fim da transação; transação abortada (aparelho cheio) vira erro, não "Nota salva!" | `testar-db-gravacao.js` + uso na tela (lançar, sincronizar, editar, apagar) |
+| 13 | Documentos sem tempo-limite ("Assinando…" preso) | 30 s por pedido, 2 min para envio de arquivo/assinatura, com aviso de conexão lenta | `testar-documentos-rede.js` |
+| 14 | Puxar para atualizar reiniciava Documentos | O gesto respeita a mesma regra da atualização automática (Documentos, folha, revisão, formulários) | código (`_momentoBomParaRecarregar`) |
+| 15 | Pagamento direto encerrava pedido de outro tipo; apagar o pagamento não reabria | Só encerra pedido do **mesmo tipo**; apagar o pagamento reabre o pedido, desfazer encerra de novo | `PedidoRecusadoEPagamentoTest` |
+
+Três testes antigos confirmavam o comportamento com defeito (mesmo PDF virando 3 documentos; e-mail falho respondendo
+"204 enviado") e foram ajustados. "Como usar" atualizado (CPF uma vez, folha no fechamento, exclusão com documentos,
+pagamento direto por tipo). Testes: PHPUnit 1.170/1.172 (2 pulados), app 54/54, lint limpo.

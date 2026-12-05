@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 702;
+const APP_BUILD = 703;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -3508,7 +3508,15 @@ function _instalarPuxarParaAtualizar() {
   el.addEventListener(
     'touchstart',
     (e) => {
-      if (ocupado || el.scrollTop > 0 || document.querySelector('.modal-overlay.open, .modal-overlay[style*="flex"]')) {
+      /* 04/12/2026 (verificação de 30/11, defeito 14): a mesma regra da atualização automática — em Documentos (assinatura,
+         selfie, código), no rascunho do custo da folha, na revisão ou com formulário aberto o gesto redesenhava a tela e
+         apagava o que estava sendo feito */
+      if (
+        ocupado ||
+        el.scrollTop > 0 ||
+        document.querySelector('.modal-overlay.open, .modal-overlay[style*="flex"]') ||
+        !_momentoBomParaRecarregar()
+      ) {
         y0 = null;
         return;
       }

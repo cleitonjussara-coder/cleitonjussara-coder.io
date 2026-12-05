@@ -100,6 +100,24 @@ class FechamentoMes
     }
 
     /** Repasse que ainda não existe: não há versão atual para devolver, e quem lança é o gestor, que pode reabrir. */
+    /**
+     * Folha de pagamento em mês fechado (04/12/2026, verificação de 30/11, defeito 11; decisão do Cleiton: travar como as
+     * notas). O custo da folha entra no Faturamento do mês: mudar depois de fechado mudaria em silêncio o que foi conferido.
+     */
+    public function recusaFolha(int $ano, int $mes, Colaborador $u): JsonResponse
+    {
+        $rotulo = self::rotulo($ano, $mes);
+        Log::warning('folha recusada: mês fechado', ['mes' => "{$mes}/{$ano}", 'por' => $u->email]);
+
+        return response()->json([
+            'message' => "O mês de {$rotulo} está fechado. Para mudar a folha dele, reabra o mês em Equipe, no quadro Fechamento de mês.",
+            'mes_fechado' => true,
+            'ano' => $ano,
+            'mes' => $mes,
+            'mes_rotulo' => $rotulo,
+        ], 423);
+    }
+
     public function recusaRepasseNovo(string $data, Colaborador $u): JsonResponse
     {
         [$ano, $mes] = self::periodoDaData($data);

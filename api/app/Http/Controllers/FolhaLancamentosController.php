@@ -63,11 +63,13 @@ class FolhaLancamentosController extends Controller
         if ($existente = $this->repetida($id)) {
             return $existente;
         }
+        $ano = (int) ($d['ano'] ?? now('America/Sao_Paulo')->year);
+        $this->travarMesFechado($r, $ano, (int) $d['mes']);
         $agora = now();
         try {
             DB::table('folha_lancamentos')->insert([
                 'id' => $id,
-                'ano' => (int) ($d['ano'] ?? now('America/Sao_Paulo')->year),
+                'ano' => $ano,
                 'mes' => (int) $d['mes'],
                 'descricao' => $this->texto($d['descricao'] ?? null),
                 'valor' => $d['valor'],
@@ -87,6 +89,15 @@ class FolhaLancamentosController extends Controller
         $this->registrar($r->user(), $id, 'criacao', null, $nova);
 
         return response()->json($this->linha($nova), 201);
+    }
+
+    /** Mês fechado não aceita criar, mudar, apagar nem restaurar linha da folha (04/12/2026, defeito 11): 423, como notas e repasses. */
+    private function travarMesFechado(Request $r, int $ano, int $mes): void
+    {
+        $f = app(\App\Services\FechamentoMes::class);
+        if ($f->mesFechado($ano, $mes)) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException($f->recusaFolha($ano, $mes, $r->user()));
+        }
     }
 
     /** Resposta para um id que já existe: 200 com a linha, ou 409 se ela foi apagada. null = id novo. */
@@ -126,6 +137,9 @@ class FolhaLancamentosController extends Controller
         if (array_key_exists('data_pagamento', $d)) {
             $dados['data_pagamento'] = $d['data_pagamento'];
         }
+        /* mês fechado de onde a linha sai e para onde ela vai: os dois mudariam */
+        $this->travarMesFechado($r, (int) $atual->ano, (int) $atual->mes);
+        $this->travarMesFechado($r, $dados['ano'] ?? (int) $atual->ano, $dados['mes'] ?? (int) $atual->mes);
         /* a linha pode ter sido apagada entre a leitura e aqui (outra pessoa ao mesmo tempo): com o rastro, a gravação só vale
            para a linha ativa e, se não pegou nenhuma, é 409 — sem gravar nem registrar edição */
         $afetadas = DB::table('folha_lancamentos')->where('id', $id)->when(self::temRastro(), fn ($q) => $q->whereNull('deleted_at'))->update($dados);
@@ -145,6 +159,7 @@ class FolhaLancamentosController extends Controller
         $this->exigirRastro();
         $atual = $this->ativas()->where('id', $id)->first();
         abort_unless($atual, 404, 'Linha da folha não encontrada.');
+        $this->travarMesFechado($r, (int) $atual->ano, (int) $atual->mes);
         $afetadas = DB::table('folha_lancamentos')->where('id', $id)->whereNull('deleted_at')
             ->update(['deleted_at' => now(), 'deleted_by' => $r->user()->id, 'updated_at' => now()]);
         /* 0 = outra requisição apagou no meio: responde como a linha já apagada (404), sem um segundo "Apagou" no histórico */
@@ -163,6 +178,7 @@ class FolhaLancamentosController extends Controller
         $atual = DB::table('folha_lancamentos')->where('id', $id)->first();
         abort_unless($atual, 404, 'Linha da folha não encontrada.');
         if (! empty($atual->deleted_at)) {
+            $this->travarMesFechado($r, (int) $atual->ano, (int) $atual->mes);
             $afetadas = DB::table('folha_lancamentos')->where('id', $id)->whereNotNull('deleted_at')
                 ->update(['deleted_at' => null, 'deleted_by' => null, 'updated_at' => now()]);
             $atual = DB::table('folha_lancamentos')->where('id', $id)->first();

@@ -103,6 +103,12 @@ class ColaboradorController extends Controller
         if (array_key_exists('cpf', $d)) {
             $so = preg_replace('/[^0-9]/', '', (string) $d['cpf']);
             $d['cpf'] = strlen($so) === 11 ? $so : null;
+            /* 04/12/2026 (verificação de 30/11, defeito 6; decisão do Cleiton): o CPF valida a assinatura dos documentos. O
+               colaborador grava o próprio CPF UMA vez; depois de gravado, só gestor ou admin trocam (e fica no histórico).
+               Reenvio do mesmo CPF passa: o Perfil manda o campo a cada "Salvar". */
+            if ($alvo->cpf && $d['cpf'] !== $alvo->cpf && ! $u->gerencia()) {
+                abort(403, 'Seu CPF já está cadastrado. Para trocar, fale com o gestor.');
+            }
         }
         if (isset($d['role']) && $d['role'] !== $alvo->role) {
             Log::info('papel alterado', ['alvo' => $alvo->email, 'de' => $alvo->role, 'para' => $d['role'], 'por' => $u->email]);
@@ -113,14 +119,17 @@ class ColaboradorController extends Controller
            servidor. Uma linha por campo mudado, junto do Histórico de nota
            e repasse (build 287). */
         $txt = fn ($v) => is_bool($v) ? ($v ? 'sim' : 'não') : $v;
-        foreach (['role', 'regime', 'atividade_campo', 'focal_campo'] as $campo) {
-            if (isset($d[$campo]) && $txt($d[$campo]) !== $txt($alvo->$campo)) {
+        /* CPF (04/12/2026): a troca fica no histórico só com os 3 últimos dígitos — o número inteiro é dado pessoal */
+        $cpfCurto = fn ($v) => $v ? '***'.substr((string) $v, -3) : null;
+        foreach (['role', 'regime', 'atividade_campo', 'focal_campo', 'cpf'] as $campo) {
+            if (array_key_exists($campo, $d) && $txt($d[$campo]) !== $txt($alvo->$campo)
+                && ($campo !== 'cpf' || $alvo->cpf)) {   // primeiro preenchimento do CPF não é troca
                 DB::table('colaboradores_historico')->insert([
                     'id' => (string) Str::uuid(),
                     'colaborador_id' => $alvo->id,
                     'campo' => $campo,
-                    'de' => $txt($alvo->$campo),
-                    'para' => $txt($d[$campo]),
+                    'de' => $campo === 'cpf' ? $cpfCurto($alvo->cpf) : $txt($alvo->$campo),
+                    'para' => $campo === 'cpf' ? $cpfCurto($d[$campo]) : $txt($d[$campo]),
                     'alterado_por' => $u->id,
                     'alterado_em' => now(),
                 ]);
@@ -240,6 +249,21 @@ class ColaboradorController extends Controller
                 'message' => 'Este colaborador tem lançamentos em mês fechado ('.implode(', ', array_column($meses, 'rotulo')).'). Reabra esses meses para excluir, ou apenas desative: ele sai da equipe e o histórico fica.',
                 'mes_fechado' => true,
                 'meses' => $meses,
+            ], 423);
+        }
+
+        /* 04/12/2026 (verificação de 30/11, defeito 10; decisão do Cleiton): holerite e documentos ligados à pessoa ficariam sem
+           dono (inacessíveis na pasta da folha e sem quem assinou). Recusa e sugere desativar, como no mês fechado. Conta também
+           os cancelados: são o registro do que foi enviado. */
+        $docs = (Schema::hasTable('documentos') && Schema::hasColumn('documentos', 'colaborador_id')
+                ? DB::table('documentos')->where('colaborador_id', $alvo->id)->count() : 0)
+            + (Schema::hasTable('documento_destinatarios')
+                ? DB::table('documento_destinatarios')->where('colaborador_id', $alvo->id)->count() : 0);
+        if ($docs > 0) {
+            return response()->json([
+                'message' => 'Este colaborador tem holerite ou documentos na pasta dele ('.$docs.'). Excluir deixaria esses arquivos sem dono. Desative: ele sai da equipe e os documentos ficam.',
+                'tem_documentos' => true,
+                'documentos' => $docs,
             ], 423);
         }
 
