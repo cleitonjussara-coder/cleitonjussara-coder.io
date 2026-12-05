@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 703;
+const APP_BUILD = 704;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -2271,6 +2271,30 @@ async function init() {
   });
 }
 
+/* 05/12/2026 (verificação de 04/12, item 10): notas e fotos ainda não enviadas ficam no banco do aparelho.
+   Sem "armazenamento persistente", o Android pode apagá-las com o celular cheio e o Safari do iPhone apaga
+   dados de site não instalado após 7 dias sem uso. Pede a proteção no login; se já foi concedida, não pede
+   de novo (no Firefox do computador o pedido abre uma pergunta). Navegador sem suporte: segue como antes. */
+async function _protegerDadosDoAparelho() {
+  const st = navigator.storage;
+  if (!st?.persist || !st?.persisted) return null;
+  if (await st.persisted()) return true;
+  return !!(await st.persist());
+}
+
+/* Perfil: diz se o aparelho protege o que ainda não foi enviado (some quando o navegador não sabe dizer) */
+async function _mostrarProtecaoDados() {
+  const st = navigator.storage;
+  if (!st?.persisted) return;
+  const ok = await st.persisted();
+  const el = $('perfil-protecao');
+  if (!el) return;
+  el.textContent = ok
+    ? '🔒 Notas e fotos ainda não enviadas estão protegidas neste aparelho.'
+    : '⚠️ Este aparelho pode apagar notas e fotos ainda não enviadas se ficar sem espaço. No iPhone, instale o app (Compartilhar → Adicionar à Tela de Início) e envie as notas sempre que tiver sinal.';
+  el.style.display = '';
+}
+
 async function onLogin(authUser) {
   _histViews = [];
   /* Entrada ainda não confirmada pelo gestor (22/09/2026): não abre o app —
@@ -2311,6 +2335,7 @@ async function onLogin(authUser) {
     if (_veFrota()) window.Frota?.restaurarRascunho?.().catch(() => {});
     /* 07/11/2026: avisos no celular e câmera para todos os papéis — reinscreve calado ou oferece liberar */
     setTimeout(() => _permissoesAoEntrar().catch(() => {}), 1500);
+    _protegerDadosDoAparelho().catch(() => {});
 
     // perfil oficial em background (não bloqueia a tela)
     if (!DEMO_MODE && sb) {
@@ -2927,7 +2952,7 @@ function renderAuth(mode = 'login') {
               onclick="usarSemConta()">Usar sem conta (modo local)</button>`
           : ''
       }
-      <p class="auth-versao">Versão ${APP_VERSION}</p>
+      <p class="auth-versao">Versão ${APP_VERSION} · ${APP_BUILD}</p>
     </div>`;
 
   /* Login e cadastro: "Instalar app" ocupa o lugar do Google no topo e o
@@ -2942,7 +2967,7 @@ function renderAuth(mode = 'login') {
               onclick="usarSemConta()">Usar sem conta (modo local)</button>`
           : ''
       }
-      ${mode === 'login' ? `<p class="auth-versao">Versão ${APP_VERSION}</p>` : ''}
+      ${mode === 'login' ? `<p class="auth-versao">Versão ${APP_VERSION} · ${APP_BUILD}</p>` : ''}
     </div>`;
 
   if (mode === 'reset') {
@@ -10577,9 +10602,11 @@ function renderPerfil() {
     `
         : ''
     }
+    <p id="perfil-protecao" style="display:none;font-size:14px;color:var(--text2);margin-top:14px;text-align:center"></p>
     <p id="perfil-versao" style="text-align:center;font-size:13px;color:var(--text2);margin-top:14px">Versão do app: ${APP_VERSION} · publicação ${APP_BUILD}</p>
   </div>`
   );
+  _mostrarProtecaoDados().catch(() => {});
   _pintarBotaoInstalar();
   _mostrarAvatar();
   _pintarCartaoPush().catch(() => {}); // 07/11/2026: para todos os papéis, não só no bloco de backup do gestor
