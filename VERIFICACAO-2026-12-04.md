@@ -430,3 +430,38 @@ tarefas e o painel funcionam sem essa linha.
 
 - Erro do logger (`array_merge()` em 28/10 e 04/12 20:24): as duas vezes perto de publicação por SFTP — pedido
   chegando enquanto `config/` era regravada. Sem conserto; some se a publicação voltar a ser por pacote (SSH).
+
+## 9. Build 707 (05/12/2026): abertura em 3G, "segunda leva"
+
+**O que mudou:** 16 arquivos que a tela de login não usa saíram do `index.html` — câmera/OCR/recorte/editor de foto/
+foto em branco/lote de notas, gestão (`gestor.js`, fechamento, revisão, rastreio, repasses da equipe, custo da folha,
+ajuste do faturamento) e as telas Histórico, Arquivos e Perfil. Eles baixam logo depois de a tela de login ser montada,
+enquanto a pessoa digita (`carregarSegundaLeva` no `app.js`, na mesma ordem de antes, `async = false`), e **todo
+caminho que entra no app** (`onLogin`, modo local, demonstração) espera a segunda leva antes de abrir o banco — por
+isso nenhum trecho do app roda sem eles (o `Gestor` tem ~130 usos; câmera, recorte e foto em branco eram pulados em
+silêncio quando o módulo faltava). Sem rede e sem cache: entra mesmo assim, com aviso. O `sw.js` continua guardando
+todos (sem internet vêm do cache).
+
+**Teto medido antes de fazer** (3G simulado 200 KB/s + 300 ms por arquivo, sem cache, 4 rodadas alternadas, login
+pronto = campo de e-mail na tela): hoje 4,95–5,02 s; sem câmera −0,36 s; sem telas −0,31 s; sem gestão −0,58 s;
+sem os três −1,23 s (−25%).
+
+**Versão real** (o 706 exportado do git x o 707, 10 aberturas alternadas de cada):
+
+| | Login pronto (mediana · mín–máx) | Segunda leva pronta |
+|---|---|---|
+| Build 706, API desligada | 5,01 s · 4,91–5,07 | — |
+| Build 707, API desligada | **3,61 s** · 3,55–3,69 (**−1,40 s, −28%**) | 5,79 s (≈2,2 s depois do login) |
+| Build 706, API respondendo (5x) | 4,98 s · 4,96–5,01 | — |
+| Build 707, API respondendo (5x) | **3,62 s** · 3,56–3,66 (**−1,36 s, −27%**) | — |
+
+Primeira abertura: 625 KB → **404 KB** comprimidos (−35%), 30 → 14 arquivos (`scripts/testar-tamanho-app.js`, base
+atualizada).
+
+**Conferido na tela** (app + API locais, contas fictícias): corrida — "Entrar" tocado no instante em que o login
+apareceu, com o `Gestor` ainda não carregado: o app esperou e só abriu o banco com os 16 módulos presentes; gestora em
+Início, Painel, Equipe, Arquivos, Histórico, Perfil, Notas e RDM/RDA; colaboradora em 6 telas com câmera, recorte, OCR,
+foto em branco, lote e editor carregados; recarga com sessão aberta direto no Início — sem erro no console em nenhum.
+Achado no caminho: o gatilho com `requestAnimationFrame` não disparava com o app em segundo plano; trocado por
+`setTimeout`. Testes: `testar-segunda-leva.js` (novo); `testar-abertura-modulos.js` e `testar-fase2.js` ajustados (davam
+como certo o `gestor.js` e o `revisao.js` no `index.html`).

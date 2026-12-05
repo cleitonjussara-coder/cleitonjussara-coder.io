@@ -618,7 +618,9 @@ function parteLigacoes() {
   );
   confere(/Revisao\?\.tecla\(e\)/.test(app), 'o teclado passa pela revisão');
   confere(
-    /js\/revisao\.js\?v=\d+/.test(html) && ler('sw.js').includes('./js/revisao.js'),
+    /* 05/12/2026: saiu da abertura para a segunda leva (carrega antes de o app entrar) */
+    (/js\/revisao\.js\?v=\d+/.test(html) || /_SEGUNDA_LEVA = \[[^\]]*'revisao'/.test(app)) &&
+      ler('sw.js').includes('./js/revisao.js'),
     'revisao.js carregado e guardado para uso sem internet'
   );
 }

@@ -50,8 +50,14 @@ http
       return res.end();
     }
     let corpo = fs.readFileSync(arq);
-    if (rel.endsWith('index.html') && sem.length) {
+    if (rel.endsWith('index.html')) {
       let t = corpo.toString('utf8');
+      /* 05/12/2026: marca o instante em que o campo de e-mail do login aparece (window.__login, ms desde o início da
+         navegação) — é o "login pronto" medido, igual em todas as variantes */
+      t = t.replace(
+        '<head>',
+        "<head><script>new MutationObserver(function(m,o){if(document.querySelector('input[type=\"email\"]')){window.__login=performance.now();o.disconnect();if(parent!==window)parent.postMessage({login:window.__login},'*')}}).observe(document.documentElement,{childList:true,subtree:true})</script>"
+      );
       for (const s of sem) {
         const antes = t.length;
         t = t.replace(

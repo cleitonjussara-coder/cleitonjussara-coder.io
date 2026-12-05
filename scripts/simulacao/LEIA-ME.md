@@ -24,6 +24,7 @@ $PHP -d memory_limit=2G scripts/simulacao/equivalencia-equipe.php "$PWD/api" "$S
 # 4) primeira abertura em 3G simulado (gzip, 200 KB/s, 300 ms por arquivo); sem= tira scripts do index.html
 node scripts/simulacao/servir-3g.js rda-rdm-app 8791 200 300
 node scripts/simulacao/servir-3g.js rda-rdm-app 8792 200 300 sem=svelte-ajuda.js,gestor.js
+# o index.html servido marca window.__login quando o campo de e-mail aparece (e avisa o quadro pai por postMessage)
 ```
 
 Medir com a máquina parada (nada mais rodando): duas medições ao mesmo tempo distorcem os tempos.

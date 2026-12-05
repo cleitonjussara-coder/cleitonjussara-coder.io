@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PETERMANN - DESPESAS" />
-    <link rel="manifest" href="manifest.json?v=706" />
+    <link rel="manifest" href="manifest.json?v=707" />
     <link rel="apple-touch-icon" href="icon-192.png?v=160" />
     <link rel="icon" type="image/png" href="icon-192.png?v=160" />
     <title>PETERMANN - DESPESAS</title>
@@ -12416,7 +12416,7 @@
         <header id="app-header">
           <img
             class="hdr-banner"
-            src="topo.png?v=706"
+            src="topo.png?v=707"
             alt="Petermann &amp; Morais — Serviços Agronômicos"
             onclick="switchView('inicio')"
           />
@@ -13830,38 +13830,23 @@
     <!-- 04/12/2026 (abertura mais rápida, medida em 3G simulado): jsQR, Excel, Painel e Planilha da Frota, Ajuda e
          Documentos também saíram daqui e carregam quando a tela precisa (carregarModulo e _ensureJsQR no app.js).
          O sw.js continua guardando todos para funcionar sem internet. -->
-    <script defer src="js/api.js?v=706"></script>
-    <script defer src="js/db.js?v=706"></script>
-    <script defer src="js/nfce.js?v=706"></script>
-    <script defer src="js/sefaz.js?v=706"></script>
-    <script defer src="js/brasilapi.js?v=706"></script>
-    <script defer src="js/ocr.js?v=706"></script>
-    <script defer src="js/scanner.js?v=706"></script>
-    <script defer src="js/foto-branca.js?v=706"></script>
-    <script defer src="js/recorte.js?v=706"></script>
-    <script defer src="js/editor-foto.js?v=706"></script>
-    <script defer src="js/lote-notas.js?v=706"></script>
-    <script defer src="js/custo-folha.js?v=706"></script>
-    <script defer src="js/fat-ajuste.js?v=706"></script>
-    <script defer src="js/gestor.js?v=706"></script>
-    <script defer src="js/frota.js?v=706"></script>
-    <script defer src="js/ponto.js?v=706"></script>
-    <script defer src="js/campo.js?v=706"></script>
-    <script defer src="js/rastreio.js?v=706"></script>
-    <script defer src="js/repasses-equipe.js?v=706"></script>
-    <script defer src="js/fechamento.js?v=706"></script>
-    <script defer src="js/revisao.js?v=706"></script>
-    <script defer src="js/dominio.js?v=706"></script>
-    <script defer src="js/busca.js?v=706"></script>
-    <script defer src="js/gdrive.js?v=706"></script>
-    <!-- 27/09/2026: segunda tela migrada — Histórico -->
-    <script defer src="js/svelte-historico.js?v=706"></script>
-    <!-- 27/09/2026: terceira tela migrada — Arquivos (substitui js/arquivos.js) -->
-    <script defer src="js/svelte-arquivos.js?v=706"></script>
-    <!-- 27/09/2026: quarta tela migrada — topo do Perfil (foto + nome) -->
-    <script defer src="js/svelte-perfil.js?v=706"></script>
-    <script defer src="js/app.js?v=706"></script>
-    <script defer src="js/instalar.js?v=706"></script>
+    <!-- 05/12/2026 (abertura em 3G, −25% medido): câmera/recorte/OCR, lote de notas, gestão (gestor, fechamento, revisão,
+         rastreio, repasses da equipe, custo da folha, ajuste do faturamento) e as telas Histórico, Arquivos e Perfil
+         também saíram daqui: baixam logo depois de a tela de login aparecer, enquanto a pessoa digita, e o app só entra
+         depois que chegaram (_SEGUNDA_LEVA e carregarSegundaLeva no app.js). -->
+    <script defer src="js/api.js?v=707"></script>
+    <script defer src="js/db.js?v=707"></script>
+    <script defer src="js/nfce.js?v=707"></script>
+    <script defer src="js/sefaz.js?v=707"></script>
+    <script defer src="js/brasilapi.js?v=707"></script>
+    <script defer src="js/frota.js?v=707"></script>
+    <script defer src="js/ponto.js?v=707"></script>
+    <script defer src="js/campo.js?v=707"></script>
+    <script defer src="js/dominio.js?v=707"></script>
+    <script defer src="js/busca.js?v=707"></script>
+    <script defer src="js/gdrive.js?v=707"></script>
+    <script defer src="js/app.js?v=707"></script>
+    <script defer src="js/instalar.js?v=707"></script>
 
     <!-- Service Worker — com auto-atualização -->
     <script>
@@ -13870,7 +13855,7 @@
            Recarregar quando o worker novo assume apagava o login sendo digitado (a instalação baixa o app inteiro). */
         const _tinhaWorker = !!navigator.serviceWorker.controller;
         navigator.serviceWorker
-          .register('sw.js?v=706')
+          .register('sw.js?v=707')
           .then((reg) => {
             // procura atualização assim que carrega e quando volta o foco
             reg.update().catch(() => {});

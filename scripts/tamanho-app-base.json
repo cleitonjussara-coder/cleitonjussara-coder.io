@@ -1,16 +1,16 @@
 {
   "medido_em": "2026-12-05",
   "js/app.js": {
-    "bruto": 775774,
-    "gzip": 234123
+    "bruto": 778374,
+    "gzip": 234960
   },
   "index.html": {
-    "bruto": 384437,
-    "gzip": 64365
+    "bruto": 383752,
+    "gzip": 64372
   },
   "primeira abertura": {
-    "bruto": 2243222,
-    "gzip": 639939,
-    "arquivos": 30
+    "bruto": 1538593,
+    "gzip": 413709,
+    "arquivos": 14
   }
 }

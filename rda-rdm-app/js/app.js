@@ -126,7 +126,7 @@ const APP_VERSION = 'v4';
    permite verificar o que está no ar de verdade (com "v1" fixo não daria
    para distinguir uma publicação da outra). Aparece só no diagnóstico e
    nas telas técnicas, para suporte. */
-const APP_BUILD = 706;
+const APP_BUILD = 707;
 /* Ponto: visível SÓ para gestor/admin (decisão de 19/09/2026). Frota/KM: todos menos o Contador (21/10/2026,
    ver _veFrota). false = os dois somem para todos. */
 const MODULOS_EXTRAS = true;
@@ -1507,6 +1507,62 @@ function carregarModulo(arquivo, nome) {
   }
   return _modulosCarregando[arquivo];
 }
+/* 05/12/2026 (abertura em 3G): a "segunda leva" — arquivos que a tela de login não usa. Saíram do index.html e baixam
+   logo depois de ela aparecer, enquanto a pessoa digita; quem entra no app (onLogin, modo local, demonstração) espera
+   carregarSegundaLeva() primeiro, então nenhum trecho do app roda sem eles (o Gestor tem ~130 usos espalhados, e câmera,
+   recorte e foto em branco são pulados em silêncio quando o módulo falta). 10 aberturas em 3G simulado: login pronto
+   em ~3,7 s em vez de ~5,0 s (−25%). Na ordem em que estavam no index.html: executam nessa ordem (async = false).
+   O sw.js continua guardando todos (sem internet, vêm do cache). */
+const _SEGUNDA_LEVA = [
+  'ocr',
+  'scanner',
+  'foto-branca',
+  'recorte',
+  'editor-foto',
+  'lote-notas',
+  'custo-folha',
+  'fat-ajuste',
+  'gestor',
+  'rastreio',
+  'repasses-equipe',
+  'fechamento',
+  'revisao',
+  'svelte-historico',
+  'svelte-arquivos',
+  'svelte-perfil',
+];
+let _segundaLeva = null;
+function carregarSegundaLeva() {
+  if (!_segundaLeva) {
+    _segundaLeva = Promise.all(
+      _SEGUNDA_LEVA.map(
+        (arq) =>
+          new Promise((res, rej) => {
+            const s = document.createElement('script');
+            s.async = false; // baixam juntos, executam na ordem da lista
+            s.src = `js/${arq}.js?v=${APP_BUILD}`;
+            s.onload = () => res();
+            s.onerror = () => rej(new Error(`Falha ao carregar ${arq}`));
+            document.head.appendChild(s);
+          })
+      )
+    ).catch((e) => {
+      _segundaLeva = null; // tenta de novo na próxima vez (o que já carregou não baixa outra vez: vem do cache)
+      throw e;
+    });
+  }
+  return _segundaLeva;
+}
+/* Quem entra no app espera a segunda leva. Se ela falhar (sem rede e sem cache), entra mesmo assim e avisa: travar a
+   entrada seria pior, e o que faltar o app pula como antes (ou o botão tenta de novo). */
+async function _esperarSegundaLeva() {
+  try {
+    await carregarSegundaLeva();
+  } catch (_) {
+    toast('Parte do app não carregou (conexão fraca). Se algo não abrir, feche e abra o app de novo.', 'err');
+  }
+}
+
 /* Excel: só na hora de gerar a planilha (era carregado na abertura para todo mundo) */
 function _excel() {
   return carregarModulo('excel', 'Excel');
@@ -2228,6 +2284,7 @@ async function init() {
   } else {
     // modo demo sem servidor
     $('demo-banner').style.display = 'flex';
+    await _esperarSegundaLeva();
     await DB.open();
     user = { id: 'demo-user', email: 'demo@petermann.app', nome: 'Demo', role: 'admin', nucleo: 'Cristalina' };
     await carregarDadosLocais();
@@ -2308,6 +2365,7 @@ async function onLogin(authUser) {
   }
   setLoading(true);
   try {
+    await _esperarSegundaLeva(); // 05/12/2026: os módulos que saíram da abertura (normalmente já chegaram)
     await DB.open();
     // perfil em cache → app abre na hora; sem cache, usa padrão
     let perfil = null;
@@ -2942,6 +3000,9 @@ function _mostrarModoLocal() {
 
 function renderAuth(mode = 'login') {
   authMode = mode;
+  /* 05/12/2026: logo depois de montar a tela, baixa a segunda leva enquanto a pessoa digita. setTimeout e não
+     requestAnimationFrame: com o app em segundo plano (trocou de tela no celular) não há quadro e o download nem começava */
+  setTimeout(() => carregarSegundaLeva().catch(() => {}), 0);
   const rodape = `
     <div style="margin-top:8px;text-align:center">
       <hr class="auth-hr">
@@ -3079,6 +3140,7 @@ async function conferirLiberacao() {
 
 async function usarSemConta() {
   $('demo-banner').style.display = 'flex';
+  await _esperarSegundaLeva();
   await DB.open();
   user = { id: 'local-user', email: 'local@petermann.app', nome: 'Usuário Local', role: 'admin', nucleo: 'Cristalina' };
   await carregarDadosLocais();

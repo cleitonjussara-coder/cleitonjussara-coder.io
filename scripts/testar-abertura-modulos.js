@@ -26,10 +26,8 @@ const FORA = [
 const html = ler('index.html');
 const tags = [...html.matchAll(/<script[^>]*\ssrc="js\/([^"?]+)/g)].map((m) => m[1]);
 for (const f of FORA) confere(!tags.includes(f), `a abertura não carrega ${f}`);
-confere(
-  tags.includes('gestor.js') && tags.includes('app.js'),
-  'gestor.js e app.js continuam na abertura (o Painel de todos usa o Gestor)'
-);
+/* 05/12/2026: o gestor.js saiu da abertura para a segunda leva, que o app espera antes de entrar (testar-segunda-leva.js) */
+confere(tags.includes('app.js'), 'app.js continua na abertura');
 const sw = ler('sw.js');
 for (const f of FORA) confere(sw.includes(`'./js/${f}'`), `o service worker guarda ${f} (funciona sem internet)`);
 
