@@ -55,11 +55,17 @@ php_local() {
 
 rodar_testes() {
   if [[ "$ALVO" == "api" || "$ALVO" == "tudo" ]]; then
-    echo "▸ testes: PHPUnit"
+    echo "▸ testes: PHPUnit (em lotes paralelos)"
     local php
     php=$(php_local) || { echo "  ✗ php não encontrado: nada foi enviado"; exit 1; }
-    # --configuration é obrigatório: sem ele o PHPUnit roda migrate:fresh no banco local.
-    if ! (cd api && DB_CONNECTION=sqlite DB_DATABASE=:memory: "$php" vendor/bin/phpunit --configuration phpunit.xml --no-progress); then
+    # 05/12/2026 (A4): lotes paralelos, cada um com a sua pasta e o banco em memória (ver scripts/phpunit-paralelo.js);
+    # cada lote recebe um phpunit.xml próprio (cópia do api/phpunit.xml): o --configuration nunca falta, então o
+    # PHPUnit nunca roda migrate:fresh no banco local. PHPUNIT_SEQUENCIAL=1 volta ao processo único de antes.
+    if [[ "${PHPUNIT_SEQUENCIAL:-}" == "1" ]]; then
+      if ! (cd api && DB_CONNECTION=sqlite DB_DATABASE=:memory: "$php" -d memory_limit=512M vendor/bin/phpunit --configuration phpunit.xml --no-progress); then
+        echo "  ✗ PHPUnit falhou: nada foi enviado"; exit 1
+      fi
+    elif ! node scripts/phpunit-paralelo.js --php="$php"; then
       echo "  ✗ PHPUnit falhou: nada foi enviado"; exit 1
     fi
   fi

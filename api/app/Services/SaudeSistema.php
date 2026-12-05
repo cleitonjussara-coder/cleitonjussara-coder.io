@@ -50,6 +50,7 @@ class SaudeSistema
             'migracoes' => $this->parte('migrações', fn () => ['pendentes' => $this->migracoesPendentes()]),
             'movimento' => $this->parte('movimento', fn () => $this->lerMovimento()),
             'fila_planilhas' => $this->parte('fila de planilhas', fn () => ['paradas' => $this->planilhasParadas()]),
+            'agendamentos' => $this->parte('agendamentos', fn () => ['problemas' => \App\Support\Agendamentos::problemas()]),
         ];
 
         $olhar = $this->oQueOlhar($partes);
@@ -339,11 +340,63 @@ class SaudeSistema
             $olhar[] = 'Não consegui ler o movimento de notas.';
         }
 
+        /* 05/12/2026 (A5): tarefa agendada que já rodou e parou, ou cuja última execução falhou */
+        foreach ($p['agendamentos']['problemas'] ?? [] as $t) {
+            $olhar[] = $t['motivo'] === 'parou'
+                ? 'Tarefa parada: '.$t['nome'].' não roda há '.self::horasLegiveis($t['horas']).'. '.$agendador
+                : 'A última execução de '.$t['nome'].' falhou. Veja o log do servidor.';
+        }
+
         if (($p['fila_planilhas']['paradas'] ?? 0) > 0) {
             $olhar[] = 'Planilhas da equipe paradas na fila. Confira o Agendador de tarefas da Locaweb.';
         }
 
         return $olhar;
+    }
+
+    /**
+     * Para o monitor externo (GET /api/saude/externa, sem login; 05/12/2026, A5): só o que diz se as
+     * tarefas automáticas estão rodando — backups, agendamentos e fila das planilhas. Frases curtas, sem
+     * nome de arquivo, pessoa ou valor. Parte que não deu para ler também conta como problema: o monitor
+     * existe justamente para quando algo para em silêncio.
+     *
+     * @return array{ok: bool, problemas: list<string>}
+     */
+    public function externo(): array
+    {
+        $problemas = [];
+        foreach (['banco' => 'do banco', 'fotos' => 'das fotos', 'completo' => 'completo'] as $tipo => $nome) {
+            $b = $this->parte('backup '.$nome, fn () => match ($tipo) {
+                'banco' => $this->backupDiario(BackupCompleto::PREFIXO_BANCO),
+                'fotos' => $this->backupFotos(),
+                default => $this->backupCompleto(),
+            });
+            if (! $b['disponivel']) {
+                $problemas[] = "Não consegui ler o backup {$nome}.";
+            } elseif ($b['estado'] === 'atrasado') {
+                $problemas[] = "Backup {$nome} atrasado.";
+            }
+        }
+        $ag = $this->parte('agendamentos', fn () => ['problemas' => \App\Support\Agendamentos::problemas()]);
+        if (! $ag['disponivel']) {
+            $problemas[] = 'Não consegui ler o registro das tarefas agendadas.';
+        }
+        foreach ($ag['problemas'] ?? [] as $t) {
+            $problemas[] = $t['motivo'] === 'parou'
+                ? 'Tarefa parada: '.$t['nome'].' não roda há '.self::horasLegiveis($t['horas']).'.'
+                : 'A última execução de '.$t['nome'].' falhou.';
+        }
+        $fila = $this->parte('fila de planilhas', fn () => ['paradas' => $this->planilhasParadas()]);
+        if (($fila['paradas'] ?? 0) > 0) {
+            $problemas[] = 'Planilhas da equipe paradas na fila.';
+        }
+
+        return ['ok' => $problemas === [], 'problemas' => $problemas];
+    }
+
+    private static function horasLegiveis(float $h): string
+    {
+        return $h >= 48 ? ((int) floor($h / 24)).' dias' : ((int) floor($h)).' h';
     }
 
     /* 06/11/2026: pedido na fila há mais de 5 minutos quer dizer que relatorios:processar não está rodando */

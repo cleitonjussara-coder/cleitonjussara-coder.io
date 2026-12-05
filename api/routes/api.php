@@ -37,6 +37,11 @@ Route::get('/ping', fn () => [
     'google' => app(GoogleOAuth::class)->configurado(),
 ]);
 
+/* 05/12/2026 (A5): monitor externo (GitHub Actions, de 6 em 6 h) — diz se backups e tarefas agendadas estão
+   rodando. Sem login, sem dado de pessoa: só ok + frases curtas. 200 sempre; quem decide falhar é o monitor. */
+Route::get('/saude/externa', fn () => response()->json(app(\App\Services\SaudeSistema::class)->externo()))
+    ->middleware('throttle:12,1,saude-externa');
+
 /* ── sem token ─────────────────────────────────────────────── */
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1,cadastro');

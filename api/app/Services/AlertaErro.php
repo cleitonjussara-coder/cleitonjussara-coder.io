@@ -67,6 +67,9 @@ class AlertaErro
      */
     public function avisar(string $titulo, string $detalhe, ?string $chave = null): bool
     {
+        /* 05/12/2026: o assunto do e-mail não aceita quebra de linha — o erro de 03/12 22:48 ("Command not defined",
+           mensagem com \n) derrubou o próprio aviso ("The `\n` is not allowed in the `subject` field") */
+        $titulo = trim(preg_replace('/\s+/u', ' ', $titulo));
         $chave = $chave ?: md5($titulo);
         try {
             if (! Cache::add('alerta:'.$chave, 1, now()->addSeconds((int) config('petermann.alerta.intervalo', 3600)))) {

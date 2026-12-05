@@ -60,11 +60,11 @@ Esforço: P = pequeno, M = médio.
 
 | # | Automação | Por quê | Esf. |
 |---|---|---|---|
-| A1 | **Script `ambiente-local`**: copia o `.env` sem segredos, o banco fictício e as fotos, roda `migrate`, sobe API e app; e o inverso para apagar tudo | Montar o ambiente desta verificação levou ~25 min (Composer no OneDrive é lento, e a junção de `node_modules` confunde o ESLint) | P |
-| A2 | **Teste que conta consultas** nos endpoints pesados (fechamento, Equipe, Arquivos), reprovando se passar de um teto | Pega o próximo N+1 antes de publicar; o item 5 passaria despercebido | P |
-| A3 | **Teto de tamanho do app no CI**: avisar quando `app.js` ou o primeiro carregamento crescer mais que X% | O app cresce a cada build e ninguém vê | P |
-| A4 | **PHPUnit em paralelo** (paratest) no `publicar.sh` | Hoje 12 min por publicação, e cresce com os testes | P/M |
-| A5 | Da verificação de 30/11, continuam valendo: alerta externo quando um agendamento parar, lembrete diário de documento sem assinatura e pedido parado, teste semanal de abrir o backup, resumo semanal de pendências | — | P/M |
+| A1 | **Feito no build 706** (seção 8). **Script `ambiente-local`**: copia o `.env` sem segredos, o banco fictício e as fotos, roda `migrate`, sobe API e app; e o inverso para apagar tudo | Montar o ambiente desta verificação levou ~25 min (Composer no OneDrive é lento, e a junção de `node_modules` confunde o ESLint) | P |
+| A2 | **Feito no build 706** (seção 8). **Teste que conta consultas** nos endpoints pesados (fechamento, Equipe, Arquivos), reprovando se passar de um teto | Pega o próximo N+1 antes de publicar; o item 5 passaria despercebido | P |
+| A3 | **Feito no build 706** (seção 8). **Teto de tamanho do app no CI**: avisar quando `app.js` ou o primeiro carregamento crescer mais que X% | O app cresce a cada build e ninguém vê | P |
+| A4 | **Feito no build 706** (seção 8). **PHPUnit em paralelo** (paratest) no `publicar.sh` | Hoje 12 min por publicação, e cresce com os testes | P/M |
+| A5 | **Feito no build 706** (seção 8). Da verificação de 30/11, continuam valendo: alerta externo quando um agendamento parar, lembrete diário de documento sem assinatura e pedido parado, teste semanal de abrir o backup, resumo semanal de pendências | — | P/M |
 
 ### Riscos com o tempo
 
@@ -358,3 +358,75 @@ Revisão das consultas com lista: todas as de notas já têm teto (200 ou 500) o
   logger (mesmo erro de 28/10).
 - `FechamentoRelatorioTest::test_planilha_rdm_rda_sem_a_nota_com_aviso_e_depois_de_conferida_com_ela` derruba o PHP
   quando o arquivo roda **sozinho**; na bateria completa passa. Já era assim antes do 705.
+
+## 8. Build 706 (05/12/2026): as cinco automações
+
+Cada uma foi testada e simulada várias vezes; o que foi medido está abaixo.
+
+### 8.1 A4 — testes do servidor em lotes paralelos
+
+`scripts/phpunit-paralelo.js` (usado pelo `publicar.sh` e pelo CI do GitHub): divide os arquivos de teste em lotes
+pelo tempo da rodada anterior, cada lote num processo PHP com a sua pasta temporária e banco em memória; arquivo
+pesado demais (o `SaldoAnteriorTest`, 210 s sozinho) é dividido pelos seus testes. `PHPUNIT_SEQUENCIAL=1` volta
+ao jeito antigo. Para não haver choque entre lotes, o `TestCase` passou a usar a pasta do lote também quando o
+teste recria o app (os de Documentos gravavam todos na mesma pasta — 9 falhas na 1ª rodada, todas corrigidas).
+
+| Rodada (1.198 testes) | Tempo | Resultado |
+|---|---|---|
+| Processo único (antes), 2 vezes | 341 s · 336 s | todos passaram |
+| 6 lotes (1ª, antes de dividir o arquivo pesado) | 211 s | todos passaram |
+| 6 · 4 · 7 · 6 · 5 lotes | 211 · 209 · 192 · 196 · 195 s | todos passaram, nas 5 |
+
+**~40% mais rápido** (336–341 s → 192–211 s), **0 falha intermitente em 7 rodadas completas**. A máquina satura
+a partir de 4 lotes, por isso 4 é o padrão. Achado no caminho: `FechamentoRelatorioTest` derrubava o PHP rodando
+sozinho por falta de memória (128 MB do PHP local); os testes agora rodam com 512 MB, o mesmo da produção.
+
+### 8.2 A2 — teste que conta consultas por tela
+
+`api/tests/Feature/ConsultasPorTelaTest.php`: 9 rotas pesadas (fechamento, resumo do fechamento, Início da gestão,
+notas, Equipe, repasses, Arquivos, Soma total, folha) rodam com poucas notas e com 8x mais. Reprova se o número de
+consultas crescer com as notas (N+1) ou passar do teto da rota (medido + folga). **Prova:** com o
+`FechamentoController` de antes do conserto de 04/12 colocado de volta por um instante, o teste reprovou
+(23 → 143 consultas); com o atual, passa (7 → 6).
+
+### 8.3 A3 — teto de tamanho do app
+
+`scripts/testar-tamanho-app.js` (roda no CI e no `publicar.sh`): `app.js` 228,6 KB, `index.html` 62,9 KB e
+primeira abertura 624,9 KB (gzip) gravados em `scripts/tamanho-app-base.json`. Passou de +10%, reprova; +5%, avisa;
+crescimento de propósito: `--atualizar` e commit da base. **Prova:** com o `app.js` inchado de propósito, reprovou
+(+52,7%).
+
+### 8.4 A1 — ambiente local em um comando
+
+`bash scripts/ambiente-local.sh montar [--volume] | desmontar | situacao`: `.env` da pasta principal sem segredo
+nenhum (Resend, Google, Anthropic, OpenAI, Supabase, push) com `MAIL_MAILER=log`; cópia do banco fictício (ou o de
+volume: 26 pessoas, 7.800 notas) e das fotos numa pasta temporária fora do OneDrive; migrações na cópia.
+**Medido:** 4 s para montar (antes ~25 min à mão), nas duas formas; API local respondeu, login da gestora fictícia
+funcionou; desmontar apaga tudo e recusa apagar um `.env` que não foi o script que criou.
+
+### 8.5 A5 — alertas, lembretes, teste do backup e resumo
+
+- **Registro das tarefas** (`App\Support\Agendamentos`, `storage/app/agendamentos.json`, sem migração): cada tarefa
+  agendada anota quando terminou e o código de saída. O painel de saúde acusa tarefa **parada** (já rodou e passou
+  do limite) ou que **falhou**; tarefa que nunca rodou não acusa nada. Provado com o artisan em processo separado.
+- **Alerta de fora** (`.github/workflows/monitor.yml` + `GET /api/saude/externa`, sem login, só "ok" e frases sem
+  dado de pessoa): de 6 em 6 h; falha — e o GitHub manda e-mail — se a API não responder (pega também o domínio
+  vencido de 01/12) ou acusar backup atrasado, tarefa parada ou fila parada.
+- **`lembretes:diarios`** (07:40): push só para a gestão quando há pedido de repasse ou documento sem assinatura
+  parado há mais de 2 dias; nada parado, nada enviado; uma vez por dia.
+- **`backup:testar`** (domingo 05:10): abre o backup do banco mais novo numa cópia temporária, `integrity_check` e
+  contagens contra o banco em uso; falha → e-mail de alerta. Só lê.
+- **`resumo:semanal`** (segunda 07:50): e-mail para gestor e admin ativos com as pendências (cadastros, pedidos,
+  notas em mês fechado, notas sem anexo, documentos, problemas do sistema). Só nomes e quantidades.
+- **Conserto:** o e-mail de alerta caía quando o título tinha quebra de linha (03/12 22:48, "backup:rodar").
+
+Testes: `AutomacoesTest` (17 casos). **Para as três tarefas novas rodarem sozinhas falta UMA linha no crontab da
+Locaweb** (o SSH precisa ser renovado no painel; das outras vezes só passou com pedido direto do Cleiton):
+`0,10,20,30,40,50 * * * * /usr/bin/php84 /home/storage/c/d7/cb/pmservicosagronomico/api-petermann/artisan schedule:run`.
+Daí em diante, tarefa nova entra pelo `routes/console.php`, sem mexer no crontab. O monitor externo, o registro das
+tarefas e o painel funcionam sem essa linha.
+
+### 8.6 Achado à parte
+
+- Erro do logger (`array_merge()` em 28/10 e 04/12 20:24): as duas vezes perto de publicação por SFTP — pedido
+  chegando enquanto `config/` era regravada. Sem conserto; some se a publicação voltar a ser por pacote (SSH).

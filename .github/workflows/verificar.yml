@@ -67,5 +67,6 @@ jobs:
           sed -i 's|^FOTOS_PATH=.*|FOTOS_PATH=|' .env
           grep -c '^FOTOS_PATH=$' .env
 
+      # 05/12/2026 (A4): em lotes paralelos, como o publicar.sh (scripts/phpunit-paralelo.js; o runner tem 4 núcleos)
       - name: Testes do servidor (PHPUnit)
-        run: php artisan test
+        run: node ../scripts/phpunit-paralelo.js --lotes=4

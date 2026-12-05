@@ -1,0 +1,42 @@
+name: Monitor da produção
+
+# 05/12/2026 (automação A5 da verificação de 04/12): alerta de FORA do servidor.
+# De 6 em 6 horas pergunta à API de produção se os backups e as tarefas agendadas estão rodando.
+# Falha (e o GitHub manda e-mail para o dono do repositório) quando:
+#   - a API não responde (servidor fora do ar, domínio vencido como em 01/12/2026), ou
+#   - ela mesma acusa backup atrasado, tarefa parada/falhando ou fila de planilhas parada.
+# Só lê: não publica nada e não muda nada no servidor. Rodar à mão: aba Actions → Monitor da produção → Run.
+on:
+  schedule:
+    - cron: '17 */6 * * *' # 03:17, 09:17, 15:17 e 21:17 em Brasília (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Perguntar à produção
+        env:
+          URL: https://api.pmservicosagronomicos.com.br/api/saude/externa
+        run: |
+          set -u
+          for tentativa in 1 2 3; do
+            if corpo=$(curl -fsS --max-time 30 -H 'Accept: application/json' "$URL"); then break; fi
+            corpo=''
+            echo "tentativa $tentativa sem resposta; espera 60 s"
+            sleep 60
+          done
+          if [ -z "$corpo" ]; then
+            echo "::error::A API de produção não respondeu em 3 tentativas ($URL). Servidor fora do ar ou domínio com problema."
+            exit 1
+          fi
+          echo "$corpo"
+          if [ "$(echo "$corpo" | jq -r '.ok')" != "true" ]; then
+            echo "$corpo" | jq -r '.problemas[]' | while read -r p; do echo "::error::$p"; done
+            exit 1
+          fi
+          echo "Tudo rodando."
