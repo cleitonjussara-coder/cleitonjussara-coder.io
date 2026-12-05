@@ -62,7 +62,11 @@ class ComprimirJsonTest extends TestCase
 
     public function test_json_pequeno_nao_comprime_e_cors_continua(): void
     {
-        $r = $this->getJson('/api/ping', ['Accept-Encoding' => 'gzip', 'Origin' => 'http://localhost:8080'])->assertOk();
+        /* 05/12/2026: com UMA origem liberada o CORS não põe "Origin" no Vary (a resposta é igual para todos) — era o
+           caso do CI, cujo .env vem do .env.example, e o teste falhava lá desde o build 702. A produção libera mais de
+           uma; o teste fixa isso, para provar o que interessa: o gzip não apaga o Vary do CORS. */
+        config(['cors.allowed_origins' => ['https://app.pmservicosagronomicos.com.br', 'http://localhost:8080']]);
+        $r = $this->getJson('/api/ping', ['Accept-Encoding' => 'gzip', 'Origin' => 'https://app.pmservicosagronomicos.com.br'])->assertOk();
         $this->assertNull($r->headers->get('Content-Encoding'));
         $vary = implode(',', $r->headers->all('vary'));
         $this->assertStringContainsString('Accept-Encoding', $vary);
