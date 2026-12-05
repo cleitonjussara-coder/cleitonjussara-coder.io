@@ -196,7 +196,9 @@ if [[ "$ALVO" == "api" || "$ALVO" == "tudo" ]]; then
   # fixo (AdminController) passava mesmo quando nada novo chegava: com o SSH sem shell o tar não
   # extrai nada e o arquivo fixo, que não mudou, parecia "igual" — o PDF novo ficou de fora do
   # teste em 01/10/2026 e o script dizia "✔ arquivos da API no servidor".
-  RECENTES=$(cd api && find app routes config -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2-)
+  # 05/12/2026 (build 704): só olhava app/routes/config; o 704 mudou apenas resources/ajuda, a conferência comparou
+  # arquivos do 703 (já no servidor), deu "✔" e o texto novo da Ajuda não subiu. Agora olha todas as pastas enviadas.
+  RECENTES=$(cd api && find app routes config resources lang database/migrations bootstrap/app.php bootstrap/providers.php -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2-)
   conferir_api() { local f; for f in $RECENTES; do api_igual "$f" || return 1; done; return 0; }
   conferir_api || sftp_api
   if ! conferir_api; then
