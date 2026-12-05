@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // (statefulApi NÃO é chamado de propósito: nada de cookie/CSRF)
 
         $middleware->append(\App\Http\Middleware\CabecalhosSeguranca::class);
+        $middleware->append(\App\Http\Middleware\ComprimirJson::class);   // 04/12/2026: JSON com gzip
 
         /* Sem token e sem "Accept: application/json" (robô, navegador na mão),
            o Authenticate tentava redirecionar para route('login'), que não

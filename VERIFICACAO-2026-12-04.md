@@ -252,9 +252,30 @@ custos grandes eram o servidor montando o JSON e o aparelho gravando nota por no
   byte), `testar-sync-conflito.js` (fila com edição, conflito, 409/410; o simulador de banco agora avisa quando a
   transação termina, como o navegador) e `testar-sync-recebidos.js`.
 
-Rede: os arquivos do app saem comprimidos (gzip) do nginx da Locaweb; as respostas pequenas da API, não. Não consegui
-confirmar as grandes sem entrar com uma conta. Se elas também não forem comprimidas, ligar gzip para JSON na API é a
-próxima melhoria de rede.
+Rede: os arquivos do app saem comprimidos (gzip) do nginx da Locaweb; as respostas da API, não (feito no build 702,
+abaixo).
+
+### 5.6 Respostas da API com gzip (build 702)
+
+Middleware `ComprimirJson`: JSON de 1 KB para cima, só quando o pedido aceita gzip; arquivos (foto, ZIP, planilha) e o
+que já vier comprimido passam intactos; todo JSON ganha `Vary: Accept-Encoding` (o `Origin` do CORS continua). O
+`.user.ini` fixa `zlib.output_compression = Off` para não haver compressão dupla. O app não muda: o navegador
+descomprime sozinho.
+
+Mediana de 15 medições alternadas, com e sem gzip (`medir-gzip.php`); o tempo em 3G é **calculado** (bytes ÷ 200 KB/s):
+
+| Resposta | Outubro/2026: sem → com | Safra: sem → com | Custo extra no servidor |
+|---|---|---|---|
+| Ano da equipe (`/notas?ano=2026`) | 6,3 MB → **0,6 MB** | 19,5 MB → **2,0 MB** | +68 ms · +256 ms |
+| Histórico da Equipe | 1,8 MB → **0,27 MB** | 5,5 MB → **0,9 MB** | +31 ms · +149 ms |
+| Início da gestão | 0,66 MB → **0,06 MB** | 1,9 MB → **0,19 MB** | +12 ms · +8 ms |
+| Resumo do fechamento | 82 KB → **8 KB** | 224 KB → **23 KB** | +8 ms · +26 ms |
+| Ano da equipe em 3G (calculado) | 32 s → **3 s** | 100 s → **10 s** | |
+
+**Conteúdo igual:** 15 de 15 respostas idênticas depois de descomprimir. Pela rede local, `curl` com e sem gzip:
+6.627.382 → 619.312 bytes, CORS preservado. No app, o primeiro login da gestora com a API comprimindo sincronizou as
+7.800 notas sem erro. Teste `ComprimirJsonTest` (igual byte a byte, quem não aceita gzip, `q=0`, resposta pequena,
+`Vary` com `Origin`).
 
 ### 5.4.1 Login da gestão: medição anterior
 
