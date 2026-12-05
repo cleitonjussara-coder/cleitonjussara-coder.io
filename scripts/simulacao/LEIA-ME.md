@@ -28,3 +28,9 @@ node scripts/simulacao/servir-3g.js rda-rdm-app 8792 200 300 sem=svelte-ajuda.js
 
 Medir com a máquina parada (nada mais rodando): duas medições ao mesmo tempo distorcem os tempos.
 Resultados de 04/12/2026: `VERIFICACAO-2026-12-04.md`, seção 5.
+
+```bash
+# 5) primeiro sync de aparelho novo da gestão (R2, 05/12/2026): antes (ano inteiro) x depois (mês aberto + anterior)
+$PHP -d memory_limit=2G scripts/simulacao/medir-primeiro-sync.php "$PWD/api" "$SIM/m.sqlite" 15 2026 12
+$PHP -d memory_limit=2G scripts/simulacao/medir-primeiro-sync.php "$PWD/api" "$SIM/m.sqlite" 15 2027 1   # janeiro
+```

@@ -1524,8 +1524,17 @@ globalThis.DB = (() => {
      sempre. Aparelho antigo (last_sync já gravado) já tem tudo: marcado
      com '*' para não baixar de novo. */
   const ANOS_KEY = 'anos_sync';
-  async function garantirAno(sb, userId, ano) {
+  /* 05/12/2026 (R2): o mesmo ano pedido duas vezes ao mesmo tempo (segundo plano do primeiro sync + tela que
+     mudou de ano) vira um pedido só */
+  const _anosBaixando = new Map();
+  function garantirAno(sb, userId, ano) {
     ano = parseInt(ano, 10);
+    if (_anosBaixando.has(ano)) return _anosBaixando.get(ano).then(() => 0);
+    const p = _garantirAno(sb, userId, ano).finally(() => _anosBaixando.delete(ano));
+    _anosBaixando.set(ano, p);
+    return p;
+  }
+  async function _garantirAno(sb, userId, ano) {
     if (!sb || !navigator.onLine || !userId || !(ano >= 2000 && ano <= 2100)) return 0;
     let anos = await getMeta(ANOS_KEY, null);
     if (!Array.isArray(anos)) {
@@ -1535,9 +1544,40 @@ globalThis.DB = (() => {
     if (anos.includes('*') || anos.includes(ano)) return 0;
     const data = await sb.notas.list({ ano });
     const n = await _mesclarRemotas('notas', data);
-    anos.push(ano);
+    anos = await getMeta(ANOS_KEY, []); // relê: outro ano pode ter sido marcado enquanto este baixava
+    if (!Array.isArray(anos)) anos = [];
+    if (!anos.includes(ano)) anos.push(ano);
     await setMeta(ANOS_KEY, anos);
     return n;
+  }
+
+  /* 05/12/2026 (verificação de 04/12, R2): aparelho novo da gestão baixava o ANO INTEIRO da equipe antes de
+     mostrar os números (~6 MB em dezembro no volume de outubro; em janeiro, também o ano anterior inteiro por
+     causa do saldo). Agora o primeiro sync traz só o mês aberto e o anterior (o que costuma estar em
+     fechamento); o resto dos anos vem aqui, em segundo plano, depois de a tela já estar montada. Cada ano só é
+     marcado como baixado quando chega inteiro: se cair o sinal, o próximo sync (ou a tela que mudar de ano)
+     pede de novo. Ao terminar, avisa a tela para refazer as contas. */
+  async function _completarAnosEmSegundoPlano(sb, userId, anos) {
+    let n = 0;
+    for (const a of anos) {
+      try {
+        n += await garantirAno(sb, userId, a);
+      } catch (_) {}
+    }
+    if (n && typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent('db-synced', { detail: { ok: 0, pulled: n, fundo: true } }));
+    return n;
+  }
+  let _fundoPromessa = null; // para os testes e para quem precisar esperar o segundo plano
+  function aguardarAnosEmSegundoPlano() {
+    return _fundoPromessa || Promise.resolve(0);
+  }
+  /* sync com last_sync gravado mas ano atual ainda incompleto (o segundo plano caiu): retoma */
+  async function _anosPendentes() {
+    const anos = await getMeta(ANOS_KEY, null);
+    if (!Array.isArray(anos) || anos.includes('*')) return [];
+    const ano = FusoBR.partes().ano;
+    return anos.includes(ano) ? [] : [ano];
   }
   async function anosSincronizados() {
     const a = await getMeta(ANOS_KEY, null);
@@ -1603,33 +1643,39 @@ globalThis.DB = (() => {
     const _agoraSrv = typeof API !== 'undefined' && API.horaServidorMs ? API.horaServidorMs() : Date.now();
     const marca = new Date(Math.min(_agoraSrv, Date.now()) - 5 * 60 * 1000).toISOString();
 
+    let emSegundoPlano = [];
     if (!since) {
-      /* primeiro sync deste aparelho: notas só do ano atual; repasses são
-         poucos e vêm inteiros */
+      /* primeiro sync deste aparelho: notas do mês aberto e do anterior já; o resto do ano (e os anos
+         anteriores com repasse) em segundo plano — R2, 05/12/2026. Repasses são poucos e vêm inteiros. */
       try {
         await setMeta(ANOS_KEY, []);
-        const anoAtual = FusoBR.partes().ano;
-        pulled += await garantirAno(sb, userId, anoAtual);
+        const { ano: anoAtual, mes: mesAtual } = FusoBR.partes();
+        const anterior = mesAtual === 1 ? { ano: anoAtual - 1, mes: 12 } : { ano: anoAtual, mes: mesAtual - 1 };
+        for (const m of [{ ano: anoAtual, mes: mesAtual }, anterior]) {
+          pulled += await _mesclarRemotas('notas', await sb.notas.list(m));
+        }
         const reps = await sb.repasses.list({});
         pulled += await _mesclarRemotas('repasses', reps);
-        /* "sempre somar os saldos dos meses anteriores" (01/10/2026): o saldo acumulado precisa das
-           NOTAS de todo ano em que ha repasse. Sem isto, num aparelho novo em janeiro o credito dos
-           repasses do ano passado ficava sem os gastos do ano passado (so o ano atual vinha) e o
-           saldo aparecia inflado. Como o sistema e de 2026, hoje isso e um ano so. */
+        /* as notas PRÓPRIAS de todos os anos (poucas): o Painel e o saldo da pessoa saem certos já na
+           primeira tela, sem esperar o segundo plano */
+        const minhas = (await sb.notas.list({ user_id: userId })) || [];
+        pulled += await _mesclarRemotas('notas', minhas);
+        /* "sempre somar os saldos dos meses anteriores" (01/10/2026): o saldo acumulado da equipe precisa
+           das NOTAS de todo ano em que há repasse — vêm no segundo plano, junto com o resto do ano atual */
         const anosComRepasse = [
           ...new Set((reps || []).map((r) => Number(r.ano)).filter((a) => a >= 2000 && a < anoAtual)),
         ];
-        for (const a of anosComRepasse) pulled += await garantirAno(sb, userId, a);
-        /* e as notas PRÓPRIAS de anos anteriores mesmo sem repasse naquele ano (quem gastou e ainda não
-           recebeu nada): sem elas o saldo anterior do Painel saía maior que o da Equipe e do PDF */
-        const minhasAntigas = ((await sb.notas.list({ user_id: userId })) || []).filter(
-          (n) => Number(n.ano) < anoAtual
-        );
-        pulled += await _mesclarRemotas('notas', minhasAntigas);
+        emSegundoPlano = [anoAtual, ...anosComRepasse.sort((a, b) => b - a)];
+        /* aparelho novo recebe tudo na versão atual do servidor: a revisão completa (feita para aparelhos
+           antigos, 08/10/2026) não tem o que corrigir aqui — sem isto o 2º sync baixava o ano inteiro de novo */
+        await setMeta(REVISAO_KEY, REVISAO_VERSAO);
       } catch (_) {
         return pulled;
       } // sem last_sync gravado: tenta de novo no próximo
     } else {
+      try {
+        emSegundoPlano = await _anosPendentes();
+      } catch (_) {}
       let falhou = false;
       for (const table of ['notas', 'repasses']) {
         try {
@@ -1654,6 +1700,12 @@ globalThis.DB = (() => {
     }
 
     await setMeta('last_sync', marca);
+    /* fora da rodada de sync: o envio de notas e os próximos syncs não esperam o ano baixar */
+    if (emSegundoPlano.length && !_fundoPromessa) {
+      _fundoPromessa = _completarAnosEmSegundoPlano(sb, userId, emSegundoPlano).finally(() => {
+        _fundoPromessa = null;
+      });
+    }
     return pulled;
   }
 
@@ -2341,6 +2393,7 @@ globalThis.DB = (() => {
     registrarEnvioFundo,
     enviarEmFundo,
     garantirAno,
+    aguardarAnosEmSegundoPlano,
     anosSincronizados,
     getNotasEquipe,
     campo,

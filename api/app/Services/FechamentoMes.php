@@ -238,7 +238,11 @@ class FechamentoMes
                 return 0;
             }
             /* toBase: pelo Eloquent o update carimbaria updated_at, e avisar a gestão não é editar a nota (ver conferir) */
-            Nota::whereIn('id', $novas->pluck('id'))->toBase()->update(['fora_avisada_em' => now()]);
+            /* lotes de 500: o SQLite da Locaweb recusa mais de 999 itens numa consulta ("too many SQL variables",
+               28-29/11/2026 no conferido); um acúmulo grande de notas fora do mês não pode travar o aviso */
+            foreach ($novas->pluck('id')->chunk(500) as $lote) {
+                Nota::whereIn('id', $lote->values()->all())->toBase()->update(['fora_avisada_em' => now()]);
+            }
 
             return $novas->count();
         });

@@ -71,7 +71,7 @@ Esforço: P = pequeno, M = médio.
 | # | Risco | Quando aparece | O que fazer |
 |---|---|---|---|
 | R1 | Fechamento e Equipe ficam lentos (itens 5 e 6) | Safra com ~80 pessoas; virada para 2027 (a Equipe passa a baixar dois anos) | Itens 5 e 6 antes da safra |
-| R2 | Aparelho novo de gestor baixa o ano inteiro da equipe no primeiro login: ~600 KB para ~760 notas medido; projeção de ~6 MB em dezembro com o volume de outubro (640 notas/mês) | Troca de celular no fim do ano, em 4G fraco | Baixar só o mês aberto e o resto em segundo plano |
+| R2 | **Feito no build 705** (seção 7). Aparelho novo de gestor baixa o ano inteiro da equipe no primeiro login: ~600 KB para ~760 notas medido; projeção de ~6 MB em dezembro com o volume de outubro (640 notas/mês) | Troca de celular no fim do ano, em 4G fraco | Baixar só o mês aberto e o resto em segundo plano |
 | R3 | Perda da fila offline com fotos (item 10) | Celular cheio (Android) ou iPhone usando pelo Safari sem instalar | Item 10 e orientar a instalar o app no iPhone |
 | R4 | Pré-commit quebrado deixava lint passar em branco (item 4) | Já acontecia desde 02/12 | Publicar o 697 (o conserto vale para todo commit novo) |
 | R5 | SSH da Locaweb expira a cada 3 h: o `publicar.sh` cai no SFTP e **não roda migração** | Toda publicação que mexe no banco | Conferir "Atualizar estrutura do banco" no Perfil do admin depois de publicar API com migração |
@@ -316,3 +316,45 @@ do Cleiton nos itens de regra: 6, 10, 11 e 15, todas na opção recomendada.
 Três testes antigos confirmavam o comportamento com defeito (mesmo PDF virando 3 documentos; e-mail falho respondendo
 "204 enviado") e foram ajustados. "Como usar" atualizado (CPF uma vez, folha no fechamento, exclusão com documentos,
 pagamento direto por tipo). Testes: PHPUnit 1.170/1.172 (2 pulados), app 54/54, lint limpo.
+
+## 7. Build 705 (05/12/2026): primeiro login de aparelho novo e "too many SQL variables"
+
+### 7.1 R2: mês aberto primeiro, o resto do ano em segundo plano
+
+Antes, o primeiro sync de um aparelho novo pedia o **ano inteiro** da equipe (e, em janeiro, também o ano anterior
+inteiro, por causa do saldo acumulado) antes de mostrar os números. Agora pede o **mês atual e o anterior**, os
+repasses e as notas da própria pessoa; o resto vem em segundo plano, fora da rodada de sync (o envio de notas não
+espera). Cada ano só fica marcado como baixado quando chega inteiro; se o sinal cair, o sync seguinte retoma. O
+aparelho novo também deixou de refazer a "revisão completa" no 2º sync (baixava o ano inteiro de novo).
+
+Medição: `scripts/simulacao/medir-primeiro-sync.php`, banco fictício com volume de outubro (26 pessoas, 650
+notas/mês, 7.800 notas no ano), como a gestora, gzip ligado, N=15 alternado. 3G **calculado** (200 KB/s + 300 ms
+por pedido).
+
+| Quando | Antes | Depois |
+|---|---|---|
+| Dezembro/2026 | 3 pedidos · 7.800 notas · **629 KB** · servidor 316–421 ms · 3G calc. **4,0 s** | 4 pedidos · 1.300 notas · **127 KB** · servidor 146–192 ms · 3G calc. **1,8 s** |
+| 02/01/2027 | 4 pedidos · 7.800 notas · **629 KB** · servidor 343 ms · 3G calc. **4,3 s** | 4 pedidos · 650 notas · **75 KB** · servidor 159 ms · 3G calc. **1,6 s** |
+
+Resultado igual: depois do segundo plano, faltam **0 notas** do conjunto de antes (nas duas datas). Na tela (app
+local + API local, gestora fictícia): números com o mês aberto em 10,4 s neste servidor local, que atende um pedido
+por vez; ano completo em 14,5 s, com os totais refeitos sozinhos; 7.800 notas no aparelho no fim; sem erro no
+console. Teste: `scripts/testar-primeiro-sync-mes.js` (12 casos, inclusive janeiro, sinal caindo e ano pedido em dobro).
+
+### 7.2 "too many SQL variables"
+
+Último registro em produção: **29/11/2026** (conferido, lista de notas do mês numa consulta só; o SQLite da Locaweb
+aceita no máximo 999 itens). Corrigido no build 681 (lotes de 500); **nenhum caso de 30/11 a 05/12** nos logs.
+Revisão das consultas com lista: todas as de notas já têm teto (200 ou 500) ou lotes, menos o carimbo do aviso de
+"nota em mês fechado" (`FechamentoMes`), que agora também vai em lotes de 500.
+
+### 7.3 Achados à parte (não mexi)
+
+- `publicar.sh`: a conferência da API só olhava `app/`, `routes/` e `config/`; no 704 a mudança estava só em
+  `resources/` e o 1º envio ao teste deu "✔" sem subir. **Corrigido** (c634bd4) e reenviado.
+- Log de produção, 03/12 22:48: `Command "backup:rodar" is not defined` e o e-mail de alerta falhou por quebra de
+  linha no assunto (`The \n is not allowed in the subject field`).
+- `laravel.log` de produção, 04/12 20:24: `array_merge(): Argument #2 must be of type array, int given` ao montar o
+  logger (mesmo erro de 28/10).
+- `FechamentoRelatorioTest::test_planilha_rdm_rda_sem_a_nota_com_aviso_e_depois_de_conferida_com_ela` derruba o PHP
+  quando o arquivo roda **sozinho**; na bateria completa passa. Já era assim antes do 705.
